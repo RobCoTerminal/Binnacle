@@ -62,6 +62,23 @@ jobs:
           tail -3 build.log
           exit $STATUS
 
+      - name: Strict concurrency report
+        continue-on-error: true
+        run: |
+          set +e
+          xcodebuild \
+            -project Binnacle.xcodeproj \
+            -scheme Binnacle \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build-strict \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_STRICT_CONCURRENCY=complete \
+            build > strict.log 2>&1
+          STATUS=$?
+          grep -E "warning:|error:" strict.log | grep -v appintentsmetadataprocessor | sort -u | head -200
+          echo "strict build exit: $STATUS"
+
       - name: Demo screenshots
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/Binnacle.app
@@ -81,5 +98,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: build.log
+          path: |
+            build.log
+            strict.log
           if-no-files-found: ignore

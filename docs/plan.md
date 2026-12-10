@@ -17,6 +17,11 @@ The code is written. The core rules are tested. The app has never been compiled.
 
 Goal: the app builds with zero errors and zero warnings, using the current Xcode.
 
+**Status, 10 December 2026.**
+
+- The first CI build passed in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. Step 4 wasn't needed.
+- CI now also runs a strict-concurrency build and reports its warnings in the `build-log` artifact. Fixing those warnings, and then moving to Swift 6 mode, is what's left of this phase.
+
 ```sh
 xcodebuild -version
 xcrun simctl list runtimes
@@ -34,6 +39,15 @@ xcodebuild -project Binnacle.xcodeproj -scheme Binnacle \
 ## Phase 2: look and feel in the Simulator
 
 Goal: every screen matches the mock-up, on every iPhone size, at every text size.
+
+**Status, 10 December 2026.** Started.
+
+- The first CI screenshots (iPhone 17 Pro, default and accessibility extra-large text) matched the mock-up closely. System buttons took Liquid Glass cleanly.
+- Fixed from those screenshots:
+  - the distance unit hyphenating on the bearing plate;
+  - large-text layouts for the plate, the logbook stats, the pin grid and the award screen;
+  - the Settings section headers, now in the app's brass caps style.
+- Still to do: the SE and Pro Max sizes, the other accessibility settings, and VoiceOver.
 
 ```sh
 scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacle.app shots/pro

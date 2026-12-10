@@ -8,10 +8,10 @@ Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPho
 
 Read this first.
 
-- `BinnacleCore` builds with Swift 6.2 on Linux and passes all 34 of its tests. It holds the geometry, pub ranking, logbook rules, rank, pins and Google Places decoding.
-- The app in `Binnacle/` was written without a Mac. It has been syntax-checked and reviewed but has never been compiled against the iOS SDK, so expect a short round of compile fixes the first time Xcode builds it.
-- `Binnacle.xcodeproj` was written by hand in the Xcode 16 format. If Xcode won't open it, see [If the project won't open](#if-the-project-wont-open).
-- Without a Mac, CI is the quickest route to a first real build. Push the repo to GitHub and `.github/workflows/build.yml` will run the core tests, build the app on a macOS runner and upload screenshots from demo mode.
+- `BinnacleCore` passes all 34 of its tests, on Linux and on the macOS CI runner. It holds the geometry, pub ranking, logbook rules, rank, pins and Google Places decoding.
+- The app builds with zero errors and no compiler warnings in Xcode 26.3 against the iOS 26.2 SDK. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator, at the default and the accessibility extra-large text size. They're in each run's `screenshots` artifact.
+- It hasn't run on a real iPhone yet, so the compass heading, haptics and real-world logging are untested.
+- `Binnacle.xcodeproj` was written by hand in the Xcode 16 format, and `xcodebuild` accepts it. If the Xcode app itself won't open it, see [If the project won't open](#if-the-project-wont-open).
 - `docs/plan.md` sets out the remaining work, in order, from the first build to TestFlight.
 
 ## Running it
