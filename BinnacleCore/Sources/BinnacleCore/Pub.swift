@@ -1,0 +1,109 @@
+import Foundation
+
+public struct Pub: Codable, Hashable, Identifiable, Sendable {
+    public enum Source: String, Codable, Sendable {
+        case appleMaps
+        case googlePlaces
+    }
+
+    public var id: String
+    public var name: String
+    public var coordinate: Coordinate
+    public var address: String?
+    /// Average review score out of 5, when the data source has one.
+    public var rating: Double?
+    public var ratingCount: Int?
+    /// `nil` when the data source doesn't know the hours.
+    public var isOpen: Bool?
+    public var closesAt: Date?
+    public var source: Source
+
+    public init(
+        id: String,
+        name: String,
+        coordinate: Coordinate,
+        address: String? = nil,
+        rating: Double? = nil,
+        ratingCount: Int? = nil,
+        isOpen: Bool? = nil,
+        closesAt: Date? = nil,
+        source: Source
+    ) {
+        self.id = id
+        self.name = name
+        self.coordinate = coordinate
+        self.address = address
+        self.rating = rating
+        self.ratingCount = ratingCount
+        self.isOpen = isOpen
+        self.closesAt = closesAt
+        self.source = source
+    }
+
+    public var isWellRegarded: Bool {
+        guard let rating, let ratingCount else { return false }
+        return rating >= PubSelector.wellRegardedRating && ratingCount >= PubSelector.wellRegardedMinimumReviews
+    }
+}
+
+/// A pub as the compass sees it from where you stand.
+public struct Bearing: Hashable, Sendable {
+    public var pub: Pub
+    /// Metres from you.
+    public var distance: Double
+    /// True bearing from you, degrees.
+    public var bearing: Double
+
+    public init(pub: Pub, distance: Double, bearing: Double) {
+        self.pub = pub
+        self.distance = distance
+        self.bearing = bearing
+    }
+}
+
+public enum PubSelector {
+    public static let wellRegardedRating = 4.2
+    public static let wellRegardedMinimumReviews = 40
+    /// Walking pace used for "can you get there before it shuts", metres per minute.
+    public static let walkingPace = 80.0
+    /// A well-regarded pub may jump the queue if it is no more than this much farther.
+    public static let detourAllowance = 150.0
+    public static let detourFraction = 0.25
+
+    /// Orders pubs the way the compass should offer them: closed pubs and pubs
+    /// you can't reach before they shut are dropped; the nearest comes first,
+    /// unless a well-regarded one is only a short detour farther.
+    public static func rank(
+        _ pubs: [Pub],
+        from origin: Coordinate,
+        now: Date,
+        maxDistance: Double = 5_000
+    ) -> [Bearing] {
+        var seen = Set<String>()
+        var bearings: [Bearing] = []
+
+        for pub in pubs where seen.insert(pub.id).inserted {
+            if pub.isOpen == false { continue }
+            let distance = Geo.distance(from: origin, to: pub.coordinate)
+            guard distance <= maxDistance else { continue }
+            if let closesAt = pub.closesAt {
+                let arrival = now.addingTimeInterval(distance / walkingPace * 60)
+                // Ten minutes at the bar, at least, or it isn't worth the walk.
+                if closesAt < arrival.addingTimeInterval(10 * 60) { continue }
+            }
+            bearings.append(Bearing(pub: pub, distance: distance, bearing: Geo.bearing(from: origin, to: pub.coordinate)))
+        }
+
+        bearings.sort { lhs, rhs in
+            lhs.distance != rhs.distance ? lhs.distance < rhs.distance : lhs.pub.name < rhs.pub.name
+        }
+
+        guard let nearest = bearings.first, !nearest.pub.isWellRegarded else { return bearings }
+        let reach = nearest.distance + max(detourAllowance, nearest.distance * detourFraction)
+        if let index = bearings.firstIndex(where: { $0.pub.isWellRegarded && $0.distance <= reach }) {
+            let favourite = bearings.remove(at: index)
+            bearings.insert(favourite, at: 0)
+        }
+        return bearings
+    }
+}

@@ -1,0 +1,172 @@
+import Foundation
+
+/// One arrival at a pub. The log records places and times, never drinks.
+public struct LogEntry: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var pubID: String
+    public var pubName: String
+    public var coordinate: Coordinate
+    public var date: Date
+    /// The time zone at the pub, so "evening" and "season" mean what they meant there.
+    public var timeZoneIdentifier: String
+    public var countryCode: String?
+    /// First-level region in English, e.g. "Scotland".
+    public var region: String?
+    public var locality: String?
+    /// How far off the pub was when the compass first took its bearing, metres.
+    public var setOffDistance: Double?
+
+    public init(
+        id: UUID = UUID(),
+        pubID: String,
+        pubName: String,
+        coordinate: Coordinate,
+        date: Date,
+        timeZoneIdentifier: String,
+        countryCode: String? = nil,
+        region: String? = nil,
+        locality: String? = nil,
+        setOffDistance: Double? = nil
+    ) {
+        self.id = id
+        self.pubID = pubID
+        self.pubName = pubName
+        self.coordinate = coordinate
+        self.date = date
+        self.timeZoneIdentifier = timeZoneIdentifier
+        self.countryCode = countryCode
+        self.region = region
+        self.locality = locality
+        self.setOffDistance = setOffDistance
+    }
+
+    public var timeZone: TimeZone { TimeZone(identifier: timeZoneIdentifier) ?? .current }
+}
+
+/// The house rules. Kept in one place so they are easy to read and to test.
+public enum ServiceRules {
+    /// Visits before this hour go in the log but earn nothing.
+    public static let eveningStartHour = 17
+    /// A night runs until this hour the next morning.
+    public static let nightEndHour = 6
+    /// Only the first pubs of a night count toward rank and pins.
+    public static let countedPubsPerNight = 2
+    /// You have to be this close to log an arrival, metres.
+    public static let arrivalRadius = 60.0
+
+    public static func calendar(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    public static func isEvening(_ date: Date, in timeZone: TimeZone) -> Bool {
+        let hour = calendar(in: timeZone).component(.hour, from: date)
+        return hour >= eveningStartHour || hour < nightEndHour
+    }
+
+    /// Identifies the night a moment belongs to: 01:30 on Saturday is Friday night.
+    public static func nightKey(_ date: Date, in timeZone: TimeZone) -> String {
+        let shifted = date.addingTimeInterval(-Double(nightEndHour) * 3600)
+        let parts = calendar(in: timeZone).dateComponents([.year, .month, .day], from: shifted)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+public struct Logbook: Codable, Hashable, Sendable {
+    public var entries: [LogEntry]
+    public var commissionedOn: Date
+    /// Engraved on the bezel. Every compass has its own.
+    public var serialNumber: Int
+
+    public init(entries: [LogEntry] = [], commissionedOn: Date = Date(), serialNumber: Int = Int.random(in: 1...9_999)) {
+        self.entries = entries.sorted { $0.date < $1.date }
+        self.commissionedOn = commissionedOn
+        self.serialNumber = serialNumber
+    }
+
+    public mutating func append(_ entry: LogEntry) {
+        entries.append(entry)
+        entries.sort { $0.date < $1.date }
+    }
+
+    /// Entries that count toward rank and pins: evening visits, at most two
+    /// different pubs a night.
+    public var countedEntries: [LogEntry] {
+        var perNight: [String: Set<String>] = [:]
+        var counted: [LogEntry] = []
+        for entry in entries {
+            let zone = entry.timeZone
+            guard ServiceRules.isEvening(entry.date, in: zone) else { continue }
+            let night = ServiceRules.nightKey(entry.date, in: zone)
+            var pubs = perNight[night, default: []]
+            guard !pubs.contains(entry.pubID), pubs.count < ServiceRules.countedPubsPerNight else { continue }
+            pubs.insert(entry.pubID)
+            perNight[night] = pubs
+            counted.append(entry)
+        }
+        return counted
+    }
+
+    public func counts(_ entry: LogEntry) -> Bool {
+        countedEntries.contains { $0.id == entry.id }
+    }
+
+    public var distinctPubCount: Int {
+        Set(countedEntries.map(\.pubID)).count
+    }
+
+    /// The first pub that ever counted. Distances for pins are measured from here.
+    public var homePort: Coordinate? { countedEntries.first?.coordinate }
+
+    public func hasLogged(pubID: String, onNightOf date: Date, in timeZone: TimeZone) -> Bool {
+        let night = ServiceRules.nightKey(date, in: timeZone)
+        return entries.contains { $0.pubID == pubID && ServiceRules.nightKey($0.date, in: $0.timeZone) == night }
+    }
+
+    /// Entries grouped by night, newest night first.
+    public var nights: [Night] {
+        let grouped = Dictionary(grouping: entries) { ServiceRules.nightKey($0.date, in: $0.timeZone) }
+        return grouped
+            .map { Night(id: $0.key, entries: $0.value.sorted { $0.date < $1.date }) }
+            .sorted { $0.id > $1.id }
+    }
+}
+
+/// One night's entries. `id` is the night key, e.g. "2026-12-11".
+public struct Night: Hashable, Identifiable, Sendable {
+    public let id: String
+    public let entries: [LogEntry]
+}
+
+/// Reads and writes the logbook as a small JSON file.
+public struct LogbookFile: Sendable {
+    public let url: URL
+
+    public init(url: URL) { self.url = url }
+
+    public func load() throws -> Logbook? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url)
+        return try Self.decoder.decode(Logbook.self, from: data)
+    }
+
+    public func save(_ logbook: Logbook) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try Self.encoder.encode(logbook)
+        try data.write(to: url, options: .atomic)
+    }
+
+    static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}

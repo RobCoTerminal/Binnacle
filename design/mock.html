@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Binnacle mock</title>
+<style>
+  html, body { margin: 0; background: #070D16; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// A canvas port of the SwiftUI drawing in Binnacle/Design, used to check the
+// look without a Mac and to render the app icon. Geometry matches the Swift code.
+const P = {
+  navyDeep: '#070D16', navy: '#111C2E', navyLift: '#1A273C', seaGrey: '#8A949E', mist: '#D1D5D9',
+  ivory: '#ECE3CE', ivoryShade: '#D6C9AE', ink: '#1A1917', rose: '#3B362E', roseLight: '#6A6256',
+  brassLight: '#EAD59D', brass: '#B89458', brassDark: '#71542E', brassDeep: '#3D2B16',
+  verdigris: '#529581', verdigrisLight: '#80B7A3', signal: '#B23B2E',
+};
+const SERIF = '"Bitstream Charter", "Liberation Serif", serif';
+const SANS = 'Inter, "Liberation Sans", sans-serif';
+
+function rgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function circlePath(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
+
+const M = (1n << 64n) - 1n;
+class Seeded {
+  constructor(seed) { this.s = (BigInt(seed) + 0x9E3779B97F4A7C15n) & M; }
+  next() {
+    this.s = (this.s + 0x9E3779B97F4A7C15n) & M;
+    let z = this.s;
+    z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & M;
+    z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & M;
+    return z ^ (z >> 31n);
+  }
+  unit() { return Number(this.next() >> 11n) / 2 ** 53; }
+}
+
+function drawBackground(ctx, w, h) {
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.36, 10, w * 0.5, h * 0.36, 720);
+  g.addColorStop(0, P.navyLift); g.addColorStop(0.5, P.navy); g.addColorStop(1, P.navyDeep);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.017)'; ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let x = -h; x < w; x += 3) { ctx.moveTo(x, 0); ctx.lineTo(x + h, h); }
+  ctx.stroke();
+}
+
+function drawCompass(ctx, cx, cy, d, o) {
+  const r = d / 2;
+  ctx.save(); ctx.translate(cx, cy);
+
+  // Shadow
+  ctx.save(); ctx.filter = `blur(${r * 0.07}px)`; ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  circlePath(ctx, 0, r * 0.06, d * 0.48); ctx.fill(); ctx.restore();
+
+  // Bezel: spun brass + light
+  const spun = ctx.createConicGradient(0, 0, 0);
+  const sc = [P.brassLight, P.brass, P.brassDark, P.brass, P.brassLight, P.brass, P.brassDark, P.brass, P.brassLight];
+  sc.forEach((c, i) => spun.addColorStop(i / (sc.length - 1), c));
+  ctx.fillStyle = spun; circlePath(ctx, 0, 0, r); ctx.fill();
+  const light = ctx.createLinearGradient(-r, -r, r, r);
+  light.addColorStop(0, 'rgba(255,255,255,0.24)'); light.addColorStop(0.5, 'rgba(0,0,0,0)'); light.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = light; circlePath(ctx, 0, 0, r); ctx.fill();
+
+  // Lathe rings
+  let flip = false;
+  for (let rho = r * 0.86; rho < r; rho += 1.1) {
+    ctx.strokeStyle = flip ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)'; ctx.lineWidth = 0.5;
+    circlePath(ctx, 0, 0, rho); ctx.stroke(); flip = !flip;
+  }
+
+  // Engraving
+  if (o.engraving !== false) {
+    const fs = Math.max(5, r * 0.05);
+    const arc = (text, top) => {
+      const glyphs = [...text];
+      const step = (fs * 0.86 / (r * 0.93)) * 180 / Math.PI;
+      const span = step * (glyphs.length - 1);
+      glyphs.forEach((ch, i) => {
+        const along = -span / 2 + step * i;
+        const theta = top ? along : 180 - along;
+        const turn = top ? theta : theta - 180;
+        const t = theta * Math.PI / 180;
+        ctx.save();
+        ctx.translate(r * 0.93 * Math.sin(t), -r * 0.93 * Math.cos(t));
+        ctx.rotate(turn * Math.PI / 180);
+        ctx.font = `600 ${fs}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = rgba(P.brassLight, 0.7); ctx.fillText(ch, 0, 0.6);
+        ctx.fillStyle = rgba(P.brassDeep, 0.82); ctx.fillText(ch, 0, 0);
+        ctx.restore();
+      });
+    };
+    arc('BINNACLE  ·  No. ' + String(o.serial).padStart(4, '0'), true);
+    arc('TRUE BEARING TO THE NEAREST PINT', false);
+  }
+
+  // Patina
+  if (o.patina > 0.01) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2, true); ctx.clip();
+    const rng = new Seeded(o.serial);
+    const spot = (theta, rho, rad, color) => {
+      ctx.beginPath(); ctx.ellipse(Math.cos(theta) * rho * r, Math.sin(theta) * rho * r, rad, rad * 0.7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+    };
+    ctx.filter = `blur(${r * 0.012}px)`;
+    for (let i = 0; i < Math.floor(16 * o.patina); i++) {
+      const theta = Math.PI * (0.15 + 0.7 * rng.unit());
+      const rho = 0.87 + 0.12 * rng.unit();
+      spot(theta, rho, r * (0.05 + 0.06 * rng.unit()), rgba(P.verdigris, 0.14 * o.patina));
+    }
+    for (let i = 0; i < Math.floor(340 * o.patina); i++) {
+      const theta = rng.unit() * 2 * Math.PI;
+      const rho = rng.unit() < 0.55 ? 0.86 + 0.05 * Math.pow(rng.unit(), 1.6) : 1 - 0.06 * Math.pow(rng.unit(), 1.6);
+      const tone = rng.unit() < 0.6 ? P.verdigris : P.verdigrisLight;
+      const alpha = (0.25 + 0.45 * rng.unit()) * (0.55 + 0.45 * o.patina);
+      spot(theta, rho, r * (0.008 + 0.035 * Math.pow(rng.unit(), 2)), rgba(tone, alpha));
+    }
+    ctx.filter = 'none';
+    for (let i = 0; i < Math.floor(160 * o.patina); i++) {
+      const theta = rng.unit() * 2 * Math.PI;
+      const rho = 0.86 + 0.14 * rng.unit();
+      spot(theta, rho, r * 0.004 + 0.3, rgba(P.brassDeep, 0.35));
+    }
+    ctx.restore();
+  }
+
+  // Rims
+  const lit = ctx.createLinearGradient(-r, -r, r, r); lit.addColorStop(0, P.brassLight); lit.addColorStop(1, P.brassDeep);
+  ctx.strokeStyle = lit; ctx.lineWidth = Math.max(1, r * 0.012); circlePath(ctx, 0, 0, r - ctx.lineWidth / 2); ctx.stroke();
+  const shaded = ctx.createLinearGradient(-r, -r, r, r); shaded.addColorStop(0, P.brassDeep); shaded.addColorStop(1, P.brassLight);
+  ctx.strokeStyle = shaded; ctx.lineWidth = Math.max(1, r * 0.014); circlePath(ctx, 0, 0, r * 0.86 + r * 0.007); ctx.stroke();
+
+  // Bowl
+  const bowl = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.86);
+  bowl.addColorStop(0, P.navy); bowl.addColorStop(0.5, P.navyDeep); bowl.addColorStop(1, '#000');
+  ctx.fillStyle = bowl; circlePath(ctx, 0, 0, r * 0.86); ctx.fill();
+  ctx.save(); circlePath(ctx, 0, 0, r * 0.86); ctx.clip();
+  ctx.filter = 'blur(5px)'; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 7; circlePath(ctx, 0, 0, r * 0.86 - 3.5); ctx.stroke();
+  ctx.restore();
+
+  // Card
+  const cr = r * 0.80;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = r * 0.025 * 2; ctx.shadowOffsetY = r * 0.012;
+  ctx.fillStyle = P.ivory; circlePath(ctx, 0, 0, cr); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.rotate(o.cardAngle * Math.PI / 180);
+  drawCard(ctx, cr);
+  ctx.restore();
+
+  // Pointer (on the card; shadow in screen space)
+  if (o.pointerAngle != null) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = r * 0.018 * 2; ctx.shadowOffsetY = r * 0.024;
+    ctx.rotate((o.cardAngle + o.pointerAngle) * Math.PI / 180);
+    drawPointer(ctx, cr);
+    ctx.restore();
+  }
+
+  // Centre cap
+  const capR = d * 0.065;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  const cap = ctx.createRadialGradient(-capR * 0.3, -capR * 0.4, 0, -capR * 0.3, -capR * 0.4, capR * 1.5);
+  cap.addColorStop(0, P.brassLight); cap.addColorStop(0.5, P.brass); cap.addColorStop(1, P.brassDark);
+  ctx.fillStyle = cap; circlePath(ctx, 0, 0, capR); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = rgba(P.brassDeep, 0.7); ctx.lineWidth = 0.8; circlePath(ctx, 0, 0, capR - 0.4); ctx.stroke();
+  ctx.save(); ctx.filter = 'blur(1px)'; ctx.fillStyle = 'rgba(255,255,255,0.55)'; circlePath(ctx, -3, -3, 2); ctx.fill(); ctx.restore();
+
+  // Lubber line and mark
+  ctx.save();
+  const lw = Math.max(2, r * 0.02), lh = r * 0.16;
+  if (o.onCourse) { ctx.shadowColor = rgba(P.brassLight, 0.95); ctx.shadowBlur = 14; }
+  ctx.fillStyle = o.onCourse ? P.brassLight : P.signal;
+  ctx.beginPath(); ctx.roundRect(-lw / 2, -r * 0.79 - lh / 2, lw, lh, lw / 2); ctx.fill();
+  ctx.restore();
+  const tw = r * 0.075, th = r * 0.055, ty = -r * 0.915 - th / 2;
+  const tri = ctx.createLinearGradient(-tw / 2, ty, tw / 2, ty + th); tri.addColorStop(0, P.brassLight); tri.addColorStop(0.5, P.brass); tri.addColorStop(1, P.brassDark);
+  ctx.beginPath(); ctx.moveTo(-tw / 2, ty); ctx.lineTo(tw / 2, ty); ctx.lineTo(0, ty + th); ctx.closePath();
+  ctx.fillStyle = tri; ctx.fill(); ctx.strokeStyle = rgba(P.brassDeep, 0.7); ctx.lineWidth = 0.6; ctx.stroke();
+
+  // Glass
+  const gl = r * 0.86;
+  const glass = ctx.createRadialGradient(-gl * 0.4, -gl * 0.56, 0, -gl * 0.4, -gl * 0.56, gl * 1.24);
+  glass.addColorStop(0, 'rgba(255,255,255,0.14)'); glass.addColorStop(0.5, 'rgba(255,255,255,0.03)'); glass.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glass; circlePath(ctx, 0, 0, gl); ctx.fill();
+  ctx.save(); ctx.filter = 'blur(0.6px)'; ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, 0, gl - 6, 0.56 * Math.PI * 2, 0.74 * Math.PI * 2); ctx.stroke(); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, 0, gl - 9, 0.06 * Math.PI * 2, 0.15 * Math.PI * 2); ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawCard(ctx, r) {
+  const face = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  face.addColorStop(0, P.ivory); face.addColorStop(0.5, P.ivory); face.addColorStop(1, P.ivoryShade);
+  ctx.fillStyle = face; circlePath(ctx, 0, 0, r); ctx.fill();
+  ctx.strokeStyle = P.ink;
+  ctx.lineWidth = r * 0.008; circlePath(ctx, 0, 0, r * 0.975); ctx.stroke();
+  ctx.lineWidth = r * 0.005; circlePath(ctx, 0, 0, r * 0.875); ctx.stroke();
+  ctx.strokeStyle = rgba(P.ink, 0.5); ctx.lineWidth = r * 0.004; circlePath(ctx, 0, 0, r * 0.69); ctx.stroke();
+
+  for (let deg = 0; deg < 360; deg += 2) {
+    const a = deg * Math.PI / 180;
+    const len = deg % 30 === 0 ? 0.09 : (deg % 10 === 0 ? 0.065 : 0.035);
+    const outer = r * 0.975, inner = r * (0.975 - len);
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = r * (deg % 30 === 0 ? 0.011 : deg % 10 === 0 ? 0.007 : 0.004);
+    ctx.beginPath(); ctx.moveTo(Math.sin(a) * inner, -Math.cos(a) * inner); ctx.lineTo(Math.sin(a) * outer, -Math.cos(a) * outer); ctx.stroke();
+  }
+  for (let deg = 30; deg < 360; deg += 30) {
+    if (deg % 90 === 0) continue;
+    ctx.save(); ctx.rotate(deg * Math.PI / 180);
+    ctx.font = `500 ${r * 0.068}px ${SERIF}`; ctx.fillStyle = P.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(deg), 0, -r * 0.80); ctx.restore();
+  }
+  const point = (deg, length, width, dark) => {
+    ctx.save(); ctx.rotate(deg * Math.PI / 180);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -length); ctx.lineTo(-width, -width); ctx.closePath(); ctx.fillStyle = dark; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -length); ctx.lineTo(width, -width); ctx.closePath(); ctx.fillStyle = P.ivory; ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(0.5, r * 0.004); ctx.stroke();
+    ctx.restore();
+  };
+  for (let i = 1; i < 16; i += 2) point(i * 22.5, r * 0.34, r * 0.04, P.roseLight);
+  for (let i = 0; i < 4; i++) point(45 + i * 90, r * 0.46, r * 0.065, P.roseLight);
+  for (let i = 0; i < 4; i++) point(i * 90, r * 0.60, r * 0.085, i === 0 ? P.signal : P.rose);
+  [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']].forEach(([deg, l]) => {
+    ctx.save(); ctx.rotate(deg * Math.PI / 180);
+    ctx.font = `700 ${r * 0.13}px ${SERIF}`; ctx.fillStyle = deg === 0 ? P.signal : P.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(l, 0, -r * 0.775); ctx.restore();
+  });
+  ctx.fillStyle = P.ivory; circlePath(ctx, 0, 0, r * 0.05); ctx.fill();
+  ctx.strokeStyle = P.ink; ctx.lineWidth = r * 0.006; ctx.stroke();
+}
+
+function drawPointer(ctx, r) {
+  const p = (x, y) => [x * r, y * r];
+  const poly = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+  // eye
+  ctx.beginPath(); ctx.arc(0, 0.21 * r, 0.075 * r, 0, Math.PI * 2); ctx.arc(0, 0.21 * r, 0.038 * r, 0, Math.PI * 2, true);
+  const eg = ctx.createLinearGradient(...p(-0.075, 0.135), ...p(0.075, 0.285)); eg.addColorStop(0, P.brassLight); eg.addColorStop(1, P.brassDark);
+  ctx.fillStyle = eg; ctx.fill(); ctx.strokeStyle = P.brassDeep; ctx.lineWidth = Math.max(0.7, r * 0.007); ctx.stroke();
+  ctx.save(); ctx.shadowColor = 'transparent'; ctx.strokeStyle = P.brassDeep; ctx.lineWidth = Math.max(0.7, r * 0.007);
+  poly([p(0, -0.93), p(-0.07, -0.16), p(-0.042, 0.15), p(0, 0.15)]);
+  const lg = ctx.createLinearGradient(...p(-0.07, 0), ...p(0, 0)); lg.addColorStop(0, P.brassLight); lg.addColorStop(1, P.brass); ctx.fillStyle = lg; ctx.fill(); ctx.stroke();
+  poly([p(0, -0.93), p(0.07, -0.16), p(0.042, 0.15), p(0, 0.15)]);
+  const rg = ctx.createLinearGradient(...p(0, 0), ...p(0.07, 0)); rg.addColorStop(0, P.brass); rg.addColorStop(1, P.brassDark); ctx.fillStyle = rg; ctx.fill(); ctx.stroke();
+  poly([p(0, -0.80), p(-0.026, -0.34), p(0, -0.27), p(0.026, -0.34)]); ctx.fillStyle = P.navy; ctx.fill();
+  ctx.restore();
+}
+
+function brassPlateGradient(ctx, y, h) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  ['#DCC28A', '#C6A468', '#B08D57', '#C2A06A'].forEach((c, i) => g.addColorStop(i / 3, c));
+  return g;
+}
+
+function drawScrew(ctx, x, y, angle, size = 9) {
+  const g = ctx.createRadialGradient(x - size * 0.15, y - size * 0.2, 0, x, y, size * 0.7);
+  g.addColorStop(0, P.brassLight); g.addColorStop(0.5, P.brass); g.addColorStop(1, P.brassDark);
+  ctx.fillStyle = g; circlePath(ctx, x, y, size / 2); ctx.fill();
+  ctx.strokeStyle = rgba(P.brassDeep, 0.6); ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle * Math.PI / 180);
+  ctx.fillStyle = rgba(P.brassDeep, 0.75); ctx.fillRect(-size * 0.39, -0.6, size * 0.78, 1.2); ctx.restore();
+}
+
+function engravedText(ctx, text, x, y, font, align = 'left', spacing = 0) {
+  ctx.font = font; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = spacing + 'px';
+  ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.fillText(text, x, y + 0.8);
+  ctx.fillStyle = P.brassDeep; ctx.fillText(text, x, y);
+  ctx.letterSpacing = '0px';
+}
+
+function drawPlate(ctx, x, y, w, h) {
+  const rr = 18;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 9;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, rr); ctx.fillStyle = brassPlateGradient(ctx, y, h); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, rr); ctx.clip();
+  let flip = false;
+  for (let yy = y; yy < y + h; yy += 1.4) { ctx.strokeStyle = flip ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke(); flip = !flip; }
+  ctx.restore();
+  ctx.strokeStyle = rgba(P.brassDark, 0.55); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.roundRect(x + 7, y + 7, w - 14, h - 14, rr - 7); ctx.stroke();
+  ctx.strokeStyle = rgba(P.brassLight, 0.45); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.roundRect(x + 7.8, y + 7.8, w - 15.6, h - 15.6, rr - 7.8); ctx.stroke();
+  const edge = ctx.createLinearGradient(x, y, x + w, y + h); edge.addColorStop(0, P.brassLight); edge.addColorStop(1, P.brassDeep);
+  ctx.strokeStyle = edge; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.roundRect(x + 0.6, y + 0.6, w - 1.2, h - 1.2, rr); ctx.stroke();
+  drawScrew(ctx, x + 16.5, y + 16.5, 35); drawScrew(ctx, x + w - 16.5, y + 16.5, -20);
+  drawScrew(ctx, x + 16.5, y + h - 16.5, 80); drawScrew(ctx, x + w - 16.5, y + h - 16.5, 10);
+}
+
+function drawAnchor(ctx, cx, cy, size, fill) {
+  const s = size / 100, ox = cx - 50 * s, oy = cy - 50 * s;
+  const pt = (x, y) => [ox + x * s, oy + y * s];
+  ctx.save(); ctx.fillStyle = fill; ctx.strokeStyle = fill;
+  ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.arc(...pt(50, 12), 8 * s, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(...pt(46.5, 19), 7 * s, 68 * s, 2 * s); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(...pt(27, 27), 46 * s, 6.5 * s, 3.25 * s); ctx.fill();
+  ctx.lineWidth = 6.5 * s; ctx.beginPath(); ctx.arc(...pt(50, 56), 32 * s, 18 * Math.PI / 180, 162 * Math.PI / 180); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(...pt(88, 55)); ctx.lineTo(...pt(75, 63)); ctx.lineTo(...pt(86, 75)); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(...pt(12, 55)); ctx.lineTo(...pt(25, 63)); ctx.lineTo(...pt(14, 75)); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawInsignia(ctx, cx, cy, size) {
+  const rim = ctx.createLinearGradient(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+  rim.addColorStop(0, P.brassLight); rim.addColorStop(0.5, P.brass); rim.addColorStop(1, P.brassDark);
+  ctx.fillStyle = rim; circlePath(ctx, cx, cy, size / 2); ctx.fill();
+  ctx.fillStyle = P.navy; circlePath(ctx, cx, cy, size / 2 - size * 0.075); ctx.fill();
+  ctx.strokeStyle = rgba(P.brassLight, 0.45); ctx.lineWidth = Math.max(0.5, size * 0.012); circlePath(ctx, cx, cy, size / 2 - size * 0.12); ctx.stroke();
+  drawAnchor(ctx, cx, cy, size * 0.56, P.brassLight);
+}
+
+function screen(ctx, w, h, o) {
+  drawBackground(ctx, w, h);
+  // status bar
+  ctx.fillStyle = P.mist; ctx.font = `600 16px ${SANS}`; ctx.textAlign = 'left'; ctx.fillText('9:41', 38, 34);
+  // header
+  drawInsignia(ctx, 20 + 19, 87, 38);
+  ctx.textAlign = 'left'; ctx.fillStyle = P.ivory; ctx.font = `600 15px ${SERIF}`; ctx.fillText(o.rank, 70, 84);
+  ctx.fillStyle = P.seaGrey; ctx.font = `600 10px ${SANS}`; ctx.letterSpacing = '1.6px'; ctx.fillText('LOGBOOK', 70, 101); ctx.letterSpacing = '0px';
+  ctx.strokeStyle = rgba(P.brass, 0.45); ctx.lineWidth = 0.8; circlePath(ctx, w - 20 - 22, 87, 21.6); ctx.stroke();
+  // gear glyph (simple)
+  ctx.save(); ctx.translate(w - 42, 87); ctx.strokeStyle = P.brass; ctx.lineWidth = 1.6;
+  circlePath(ctx, 0, 0, 3.2); ctx.stroke(); circlePath(ctx, 0, 0, 7); ctx.stroke();
+  for (let i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(0, -9.6); ctx.stroke(); }
+  ctx.restore();
+
+  const d = w - 52;
+  const cy = 161.5 + d / 2;
+  drawCompass(ctx, w / 2, cy, d, o);
+
+  // status line
+  ctx.textAlign = 'center'; ctx.font = `600 10.5px ${SANS}`; ctx.letterSpacing = '1.6px';
+  ctx.fillStyle = o.onCourse ? P.brassLight : P.seaGrey; ctx.fillText(o.status.toUpperCase(), w / 2, cy + d / 2 + 34); ctx.letterSpacing = '0px';
+
+  // plate
+  const px = 18, pw = w - 36, ph = 132, py = h - 84 - ph - 34;
+  drawPlate(ctx, px, py, pw, ph);
+  engravedText(ctx, o.plateLeft, px + 22, py + 32, `600 10.5px ${SANS}`, 'left', 1.6);
+  engravedText(ctx, o.plateRight, px + pw - 22, py + 32, `600 10.5px ${SANS}`, 'right', 1.6);
+  engravedText(ctx, o.pub, w / 2, py + 72, `600 23px ${SERIF}`, 'center');
+  // details row
+  ctx.font = `600 19px ${SERIF}`; const vW = ctx.measureText(o.dist).width;
+  ctx.font = `600 10px ${SANS}`; ctx.letterSpacing = '1.4px'; const uW = ctx.measureText(o.unit.toUpperCase()).width; ctx.letterSpacing = '0px';
+  ctx.font = `400 13px ${SERIF}`; const mW = ctx.measureText(o.walk).width; const sW = ctx.measureText(o.open).width;
+  const total = vW + 4 + uW + 8 + 3 + 8 + mW + 8 + 3 + 8 + sW;
+  let x = w / 2 - total / 2; const by = py + 104;
+  engravedText(ctx, o.dist, x, by, `600 19px ${SERIF}`); x += vW + 4;
+  engravedText(ctx, o.unit.toUpperCase(), x, by, `600 10px ${SANS}`, 'left', 1.4); x += uW + 8;
+  ctx.fillStyle = rgba(P.brassDeep, 0.6); circlePath(ctx, x + 1.5, by - 4.5, 1.5); ctx.fill(); x += 3 + 8;
+  engravedText(ctx, o.walk, x, by, `400 13px ${SERIF}`); x += mW + 8;
+  ctx.fillStyle = rgba(P.brassDeep, 0.6); circlePath(ctx, x + 1.5, by - 4.5, 1.5); ctx.fill(); x += 3 + 8;
+  engravedText(ctx, o.open, x, by, `400 13px ${SERIF}`);
+  // chevrons
+  ctx.strokeStyle = P.brassDeep; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const cyc = py + 80;
+  ctx.beginPath(); ctx.moveTo(px + 32, cyc - 7); ctx.lineTo(px + 26, cyc); ctx.lineTo(px + 32, cyc + 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px + pw - 32, cyc - 7); ctx.lineTo(px + pw - 26, cyc); ctx.lineTo(px + pw - 32, cyc + 7); ctx.stroke();
+  // home indicator
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.roundRect(w / 2 - 67, h - 13, 134, 5, 2.5); ctx.fill();
+}
+
+function icon(ctx, size) {
+  const g = ctx.createRadialGradient(size * 0.5, size * 0.42, size * 0.05, size * 0.5, size * 0.5, size * 0.75);
+  g.addColorStop(0, P.navyLift); g.addColorStop(0.55, P.navy); g.addColorStop(1, P.navyDeep);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+  drawCompass(ctx, size / 2, size / 2, size * 0.86, { cardAngle: -18, pointerAngle: 52, onCourse: false, patina: 0.12, serial: 417, engraving: false });
+}
+
+// Pin forms, matching Emblems.swift (glyphs are SF Symbols on device, omitted here).
+function shapePath(ctx, form, x, y, s) {
+  ctx.beginPath();
+  if (form === 'roundel') { ctx.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2); return; }
+  if (form === 'shield') {
+    const pt = (u, v) => [x + s * u, y + s * v];
+    ctx.moveTo(...pt(0.10, 0.07));
+    ctx.quadraticCurveTo(...pt(0.32, 0.11), ...pt(0.50, 0.03));
+    ctx.quadraticCurveTo(...pt(0.68, 0.11), ...pt(0.90, 0.07));
+    ctx.lineTo(...pt(0.90, 0.50));
+    ctx.quadraticCurveTo(...pt(0.88, 0.83), ...pt(0.50, 0.97));
+    ctx.quadraticCurveTo(...pt(0.12, 0.83), ...pt(0.10, 0.50));
+    ctx.closePath(); return;
+  }
+  if (form === 'lozenge') {
+    const side = s / Math.SQRT2;
+    ctx.save(); ctx.translate(x + s / 2, y + s / 2); ctx.rotate(Math.PI / 4);
+    ctx.roundRect(-side / 2, -side / 2, side, side, side * 0.2); ctx.restore(); return;
+  }
+  if (form === 'star') {
+    for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8 - Math.PI / 2;
+      const rho = k % 2 === 1 ? 0.62 : (k % 4 === 0 ? 1 : 0.84);
+      const px = x + s / 2 + Math.cos(a) * s / 2 * rho, py = y + s / 2 + Math.sin(a) * s / 2 * rho;
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  }
+}
+function drawPin(ctx, form, enamel, x, y, s) {
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = s * 0.1; ctx.shadowOffsetY = s * 0.04;
+  const rim = ctx.createLinearGradient(x, y, x + s, y + s); rim.addColorStop(0, P.brassLight); rim.addColorStop(0.5, P.brass); rim.addColorStop(1, P.brassDark);
+  shapePath(ctx, form, x, y, s); ctx.fillStyle = rim; ctx.fill(); ctx.restore();
+  const i = s * 0.08; shapePath(ctx, form, x + i, y + i, s - 2 * i);
+  const en = ctx.createLinearGradient(0, y, 0, y + s); en.addColorStop(0, enamel); en.addColorStop(1, enamel + 'D1'); ctx.fillStyle = en; ctx.fill();
+  const j = s * 0.125; shapePath(ctx, form, x + j, y + j, s - 2 * j); ctx.strokeStyle = rgba(P.brassLight, 0.55); ctx.lineWidth = Math.max(0.6, s * 0.009); ctx.stroke();
+  shapePath(ctx, form, x + i, y + i, s - 2 * i); const gl = ctx.createLinearGradient(0, y, 0, y + s / 2); gl.addColorStop(0, 'rgba(255,255,255,0.3)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = gl; ctx.fill();
+}
+function drawSeal(ctx, x, y, s) {
+  const cx = x + s / 2, cy = y + s / 2, r = s / 2;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = s * 0.1; ctx.shadowOffsetY = s * 0.04;
+  ctx.beginPath();
+  for (let i = 0; i <= 144; i++) {
+    const t = i / 144 * Math.PI * 2;
+    const w = 0.93 + 0.035 * Math.sin(t * 9) + 0.02 * Math.sin(t * 17 + 1.3) + 0.012 * Math.sin(t * 31 + 0.4);
+    const px = cx + Math.cos(t) * w * r, py = cy + Math.sin(t) * w * r; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  const g = ctx.createRadialGradient(x + s * 0.38, y + s * 0.32, 0, x + s * 0.38, y + s * 0.32, s * 0.75);
+  g.addColorStop(0, '#A3302A'); g.addColorStop(0.5, '#811C19'); g.addColorStop(1, '#4A0E0C'); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = s * 0.025; circlePath(ctx, cx, cy, r - s * 0.16 - s * 0.0125); ctx.stroke();
+  drawAnchor(ctx, cx + 0.7, cy + 0.9, s * 0.42, 'rgba(0,0,0,0.3)');
+  drawAnchor(ctx, cx, cy, s * 0.42, '#9A2A24');
+}
+function pins(ctx, w, h) {
+  drawBackground(ctx, w, h);
+  const items = [['roundel', '#1A273C'], ['shield', '#1E4636'], ['shield', '#111C2E'], ['roundel', '#5E1A1A'], ['lozenge', '#4A5560'], ['star', '#ECE3CE'], ['roundel', '#8A949E'], ['roundel', '#1E4636'], ['shield', '#1D4F91'], ['lozenge', '#1D4F91'], ['star', '#111C2E'], ['roundel', '#CFE2EC']];
+  items.forEach(([form, enamel], i) => drawPin(ctx, form, enamel, 30 + (i % 4) * 90, 40 + Math.floor(i / 4) * 100, 70));
+  drawSeal(ctx, 40, 350, 64); drawSeal(ctx, 130, 350, 64);
+  drawInsignia(ctx, 262, 382, 56);
+}
+
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode') || 'screen';
+const scale = Number(params.get('scale') || 2);
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+document.fonts.ready.then(() => {
+  if (mode === 'pins') {
+    const w = 390, h = 450; c.width = w * scale; c.height = h * scale; c.style.width = w * scale + 'px'; c.style.height = h * scale + 'px';
+    ctx.scale(scale, scale); pins(ctx, w, h);
+  } else if (mode === 'icon') {
+    const size = 1024; c.width = size; c.height = size; c.style.width = size + 'px';
+    icon(ctx, size);
+  } else {
+    const w = 390, h = 844; c.width = w * scale; c.height = h * scale; c.style.width = w * scale + 'px'; c.style.height = h * scale + 'px';
+    ctx.scale(scale, scale);
+    const onCourse = params.get('course') === '1';
+    screen(ctx, w, h, {
+      cardAngle: onCourse ? -30 : -12, pointerAngle: 30, onCourse, patina: Number(params.get('patina') || 0.35), serial: 417,
+      rank: 'Petty Officer', status: onCourse ? 'On course' : ' ',
+      plateLeft: 'BEARING 1 OF 5', plateRight: '030° TRUE', pub: "The Ship's Lantern",
+      dist: '1.6', unit: 'cables', walk: '4 min', open: 'Open till 23:30',
+    });
+  }
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>

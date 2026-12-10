@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test core, build app, take screenshots
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      BUNDLE_ID: com.example.binnacle
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          # Use the newest stable Xcode on the runner image, not the image's default.
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -iv -e beta -e candidate -e _rc | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+
+      - name: Core tests
+        run: swift test --package-path BinnacleCore
+
+      - name: Pick a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          runtimes = sorted((k for k in data if "iOS" in k), reverse=True)
+          for rt in runtimes:
+              phones = [d for d in data[rt] if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]]
+              phones = phones or [d for d in data[rt] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); break
+          ')
+          test -n "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: Build app
+        run: |
+          set +e
+          xcodebuild \
+            -project Binnacle.xcodeproj \
+            -scheme Binnacle \
+            -configuration Debug \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build > build.log 2>&1
+          STATUS=$?
+          grep -E "error:|warning:" build.log | sort -u | head -200
+          tail -3 build.log
+          exit $STATUS
+
+      - name: Demo screenshots
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/Binnacle.app
+          bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
+          bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

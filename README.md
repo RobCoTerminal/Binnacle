@@ -1,0 +1,125 @@
+# Binnacle
+
+A brass ship's compass for iPhone that points to the nearest well-regarded pub. You walk where the needle points and log the pub when you arrive. Rank and enamel pins come from the places you've been. Drinks are never counted.
+
+Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPhone only, with no third-party dependencies.
+
+## Status
+
+Read this first.
+
+- `BinnacleCore` builds with Swift 6.2 on Linux and passes all 34 of its tests. It holds the geometry, pub ranking, logbook rules, rank, pins and Google Places decoding.
+- The app in `Binnacle/` was written without a Mac. It has been syntax-checked and reviewed but has never been compiled against the iOS SDK, so expect a short round of compile fixes the first time Xcode builds it.
+- `Binnacle.xcodeproj` was written by hand in the Xcode 16 format. If Xcode won't open it, see [If the project won't open](#if-the-project-wont-open).
+- Without a Mac, CI is the quickest route to a first real build. Push the repo to GitHub and `.github/workflows/build.yml` will run the core tests, build the app on a macOS runner and upload screenshots from demo mode.
+- `docs/plan.md` sets out the remaining work, in order, from the first build to TestFlight.
+
+## Running it
+
+You need a Mac with Xcode 16 or later. For your own phone, a free Apple ID is enough to sign the app. TestFlight and the App Store need an Apple Developer Program membership.
+
+1. Open `Binnacle.xcodeproj`.
+2. In the Binnacle target, open Signing & Capabilities. Choose your Team and change the bundle identifier from `com.example.binnacle` to your own.
+3. Run it on an iPhone.
+
+The simulator has no compass. There the needle follows your GPS course, which only changes while a walk is simulated (Features → Location → City Walk).
+
+### Demo mode
+
+The shared scheme has two launch arguments, both switched off. Open Product → Scheme → Edit Scheme → Run → Arguments.
+
+- Tick `-demo` to run on five invented pubs around Leith. The heading sways gently and there's a 15-entry logbook to look at. Demo mode skips onboarding and leaves your real logbook alone.
+- Add `-screen logbook`, `-screen settings`, `-screen award`, `-screen arrival` or `-screen onboarding` to open that screen at launch.
+
+## Where the pubs come from
+
+Apple Maps is the default. It searches for "pub", then "bar", costs nothing and needs no key. It returns no ratings or opening hours, so the compass simply points to the nearest one.
+
+Google Places is optional and adds ratings, review counts and opening hours. With it, the compass skips pubs that are closed or will shut before you get there. It also prefers a well-regarded pub (4.2 or better from at least 40 reviews) over the nearest one when the walk is only a little longer.
+
+To use Google Places:
+
+1. In Google Cloud, enable Places API (New) and create an API key.
+2. Restrict the key. Under application restrictions choose iOS apps and add your bundle identifier. Under API restrictions choose Places API (New). The app sends the `X-Ios-Bundle-Identifier` header, so the restriction holds.
+3. In the app, go to Settings → Charts, choose Google Places and paste the key. It's stored in the Keychain.
+
+Google bills per request, so check their current pricing. Pasting a key into Settings suits development only. Before release, decide whether to ship your own restricted key in the app or route searches through a small server of your own.
+
+## House rules
+
+These rules are part of the logic, and the core tests check them:
+
+- It counts places, never drinks.
+- Only evening visits count toward rank and pins, from 17:00 to 05:59 local time. Daytime visits go in the log but don't count.
+- Only the first two pubs of a night count.
+- Logging needs a GPS fix within 60 m of the pub, and each pub can be logged once a night.
+- There are no streaks, no daily goals and no notifications.
+- The first launch asks you to confirm you're of legal drinking age.
+
+The thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.swift`.
+
+## Ranks and pins
+
+Rank follows the number of different pubs you've logged, from Landsman at none to Admiral at 200. There are 12 pins. Four are visible from the start, and the other eight stay sealed under wax until earned. Home port is the first pub that counted.
+
+| Pin | Earned by |
+|---|---|
+| First Watch | A first pub in the log |
+| Charted Waters | 10 different pubs |
+| Admiralty Chart | 50 different pubs |
+| Shore Leave | A pub 50 km or more from home port |
+| Long Haul (sealed) | Setting off for a pub 3 km or more away and logging it |
+| Boxing the Compass (sealed) | Pubs to the north, east, south and west of home port, each at least 1 km out |
+| All Weathers (sealed) | A pub in each season (flipped for the southern hemisphere) |
+| Crossing the Line (sealed) | Pubs in two countries |
+| Northern Waters (sealed) | A pub in Scotland |
+| Scapa Flow (sealed) | A pub in Orkney |
+| Sixty North (sealed) | A pub at 60° N or beyond |
+| Blue Nose (sealed) | A pub inside the Arctic Circle |
+
+The compass card, pins and rank insignia are drawn in code as stand-ins. The plan is to commission a human engraver or illustrator for the compass card and pins, then swap their artwork in.
+
+## Project layout
+
+```
+Binnacle/               the app
+  BinnacleApp.swift
+  Design/               theme, compass, pins and insignia, all drawn in code
+  Model/                app state, location and heading, pub sources, demo data
+  Screens/              compass, logbook, award, settings, onboarding, share cards
+  Assets.xcassets       app icon, accent and launch colours
+  PrivacyInfo.xcprivacy
+BinnacleCore/           platform-free Swift package: the rules, with tests
+BinnacleUITests/        UI smoke tests and accessibility audit (wired in on first open)
+Support/Info.plist      launch screen; the rest of Info.plist comes from build settings
+design/                 canvas mock-up of the look, used to render the icon and previews
+docs/plan.md            the plan from first build to TestFlight
+scripts/screenshots.sh  demo-mode screenshots of every screen on one simulator
+.github/workflows/      CI: core tests, app build, demo screenshots
+```
+
+Run the core tests on macOS or Linux with `swift test --package-path BinnacleCore`.
+
+`design/mock.html` is a canvas copy of the compass and pins, made to judge the look without a Mac. `node design/render.js` regenerates the app icon and the two preview images. It needs Node and Playwright.
+
+## Before the App Store
+
+- **Name.** Check that "Binnacle" is free on the App Store and as a trademark before you commit to it.
+- **Age rating.** Answer the alcohol questions in the age rating questionnaire honestly and expect a higher rating. Guideline 1.4.3 rejects apps that encourage excessive drinking. The house rules are the answer to that, and they're worth spelling out in the review notes.
+- **Privacy label.** The logbook never leaves the phone. Every search sends your location to Apple, and to Google as well if Google Places is on. Read Apple's current guidance on what counts as collection before filling in the label. I haven't confirmed how Apple treats searches that go through MapKit.
+- **Privacy manifest.** `PrivacyInfo.xcprivacy` declares no tracking and gives the UserDefaults reason CA92.1.
+- **Icon.** The current icon is rendered from the mock-up. It's a placeholder until the commissioned artwork arrives.
+- **Screenshots.** The CI run takes them in demo mode, with the status bar clock set to 21:41.
+
+## If the project won't open
+
+1. In Xcode, make a new iOS App project named Binnacle with SwiftUI and Swift.
+2. Delete its generated App and ContentView files.
+3. Drag the `Binnacle/` folder into the project.
+4. Add `BinnacleCore` as a local package (File → Add Package Dependencies → Add Local).
+5. Set these build settings:
+   - Deployment target iOS 17.0
+   - iPhone only, portrait
+   - `INFOPLIST_FILE = Support/Info.plist`
+   - `INFOPLIST_KEY_UIUserInterfaceStyle = Dark`
+   - `INFOPLIST_KEY_NSLocationWhenInUseUsageDescription`, with the text copied from `project.pbxproj`

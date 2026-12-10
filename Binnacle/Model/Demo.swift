@@ -1,0 +1,93 @@
+import Foundation
+import BinnacleCore
+
+/// Fixed data for previews, CI screenshots and App Review. The pubs are invented.
+enum Demo {
+    /// The Shore, Leith.
+    static let here = Coordinate(latitude: 55.97590, longitude: -3.17030)
+
+    static func offset(_ c: Coordinate, north: Double, east: Double) -> Coordinate {
+        Coordinate(
+            latitude: c.latitude + north / 111_195,
+            longitude: c.longitude + east / (111_195 * cos(c.latitude * .pi / 180))
+        )
+    }
+
+    /// Where the demo stands. With `-screen arrival` it's at the first pub's door.
+    static var start: Coordinate {
+        LaunchOptions.screen == "arrival" ? offset(pubs(now: Date())[0].coordinate, north: -18, east: 6) : here
+    }
+
+    static func pubs(now: Date) -> [Pub] {
+        let calendar = Calendar.current
+        let lastOrders = calendar.date(bySettingHour: 23, minute: 30, second: 0, of: now).flatMap { $0 > now ? $0 : nil }
+            ?? now.addingTimeInterval(2 * 3600)
+        func pub(_ id: String, _ name: String, north: Double, east: Double, rating: Double, reviews: Int) -> Pub {
+            Pub(
+                id: "demo:" + id,
+                name: name,
+                coordinate: offset(here, north: north, east: east),
+                address: "The Shore, Leith",
+                rating: rating,
+                ratingCount: reviews,
+                isOpen: true,
+                closesAt: lastOrders,
+                source: .googlePlaces
+            )
+        }
+        return [
+            pub("lantern", "The Ship's Lantern", north: 262, east: 150, rating: 4.6, reviews: 1180),
+            pub("customs", "The Old Customs House", north: -180, east: -310, rating: 4.3, reviews: 640),
+            pub("harbour", "The Harbour Light", north: 520, east: -90, rating: 4.4, reviews: 410),
+            pub("anchor", "The Fouled Anchor", north: -420, east: 380, rating: 3.9, reviews: 220),
+            pub("kelpie", "The Kelpie", north: 900, east: 640, rating: 4.7, reviews: 95),
+        ]
+    }
+
+    /// Sways around the bearing to the first pub so the needle has something to do.
+    static func heading(at t: Double) -> Double {
+        34 + 16 * sin(t * 0.45) + 3 * sin(t * 1.9)
+    }
+
+    static func logbook(now: Date) -> Logbook {
+        let zone = TimeZone(identifier: "Europe/London")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+
+        func at(daysAgo: Int, hour: Int, minute: Int = 0) -> Date {
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+        }
+        func entry(_ name: String, _ lat: Double, _ lon: Double, daysAgo: Int, hour: Int = 20, minute: Int = 15, country: String = "GB", region: String? = "Scotland", locality: String) -> LogEntry {
+            LogEntry(
+                pubID: "demo-log:" + name,
+                pubName: name,
+                coordinate: Coordinate(latitude: lat, longitude: lon),
+                date: at(daysAgo: daysAgo, hour: hour, minute: minute),
+                timeZoneIdentifier: zone.identifier,
+                countryCode: country,
+                region: region,
+                locality: locality
+            )
+        }
+
+        let entries = [
+            entry("The Ship's Lantern", 55.97826, -3.16793, daysAgo: 96, locality: "Leith"),
+            entry("The Fouled Anchor", 55.97212, -3.16420, daysAgo: 90, locality: "Leith"),
+            entry("The Cooper's Rest", 55.94970, -3.19050, daysAgo: 83, locality: "Edinburgh"),
+            entry("The Weigh House", 55.95300, -3.11400, daysAgo: 77, locality: "Portobello"),
+            entry("The Dram Shop", 55.95850, -3.20870, daysAgo: 70, hour: 19, locality: "Stockbridge"),
+            entry("The Clyde Arms", 55.86090, -4.25140, daysAgo: 61, locality: "Glasgow"),
+            entry("The Ferry Inn", 58.98100, -2.96000, daysAgo: 48, minute: 40, locality: "Kirkwall"),
+            entry("The Pier Bar", 58.96310, -3.29600, daysAgo: 47, hour: 21, locality: "Stromness"),
+            entry("In de Wildeman", 52.37650, 4.88300, daysAgo: 30, country: "NL", region: "North Holland", locality: "Amsterdam"),
+            entry("Café de Kade", 52.35400, 4.89300, daysAgo: 29, hour: 18, country: "NL", region: "North Holland", locality: "Amsterdam"),
+            entry("The Ship's Lantern", 55.97826, -3.16793, daysAgo: 12, hour: 13, minute: 10, locality: "Leith"), // Sunday lunch: logged, not counted
+            entry("The New Town Vaults", 55.95500, -3.19600, daysAgo: 9, locality: "Edinburgh"),
+            entry("The Harbour Light", 55.98060, -3.17130, daysAgo: 4, hour: 19, minute: 30, locality: "Leith"),
+            entry("The Kelpie", 55.98400, -3.16000, daysAgo: 4, hour: 21, locality: "Leith"),
+            entry("The Old Customs House", 55.97430, -3.17520, daysAgo: 4, hour: 22, minute: 45, locality: "Leith"), // third of the night
+        ]
+        return Logbook(entries: entries, commissionedOn: at(daysAgo: 400, hour: 12), serialNumber: 417)
+    }
+}
