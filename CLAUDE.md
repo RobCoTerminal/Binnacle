@@ -16,6 +16,15 @@ scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacl
 
 Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched) and `-screen logbook|settings|award|arrival|onboarding`.
 
+## Building without Xcode
+
+No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only the Command Line Tools and nothing more will be installed on it. App builds, the strict-concurrency report and simulator screenshots all run in CI on GitHub's macOS runners. To check an app change:
+
+1. Push to `main`, then follow the run with `gh run watch <id>`.
+2. Download the results with `gh run download <id> -n screenshots` and `-n build-log` (`build.log` and `strict.log`). Put them outside the repo and look at the images.
+
+A run takes 10–15 minutes plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
+
 ## Layout rules
 
 - `BinnacleCore/` is platform-free: no UIKit, SwiftUI, MapKit or CoreLocation. Anything that can be tested without a device goes here with tests. It must keep building on Linux.
