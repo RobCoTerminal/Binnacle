@@ -12,11 +12,12 @@ Read this first.
 - The app builds with zero errors and no compiler warnings in Xcode 26.3 against the iOS 26.2 SDK. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator, at the default and the accessibility extra-large text size. They're in each run's `screenshots` artifact.
 - It hasn't run on a real iPhone yet, so the compass heading, haptics and real-world logging are untested.
 - `Binnacle.xcodeproj` was written by hand in the Xcode 16 format, and `xcodebuild` accepts it. If the Xcode app itself won't open it, see [If the project won't open](#if-the-project-wont-open).
-- `docs/plan.md` sets out the remaining work, in order, from the first build to TestFlight.
+- No local Xcode is used. App builds, tests and screenshots all run in CI, and the owner tests on the phone through TestFlight. `CLAUDE.md` has the working rules.
+- `docs/plan.md` starts with where things stand, then sets out the remaining work, in order, up to TestFlight.
 
 ## Running it
 
-You need a Mac with Xcode 16 or later. For your own phone, a free Apple ID is enough to sign the app. TestFlight and the App Store need an Apple Developer Program membership.
+This project's own builds run in CI, but anyone with a Mac can run it locally. You need Xcode 16 or later. For your own phone, a free Apple ID is enough to sign the app. TestFlight and the App Store need an Apple Developer Program membership.
 
 1. Open `Binnacle.xcodeproj`.
 2. In the Binnacle target, open Signing & Capabilities. Choose your Team and change the bundle identifier from `com.example.binnacle` to your own.

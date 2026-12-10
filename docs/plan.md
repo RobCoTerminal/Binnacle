@@ -1,113 +1,138 @@
-# Plan: from written code to TestFlight
+# Plan: from first build to TestFlight
 
-The code is written. The core rules are tested. The app has never been compiled. This plan covers everything from the first Xcode build to a TestFlight build, in order, with the commands to run.
+The app builds, and the core rules are tested. This plan covers the rest, in order. No local Xcode is used: every app build, test run and simulator screenshot runs in CI on GitHub's macOS runners (see "Building without Xcode" in `CLAUDE.md`). The owner tests on the phone through TestFlight.
 
-## What's needed from you
+## Where things stand
 
-- **The Mac, reachable from this session.** In the Claude desktop app on the Mac, open Settings → Claude Code → Remote Control and add a folder for the project, such as `~/Developer`. Don't add your home folder itself or anything hidden.
-- **Xcode, opened once.** Opening it accepts the licence and installs the iOS simulator runtime. Without that, builds fail before they start.
-- **A way to move the code.**
-  - Preferred: create an empty private GitHub repository. I push to it, the Mac clones it, and CI starts running on every push.
-  - Fallback: download the zip from this chat on the Mac and unzip it into the folder you shared.
-- **For phone tests, later.**
-  - Plug in your iPhone and sign in to Xcode with your Apple ID.
-  - Turn on Developer Mode on the phone (Settings → Privacy & Security, shown once the phone has met Xcode).
+Updated 10 December 2026. Read this first, and update it before ending a session.
+
+- **Repo.** https://github.com/RobCoTerminal/Binnacle is public, and `main` is the only branch. More than one Claude session has pushed to it, so always fetch before you push.
+- **Last good build.** CI run 48669980046 (commit `1ce97df`) passed in Xcode 26.3 with the iOS 26.2 SDK on an iPhone 17 Pro simulator. It had zero errors and no compiler warnings. The first attempt failed only because GitHub had no free macOS runner; the re-run passed.
+- **Latest run.** CI run 48675098511 (commit `be9ae56`) checks two things:
+  - the layout fixes from the first screenshots: the distance unit hyphenating, large-text layouts on the plate, logbook and award screens, and the Settings headers;
+  - the first strict-concurrency report.
+  - Result so far: the app build and the strict-concurrency build both passed. The screenshots were still being taken when this was written. Check the run's `screenshots` and `build-log` artifacts.
+- **Next, in order:**
+  1. Fix the concurrency warnings in `strict.log` that point at real problems, then move the app to Swift 6 mode. That closes phase 1.
+  2. Phase 2: add the iPhone SE and Pro Max simulators to the CI screenshot step, then the other accessibility settings.
+  3. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
+- **Waiting on the owner:**
+  - the app name ("Binnacle" is a working name) and a bundle identifier;
+  - Apple Developer Program membership, needed for TestFlight;
+  - commissioning a human engraver or illustrator for the compass card, pins and icon;
+  - whether Google Places ships with a restricted key in the app, through a small server, or not at all;
+  - whether the repo stays public. CI on macOS is free for public repos, but private repos spend paid minutes.
+- **Known risks.**
+  - GPS inside pubs may be worse than the 65 m accuracy gate for logging.
+  - Apple Maps' text search for "pub" may find little where the local word differs.
+  - Nothing has run on a real iPhone yet.
+
+## What's needed from the owner
+
+- **Phases 1 to 5:** nothing. They run in CI.
+- **Phase 6, the phone:**
+  - an Apple Developer Program membership;
+  - an App Store Connect API key, added by the owner as GitHub Actions secrets in the repo settings. It's never pasted into a chat or committed.
+  - With those in place, CI archives, signs and uploads to TestFlight, and the owner installs from the TestFlight app.
+- **Phase 7:** the decisions listed under "Waiting on the owner" above.
 
 ## Phase 1: first build
 
 Goal: the app builds with zero errors and zero warnings, using the current Xcode.
 
-**Status, 10 December 2026.**
+**Status.**
 
-- The first CI build passed in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. Step 4 wasn't needed.
-- CI now also runs a strict-concurrency build and reports its warnings in the `build-log` artifact. Fixing those warnings, and then moving to Swift 6 mode, is what's left of this phase.
+- Done: the CI build passes in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. The hand-written project file is accepted, so no rebuild of it was needed.
+- CI also runs a strict-concurrency build that never fails the run. Its warnings go to `strict.log` in the `build-log` artifact.
 
-```sh
-xcodebuild -version
-xcrun simctl list runtimes
-swift test --package-path BinnacleCore
-xcodebuild -project Binnacle.xcodeproj -scheme Binnacle \
-  -destination 'platform=iOS Simulator,name=<an installed iPhone>' \
-  -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-```
+Remaining steps:
 
-1. Fix compile errors in a loop until it builds.
-2. Build again with `SWIFT_STRICT_CONCURRENCY=complete` and fix the concurrency warnings that point at real problems.
-3. Once that build is clean, move the app to the Swift 6 language mode.
-4. If Xcode refuses the hand-written project file, rebuild the project as the README describes. That takes about ten minutes.
+1. Fix the strict-concurrency warnings that point at real problems.
+2. Move the app to the Swift 6 language mode (`SWIFT_VERSION = 6.0` in `project.pbxproj`) and confirm a clean CI build.
 
 ## Phase 2: look and feel in the Simulator
 
 Goal: every screen matches the mock-up, on every iPhone size, at every text size.
 
-**Status, 10 December 2026.** Started.
+**Status.** Started.
 
 - The first CI screenshots (iPhone 17 Pro, default and accessibility extra-large text) matched the mock-up closely. System buttons took Liquid Glass cleanly.
-- Fixed from those screenshots:
-  - the distance unit hyphenating on the bearing plate;
-  - large-text layouts for the plate, the logbook stats, the pin grid and the award screen;
-  - the Settings section headers, now in the app's brass caps style.
-- Still to do: the SE and Pro Max sizes, the other accessibility settings, and VoiceOver.
+- Fixed from those screenshots: the distance unit hyphenating, large-text layouts (plate, logbook stats, pin grid, award screen), and the Settings headers.
 
-```sh
-scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacle.app shots/pro
-scripts/screenshots.sh <udid> ... shots/pro-axl accessibility-extra-large
-```
+Remaining steps:
 
-- **Sizes.** Run on the smallest, middle and largest phones: iPhone SE (4.7"), a 6.3" Pro and a 6.9" Pro Max. The compass must fit with the bearing plate and button below it on the SE.
-- **The mock-up.** Compare the compass screen against `design/preview-compass.png`. Lettering, ring weights and shadows are where Canvas on iOS will differ from the browser mock-up.
-- **Liquid Glass.** iOS 26 gives system chrome the Liquid Glass look automatically: sheets, navigation bars, toolbars, the Settings list. The brass and navy surfaces are drawn by us and won't change. Look at each sheet and decide surface by surface. My default is to let system chrome take glass and keep our own surfaces opaque. Apple has said the opt-out flag is temporary, so building around it would be a dead end.
-- **Accessibility settings.** Check each of these:
-  - Dynamic Type up to the accessibility sizes
-  - Bold Text
-  - Increase Contrast
-  - Reduce Motion (the award animation must calm down)
-  - Reduce Transparency
-- **VoiceOver.** Run the UI tests' accessibility audit (Apple's `performAccessibilityAudit()`), then walk every screen with VoiceOver. The compass should read as one element, along the lines of "Bearing to The Ship's Lantern, 028 degrees, 300 metres, on course".
+- **Sizes.** Extend the CI screenshot step in `.github/workflows/build.yml` to an iPhone SE (4.7") and a Pro Max (6.9") simulator as well. `scripts/screenshots.sh` takes any simulator ID. On the SE, the compass must fit with the bearing plate and the button below it.
+- **The mock-up.** Compare the compass screen against `design/preview-compass.png`. Lettering, ring weights and shadows are where Canvas on iOS differs from the browser mock-up.
+- **Liquid Glass.** Let system chrome take it and keep our own surfaces opaque. Apple has said the opt-out flag is temporary, so don't build around it.
+- **Accessibility settings.**
+  - Dynamic Type is covered by the screenshot step's text-size argument.
+  - For Bold Text, Increase Contrast, Reduce Motion (the award animation must calm down) and Reduce Transparency, use `xcrun simctl ui` where it can switch the setting. Where it can't, add a debug launch argument that overrides the SwiftUI environment.
+- **VoiceOver.**
+  - Apple's `performAccessibilityAudit()` runs in the UI tests once phase 4 wires them in.
+  - The compass should read as one element, along the lines of "Bearing to The Ship's Lantern, 028 degrees, 300 metres, on course".
+  - Walking the screens with VoiceOver itself has to wait for the TestFlight build on the owner's phone.
 
 ## Phase 3: real places in the Simulator
 
 Goal: the search finds sensible pubs in real cities, and arrival logging works on a simulated walk.
 
+Add a CI step that launches the app without `-demo`, with location permission granted and a simulated position:
+
 ```sh
+xcrun simctl privacy <udid> grant location com.example.binnacle
 xcrun simctl location <udid> set 55.9533,-3.1883      # a city centre
 xcrun simctl location <udid> start --speed=1.4 <lat,lon> <lat,lon> ...
 ```
 
-- **Search quality.** Try several cities, including ones where the local word for pub isn't "pub", such as Dutch and Turkish cities. The text search for "pub" then "bar" may miss places there. I'll compare it with MapKit's category search (nightlife and brewery), which doesn't depend on language, and keep whichever finds better places.
-- **Simulated walks.** Walk toward a pub. Check that:
-  - the needle follows GPS course (the Simulator has no compass);
+- **Search quality.**
+  - Screenshot the compass in several cities, including ones where the local word for pub isn't "pub", such as Dutch and Turkish cities.
+  - Compare the text search ("pub", then "bar") with MapKit's category search (nightlife and brewery), which doesn't depend on language, and keep whichever finds better places.
+  - Whether MapKit search answers from a CI runner hasn't been verified.
+- **Simulated walks.** Walk toward a pub and check that:
+  - the needle follows the GPS course (the Simulator has no compass);
   - the distance counts down;
   - Log arrival appears within 60 m;
   - a second log at the same pub that night is refused.
-- **Google Places.** Test with a restricted key. Check that pubs which are closed, or will shut before you arrive, drop out, and that the well-regarded preference behaves.
+  - A UI test fits this better than screenshots.
+- **Google Places.** This needs a restricted key stored as a GitHub secret, so leave it until the owner decides on Google.
 
 ## Phase 4: tests
 
-- **UI tests.** Wire `BinnacleUITests/` in as a UI Testing Bundle and run `xcodebuild test`. They launch every screen in demo mode, keep screenshots and time the launch.
-- **Testable logic.** Move the logic in `AppModel` that can be tested into `BinnacleCore` with tests:
+- **UI tests.**
+  - Wire `BinnacleUITests/` into `project.pbxproj` as a UI Testing Bundle. That means a target, a synchronized folder and an entry in the scheme's test action.
+  - Add `xcodebuild test` to CI, and export the screenshots it attaches from the `.xcresult` bundle.
+  - The tests launch every screen in demo mode, run the accessibility audit and time the launch.
+- **Testable logic.** Move the logic in `AppModel` that can be tested into `BinnacleCore`, with tests:
   - the on-course hysteresis (on at 7°, off at 11°);
   - the cardinal detent (4° hysteresis);
   - the rule that keeps the target fixed until it drops out;
   - the refetch policy.
-- **CI.** Confirm CI passes on GitHub: core tests, build, and screenshots at both text sizes.
 
 ## Phase 5: performance and battery
 
 Goal: the needle stays smooth at 120 Hz on ProMotion phones, and the app costs nothing when it isn't on screen.
 
-- **Smoothness.** Profile with the SwiftUI and Time Profiler instruments while the needle swings. The bezel and the card are static drawings and should render once, then only rotate. If either redraws every frame, cache it with `drawingGroup()` or render it to an image.
-- **Battery.** Check the Energy report on the phone. Location runs at best accuracy and heading runs only while the compass is on screen, and both stop in the background. Confirm that holds.
-- **Network.** Confirm that standing still doesn't trigger searches. Searches should only happen after moving 250 m, after 4 minutes, or after a failure.
+- **Smoothness.**
+  - The structure is already right: the bezel and the card are static views that draw once and only rotate, and the card's shadow is a separate static layer.
+  - Profiling with Instruments needs Xcode, so it's off the table unless the owner changes that. Judge smoothness by feel on the TestFlight build. The UI tests' launch metric gives a launch-time number in CI.
+- **Battery.** Location runs at best accuracy and heading only while the compass is on screen, and both stop in the background. Check that this still holds after every change to `LocationService` or `AppModel.start/stop`.
+- **Network.** Standing still must not trigger searches. Searches happen only after moving 250 m, after 4 minutes, or after a failure. Phase 4 puts this policy under test.
 
-## Phase 6: on your iPhone
+## Phase 6: on the owner's iPhone, through TestFlight
 
 Goal: it feels right in the street at night.
 
-- **Heading.** Outdoors, compare the needle with Apple's Compass app, using true north. Check the "Swing the compass" hint appears when the heading accuracy is poor.
-- **Haptics.** There's a detent tick at each cardinal point, a soft knock when you come on course, and a heavier one when a seal breaks. Tune by feel.
-- **Logging indoors.** GPS often gets worse inside a pub, and logging is refused above 65 m accuracy. If that bites, accept the best fix from the last two minutes before you walked in.
-- **Night rules.** Walk to a real pub in the evening and log it. Check the night rules with real clocks and time zones.
+- **Release job in CI.**
+  - Archive with automatic signing using the App Store Connect API key from GitHub secrets (`xcodebuild archive -allowProvisioningUpdates` with the `-authenticationKey…` options).
+  - Then export and upload to TestFlight.
+  - Run it only on demand (`workflow_dispatch`), never on every push.
+  - Verify the exact flags against Apple's current documentation when you write it.
+- **Checks on the phone (the owner does these):**
+  - **Heading.** Outdoors, compare the needle with Apple's Compass app, using true north. The "Swing the compass" hint should appear when heading accuracy is poor.
+  - **Haptics.** There's a detent tick at each cardinal point, a soft knock when you come on course, and a heavier one when a seal breaks. Tune by feel.
+  - **Logging indoors.** Logging is refused above 65 m accuracy. If that bites, accept the best fix from the two minutes before walking in.
+  - **Night rules.** Walk to a real pub in the evening and log it.
+  - **VoiceOver.** Walk every screen with VoiceOver on.
 
 ## Phase 7: release
 
@@ -116,12 +141,12 @@ Goal: it feels right in the street at night.
   - The App Store Connect record.
   - The age rating answers. Expect the higher band for alcohol references.
 - **Privacy label.** The logbook never leaves the phone. Location goes to Apple, and to Google if Google Places is on.
-- **Artwork.** Commission the icon, compass card and pin artwork from a human engraver or illustrator, then swap it in.
-- **Screenshots.** Take store screenshots from demo mode at the sizes App Store Connect asks for.
+- **Artwork.** Swap in the human-made icon, compass card and pin artwork.
+- **Screenshots.** Take store screenshots in CI from demo mode, at the sizes App Store Connect asks for.
 - **Review notes.** Explain the house rules: only places are counted, only two pubs a night, evenings only, no streaks or notifications. That's the answer to guideline 1.4.3.
-- **Build.** Archive in Xcode and upload with Organizer → Distribute App, then send it to TestFlight. This needs your developer account signed in on the Mac.
+- **Submit.** Submit the TestFlight build from phase 6 for review in App Store Connect.
 
-## After version 1, in the order I'd do them
+## After version 1, in this order
 
 1. **Apple Watch app.** The needle on your wrist while you walk is the strongest fit for the whole idea, and watchOS reports compass heading on watches that have one. It reuses `BinnacleCore` unchanged.
 2. **Walking directions in Maps.** A long-press on the bearing plate hands the pub to Apple Maps. This is for when a river or a railway is between you and the pint.
@@ -129,4 +154,4 @@ Goal: it feels right in the street at night.
 4. **Live Activity while under way.** It would show the pub name and the distance on the Lock Screen and in the Dynamic Island. Live Activities can't update fast enough to show the needle there.
 5. **Logbook backup.** The logbook is already included in iCloud device backups. Syncing it across devices can wait until someone asks.
 
-Left out on purpose: notifications, streaks, and home-screen widgets. A widget on the home screen is a standing invitation to go out, which breaks the house rules.
+Left out on purpose: notifications, streaks and home-screen widgets. A widget on the home screen is a standing invitation to go out, which breaks the house rules.
