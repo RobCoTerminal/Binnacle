@@ -7,6 +7,7 @@ struct LogbookView: View {
     @State private var shareImage: Image?
     @State private var inspecting: BadgeID?
     @ScaledMetric(relativeTo: .largeTitle) private var rankTitleSize: CGFloat = 32
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
@@ -67,10 +68,9 @@ struct LogbookView: View {
             RankGauge(fraction: progress.fraction)
                 .padding(.horizontal, 48)
                 .padding(.top, 2)
-            HStack(spacing: 34) {
-                stat(model.logbook.distinctPubCount, "pub", "pubs")
-                stat(model.countriesVisited, "country", "countries")
-                stat(model.earned.count, "pin", "pins")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 34) { stats }
+                VStack(spacing: 14) { stats }
             }
             .padding(.top, 10)
             if !model.earned.isEmpty {
@@ -88,6 +88,12 @@ struct LogbookView: View {
         return "\(remaining) more \(remaining == 1 ? "pub" : "pubs") to \(next.title)"
     }
 
+    @ViewBuilder private var stats: some View {
+        stat(model.logbook.distinctPubCount, "pub", "pubs")
+        stat(model.countriesVisited, "country", "countries")
+        stat(model.earned.count, "pin", "pins")
+    }
+
     private func stat(_ value: Int, _ singular: String, _ plural: String) -> some View {
         VStack(spacing: 2) {
             Text("\(value)")
@@ -97,6 +103,7 @@ struct LogbookView: View {
             Text(value == 1 ? singular : plural)
                 .capsLabel(.caption2)
                 .foregroundStyle(Palette.seaGrey)
+                .fixedSize()
         }
         .accessibilityElement(children: .combine)
     }
@@ -106,7 +113,7 @@ struct LogbookView: View {
     private var pinsSection: some View {
         VStack(alignment: .leading, spacing: 20) {
             SectionTitle("Pins")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 24) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 24) {
                 ForEach(BadgeCatalog.all) { definition in
                     Button { inspecting = definition.id } label: {
                         PinCell(definition: definition, earned: model.earned[definition.id])

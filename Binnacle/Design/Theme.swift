@@ -80,6 +80,8 @@ struct CapsLabel: ViewModifier {
             .font(.system(style, weight: .semibold).width(.expanded))
             .tracking(1.4)
             .textCase(.uppercase)
+            // Engraved labels are secondary; past AX1 they crowd out what they label.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 

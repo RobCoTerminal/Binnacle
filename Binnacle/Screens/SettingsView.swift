@@ -21,14 +21,16 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 } header: {
-                    Text("Distances")
+                    header("Distances")
                 } footer: {
                     Text(unitsExample)
                 }
 
-                Section("Feel") {
+                Section {
                     Toggle("Haptics", isOn: $haptics)
                         .listRowBackground(rowBackground)
+                } header: {
+                    header("Feel")
                 }
 
                 Section {
@@ -43,7 +45,7 @@ struct SettingsView: View {
                             .listRowBackground(rowBackground)
                     }
                 } header: {
-                    Text("Charts")
+                    header("Charts")
                 } footer: {
                     Text("Apple Maps needs no setup, but it can't see ratings or opening hours. Google Places adds both. It needs your own key, restricted to this app; it's kept in the keychain.")
                 }
@@ -54,7 +56,7 @@ struct SettingsView: View {
                         .foregroundStyle(Palette.mist)
                         .listRowBackground(rowBackground)
                 } header: {
-                    Text("House rules")
+                    header("House rules")
                 }
 
                 Section {
@@ -95,6 +97,13 @@ struct SettingsView: View {
             }
         }
         .tint(Palette.brassLight)
+    }
+
+    /// Section headers in the same engraved brass caps as the logbook's.
+    private func header(_ text: String) -> some View {
+        Text(text)
+            .capsLabel(.caption)
+            .foregroundStyle(Palette.brass)
     }
 
     private var rowBackground: some View { Palette.navyLift.opacity(0.7) }

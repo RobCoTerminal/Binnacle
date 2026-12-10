@@ -186,13 +186,20 @@ struct BearingPlate: View {
     var onNext: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack {
-                Text(topLeft)
-                Spacer()
-                Text(topRight).monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(topLeft)
+                    Spacer(minLength: 12)
+                    Text(topRight).monospacedDigit()
+                }
+                VStack(spacing: 4) {
+                    Text(topLeft)
+                    Text(topRight).monospacedDigit()
+                }
             }
             .capsLabel(.caption2)
             .engraved()
@@ -203,7 +210,8 @@ struct BearingPlate: View {
                     Text(title)
                         .font(.system(.title2, design: .serif, weight: .semibold))
                         .engraved()
-                        .lineLimit(1)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                         .minimumScaleFactor(0.6)
                     details
                 }
@@ -250,20 +258,41 @@ struct BearingPlate: View {
             .underline()
         } else if let target {
             let reading = DistanceText.reading(target.distance, style: style)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(reading.value)
-                        .font(.system(.title3, design: .serif, weight: .semibold))
-                        .monospacedDigit()
-                    Text(reading.unit).capsLabel(.caption2)
+            // A distance never breaks; the row stacks instead, widest layout first.
+            let distance = HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(reading.value)
+                    .font(.system(.title3, design: .serif, weight: .semibold))
+                    .monospacedDigit()
+                Text(reading.unit).capsLabel(.caption2)
+            }
+            .fixedSize()
+            let minutes = Text("\(DistanceText.walkingMinutes(target.distance)) min")
+                .font(.system(.footnote, design: .serif))
+            let statusText = Text(status(of: target.pub))
+                .font(.system(.footnote, design: .serif))
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    distance
+                    dot
+                    minutes.fixedSize()
+                    dot
+                    statusText.fixedSize()
                 }
-                dot
-                Text("\(DistanceText.walkingMinutes(target.distance)) min").font(.system(.footnote, design: .serif))
-                dot
-                Text(status(of: target.pub)).font(.system(.footnote, design: .serif)).lineLimit(1)
+                VStack(spacing: 4) {
+                    distance
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        minutes.fixedSize()
+                        dot
+                        statusText.fixedSize()
+                    }
+                }
+                VStack(spacing: 4) {
+                    distance
+                    minutes
+                    statusText.multilineTextAlignment(.center)
+                }
             }
             .engraved()
-            .minimumScaleFactor(0.75)
         } else {
             Text(subtitle)
                 .font(.system(.footnote, design: .serif))

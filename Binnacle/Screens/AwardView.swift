@@ -14,6 +14,7 @@ struct AwardView: View {
     @State private var haptics: Haptics?
 
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 34
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var badge: EarnedBadge? {
         badges.indices.contains(index) ? badges[index] : badges.last
@@ -27,7 +28,24 @@ struct AwardView: View {
 
     private func award(_ badge: EarnedBadge) -> some View {
         let definition = BadgeCatalog.definition(badge.id)
-        return VStack(spacing: 20) {
+        let buttons = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        // Scrolls only when large text makes it taller than the screen.
+        return GeometryReader { proxy in
+            ScrollView {
+                content(badge, definition, buttons)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(WoolBackground())
+        .presentationBackground(Palette.navyDeep)
+        .task(id: index) { await reveal() }
+    }
+
+    private func content(_ badge: EarnedBadge, _ definition: BadgeDefinition, _ buttons: AnyLayout) -> some View {
+        VStack(spacing: 20) {
             Spacer(minLength: 24)
             Text(definition.isSealed ? "Sealed orders opened" : "Pin awarded")
                 .capsLabel(.caption)
@@ -65,7 +83,7 @@ struct AwardView: View {
 
             Spacer(minLength: 24)
 
-            HStack(spacing: 12) {
+            buttons {
                 if let shareImage {
                     ShareLink(item: shareImage, preview: SharePreview(definition.title, image: shareImage)) {
                         Label("Share", systemImage: "square.and.arrow.up")
@@ -78,10 +96,6 @@ struct AwardView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(WoolBackground())
-        .presentationBackground(Palette.navyDeep)
-        .task(id: index) { await reveal() }
     }
 
     private func reveal() async {
