@@ -8,14 +8,15 @@ Updated 10 December 2026. Read this first, and update it before ending a session
 
 - **Repo.** https://github.com/RobCoTerminal/Binnacle is public, and `main` is the only branch. More than one Claude session has pushed to it, so always fetch before you push.
 - **Last good build.** CI run 48669980046 (commit `1ce97df`) passed in Xcode 26.3 with the iOS 26.2 SDK on an iPhone 17 Pro simulator. It had zero errors and no compiler warnings. The first attempt failed only because GitHub had no free macOS runner; the re-run passed.
-- **Latest run.** CI run 48675098511 (commit `be9ae56`) checks two things:
-  - the layout fixes from the first screenshots: the distance unit hyphenating, large-text layouts on the plate, logbook and award screens, and the Settings headers;
-  - the first strict-concurrency report.
-  - Result so far: the app build and the strict-concurrency build both passed. The screenshots were still being taken when this was written. Check the run's `screenshots` and `build-log` artifacts.
+- **Latest run.** CI run 48675098511 (commit `be9ae56`) passed.
+  - Its screenshots confirm the layout fixes at both text sizes. The distance no longer hyphenates. At large sizes the plate, the logbook stats, the pin grid and the award screen now stack or scroll instead of breaking. Settings has the brass caps headers.
+  - The strict-concurrency build had zero Swift warnings. The only warning line in the logs is a harmless App Intents tool notice.
 - **Next, in order:**
-  1. Fix the concurrency warnings in `strict.log` that point at real problems, then move the app to Swift 6 mode. That closes phase 1.
-  2. Phase 2: add the iPhone SE and Pro Max simulators to the CI screenshot step, then the other accessibility settings.
-  3. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
+  1. Move the app to Swift 6 mode (`SWIFT_VERSION = 6.0`) and confirm a clean CI build. That closes phase 1.
+  2. One leftover from the screenshots: at the accessibility extra-large size, the compass screen's status line still truncates ("Open till 1:56 A…"). It's the last fallback layout in the `details` row of `BearingPlate` in `Binnacle/Screens/CompassScreen.swift`. Let that line wrap.
+  3. Phase 2: add the iPhone SE and Pro Max simulators to the CI screenshot step, then the other accessibility settings.
+  4. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
+  - Batch these into as few pushes as possible, because each CI run takes 10–15 minutes.
 - **Waiting on the owner:**
   - the app name ("Binnacle" is a working name) and a bundle identifier;
   - Apple Developer Program membership, needed for TestFlight;
@@ -43,12 +44,9 @@ Goal: the app builds with zero errors and zero warnings, using the current Xcode
 **Status.**
 
 - Done: the CI build passes in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. The hand-written project file is accepted, so no rebuild of it was needed.
-- CI also runs a strict-concurrency build that never fails the run. Its warnings go to `strict.log` in the `build-log` artifact.
+- Done: the strict-concurrency build (`SWIFT_STRICT_CONCURRENCY=complete`) is clean, with zero Swift warnings. CI keeps running it on every push, without failing the run, and writes its output to `strict.log` in the `build-log` artifact.
 
-Remaining steps:
-
-1. Fix the strict-concurrency warnings that point at real problems.
-2. Move the app to the Swift 6 language mode (`SWIFT_VERSION = 6.0` in `project.pbxproj`) and confirm a clean CI build.
+Remaining step: move the app to the Swift 6 language mode (`SWIFT_VERSION = 6.0` in `project.pbxproj`) and confirm a clean CI build.
 
 ## Phase 2: look and feel in the Simulator
 
@@ -57,7 +55,8 @@ Goal: every screen matches the mock-up, on every iPhone size, at every text size
 **Status.** Started.
 
 - The first CI screenshots (iPhone 17 Pro, default and accessibility extra-large text) matched the mock-up closely. System buttons took Liquid Glass cleanly.
-- Fixed from those screenshots: the distance unit hyphenating, large-text layouts (plate, logbook stats, pin grid, award screen), and the Settings headers.
+- Fixed from those screenshots, and confirmed in run 48675098511: the distance unit hyphenating, large-text layouts (plate, logbook stats, pin grid, award screen), and the Settings headers.
+- Left over: the compass screen's status line truncating at the accessibility extra-large size (see "Next").
 
 Remaining steps:
 
