@@ -14,3 +14,10 @@ build/
 
 # Design tooling
 node_modules/
+
+# Licensed fonts, decrypted in CI from fonts/*.gpg. Never commit them.
+Binnacle/Fonts/
+*.otf
+*.ttf
+*.woff
+*.woff2

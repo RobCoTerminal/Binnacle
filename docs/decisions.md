@@ -1,0 +1,33 @@
+# Owner decisions
+
+The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
+
+## 11 December 2026, evening
+
+- **No hard rails.** "I don't want hard concrete rules and hard cemented rails of restriction." Claude's choices are defaults he can change (`CLAUDE.md`, "Direction comes from the owner").
+- **The harbour: build it.** "Yes, build the harbor." Opt-in social layer from `docs/social.md`, with these settings:
+  - Rounded counts for strangers: yes ("Rounded counts, it's good").
+  - An opt-in nightly callsign, and "You can change your name or choose to keep the same one going on."
+  - Friends are added by matching three words on both phones; that's enough. No next-day wait for friends added in the evening.
+  - The riding light lowers itself after **3 hours** (the proposal said 90 minutes).
+  - Server: the starter (free) Cloudflare plan, on a full domain the owner buys. "I will get the Cloudflare domain and server done later on." Claude writes the server code; nothing is deployed until he's set up the domain and says so.
+  - iOS 18 as the minimum: yes.
+  - "Let's make sure the app performance and the quality features are prioritized."
+  - "The best blend of social features, marketing features, interesting and fun to use, and safety limits blended perfectly in a good balance."
+- **Words: go with Claude's leans** ("Go with your leans", changes made for accuracy):
+  - Crossing the Line → Courtesy Flag; Blue Nose → Arctic Circle; Admiralty Chart → Old Hand; Certificate of Rating → Certificate of Service.
+  - Drop the logbook's "N more pubs to …" countdown and its progress bar.
+  - Keep "pint" on the bezel ("You can keep pint, it's good"). Keep the officer ranks up to Admiral.
+- **Fonts.** The owner supplied Suffix Serif (Jen Wagner Co.): "I have full permission to use them for online web and application purposes. These belong to me, full licensed." Test it across the app, and tell him which weights are missing ("I can send more"). Kept encrypted in `fonts/` (see `fonts/README.md`). Missing so far: Regular.
+- **Name.** "Binnacle Compass" for the App Store, subtitle "True bearing to the pub", with "True bearing to the closest pint" as the alternate.
+
+## 11 December 2026, afternoon
+
+- Social features are wanted when tasteful, opt-in and within the App Store's rules. Racing and buying rounds are dropped. The rule "nothing that invites people out" was Claude's, not his, and is withdrawn.
+- The survey (his idea): chart the waters on opening, have the data ready, survey again on leaving them, and by hand.
+- Keepsakes: badges and achievements, stylish and shareable to WhatsApp, Instagram stories and the photo library.
+
+## Earlier
+
+- 10 December: a fun, quirky, tasteful pub compass with a Northern Scottish naval look; badges and pins; "not encourage day drinking or excessive drinking". iPhone only, fully native.
+- 11 December: the switchboard (pint or north; on foot or by ship). "The driving option is meant for friend groups, like if you are the passenger … We don't allow or condone drinking and driving."
