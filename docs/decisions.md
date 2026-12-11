@@ -2,6 +2,12 @@
 
 The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
 
+## 11 December 2026, night
+
+- **The repo stays public.** He first said "we can't keep it public", then, once the cost was clear: "You don't need to make it private. I said we can remain public to utilize the best options and the free minutes that it's giving us." Public repos run GitHub's standard runners free, macOS included; a private repo would get about six app builds a month free. So the fonts stay encrypted in `fonts/` (`fonts/README.md`), and nothing secret is ever committed.
+- **Type.** "Ensure we have … good understanding of every font option available to us in this Suffix family." `docs/type.md` is that guide (being written from a full study of the twelve files).
+- "Good, beautiful, cohesive aesthetic." Keep working.
+
 ## 11 December 2026, evening
 
 - **No hard rails.** "I don't want hard concrete rules and hard cemented rails of restriction." Claude's choices are defaults he can change (`CLAUDE.md`, "Direction comes from the owner").
