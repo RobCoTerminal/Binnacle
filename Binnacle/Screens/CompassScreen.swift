@@ -386,6 +386,9 @@ struct BearingPlate: View {
                 ForEach(0..<capsLines, id: \.self) { _ in Text(verbatim: "X") }
             }
             .hidden()
+            // The widest the pub caps get, unseen, so the row wraps (or
+            // doesn't) the same way in every state.
+            caps("Bearing 88 of 88", "888° true").hidden()
             caps(pubTopLeft, pubTopRight)
                 .plateLayer(shown: !isNorth)
             caps(PassageText.plateHeading, northTopRight)
@@ -428,8 +431,8 @@ struct BearingPlate: View {
     // MARK: Title
 
     /// The pub's name, or in north mode the point under the lubber line,
-    /// which keeps to one line inside the room the pub's name takes, so the
-    /// row doesn't change height as the card turns. It keeps `titleLines`
+    /// which wraps and shrinks within the same lines, so the row doesn't
+    /// change height as the card turns. It keeps `titleLines`
     /// lines whatever the name: a one-line name sits in the middle of two at
     /// accessibility sizes, and a longer one shrinks to fit them. Squeezed (at
     /// AX-XL the plate gets less than it would like), the unseen lines shrink
@@ -441,7 +444,6 @@ struct BearingPlate: View {
                 .plateLayer(shown: !isNorth)
             if isNorth {
                 northTitle
-                    .lineLimit(1)
                     .minimumScaleFactor(0.5)
             }
         }

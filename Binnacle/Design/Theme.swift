@@ -24,7 +24,7 @@ enum Palette {
     static let verdigrisLight = Color(hex: 0x80B7A3)
     static let signal = Color(hex: 0xB23B2E)
     /// Signal red lightened for small text on the wool: 5:1 on navy, where
-    /// `signal` itself is 2.8:1. For words; marks and the card keep `signal`.
+    /// `signal` itself is about 2.9:1. For words; marks and the card keep `signal`.
     static let signalText = Color(hex: 0xE06A5B)
     static let wax = Color(hex: 0x811C19)
 

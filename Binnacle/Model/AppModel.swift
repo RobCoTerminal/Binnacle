@@ -106,10 +106,12 @@ final class AppModel {
     /// refetches when the source or the key changes), so a rerank never reads
     /// the Keychain.
     @ObservationIgnored private var searchUsesGoogle = false
-    /// Set while the passenger order card closes: VoiceOver's focus is moving
-    /// back to the passage switch, so what the ship picked is said after the
-    /// switch has been read, not under it.
-    @ObservationIgnored private var focusIsMoving = false
+    /// Until then, VoiceOver's notes are held back and queued. Set when the
+    /// passenger order card closes: focus moves back to the passage switch,
+    /// so what the ship picked is said after the switch has been read, not
+    /// under it. It runs past the pick's wait for routes, since on a phone
+    /// the first throw of the ship has none to hand.
+    @ObservationIgnored private var queueNotesUntil = Date.distantPast
 
     private enum PickReason { case first, passage, retake }
 
@@ -307,9 +309,8 @@ final class AppModel {
         }
         // The card closing hands VoiceOver back to the passage switch, which
         // reads its new value; a pick that resolves now is said after that.
-        focusIsMoving = true
+        queueNotesUntil = Date().addingTimeInterval(RoutePlanner.pickWait + 1)
         setPassage(.road, bySwitch: true)
-        focusIsMoving = false
     }
 
     /// `-screen passenger`: the order up, as on a first throw of the ship.
@@ -661,7 +662,7 @@ final class AppModel {
 
     /// VoiceOver's note, held back and queued while its focus is moving.
     private func say(_ text: String) {
-        if focusIsMoving {
+        if Date() < queueNotesUntil {
             Announcer.sayAfterFocusMoves(text)
         } else {
             Announcer.say(text)
