@@ -62,9 +62,9 @@ shoot () {
     prev=$arg
   done
   case $sky in
-    day) status_bar 12:50 || true ;;
-    dusk) status_bar 16:00 || true ;;
-    *) status_bar 21:41 || true ;;
+    day) status_bar 12:50 || echo "::warning::status bar clock 12:50 failed for $name" ;;
+    dusk) status_bar 16:00 || echo "::warning::status bar clock 16:00 failed for $name" ;;
+    *) status_bar 21:41 || echo "::warning::status bar clock 21:41 failed for $name" ;;
   esac
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
   # The app reads the first of a repeated flag, so the shot's own come first.
