@@ -135,15 +135,17 @@ jobs:
           esac
           # SIGINT makes recordVideo finish the file; any other signal leaves
           # it unplayable. Wait for it to write the file and exit, but not for
-          # ever: after 30 seconds the watchdog kills it.
+          # ever: after 120 seconds the watchdog kills it. With the brass
+          # shaders every frame changes, and the encoder can lag the screen by
+          # more than 30 seconds.
           kill -INT "$RECORDER" 2>/dev/null || echo "recordVideo had already exited"
-          ( sleep 30; kill -9 "$RECORDER" ) >/dev/null 2>&1 &
+          ( sleep 120; kill -9 "$RECORDER" ) >/dev/null 2>&1 &
           WATCHDOG=$!
           STATUS=0
           wait "$RECORDER" || STATUS=$?
           kill "$WATCHDOG" 2>/dev/null || true
           if [ "$STATUS" = 137 ]; then
-            echo "::warning title=Demo video::recordVideo did not stop within 30 seconds of SIGINT and was killed, so the file may be unplayable."
+            echo "::warning title=Demo video::recordVideo did not stop within 120 seconds of SIGINT and was killed, so the file may be unplayable."
           elif [ "$STATUS" != 0 ]; then
             echo "recordVideo exited with status $STATUS"
           fi
