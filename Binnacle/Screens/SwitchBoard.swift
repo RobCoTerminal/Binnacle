@@ -24,31 +24,36 @@ struct SwitchBoard: View {
     @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 0 shut, 1 open; a little over 1 while it's dragged past open.
+    /// 0 shut, 1 open; a little over 1 while it's dragged past open. This is
+    /// where the board is going; `shown` says where it is on screen.
     @State private var openness: Double = 0
+    @State private var shown = BoardPosition()
     @State private var dragStart: Double?
     @State private var bandHeight: CGFloat = 44
-    @State private var bodyHeight: CGFloat = 0
+    @State private var rowsHeight: CGFloat = 0
+    @State private var standingHeight: CGFloat = 0
     @State private var landing: Task<Void, Never>?
     @State private var focusTask: Task<Void, Never>?
     @State private var announcedArrival: String?
     @AccessibilityFocusState private var needleFocused: Bool
+    @AccessibilityFocusState private var passageFocused: Bool
     @AccessibilityFocusState private var lipFocused: Bool
     /// Set while a finger is on the board, and reset by SwiftUI even when the
     /// drag is cancelled, which `onEnded` never hears about.
     @GestureState private var boardDragging = false
 
-    /// Room for the switches under the grabber band, inside the cap.
-    private var bodyRoom: CGFloat { max(0, cap - bandHeight) }
-    private var bodyScrolls: Bool { bodyHeight > bodyRoom + 0.5 }
-    private var openHeight: CGFloat { bandHeight + min(bodyHeight, bodyRoom) }
+    /// Room for the switches between the grabber band and the standing line,
+    /// inside the cap. The standing line never scrolls away.
+    private var rowsRoom: CGFloat { max(0, cap - bandHeight - standingHeight) }
+    private var rowsScroll: Bool { rowsHeight > rowsRoom + 0.5 }
+    private var openHeight: CGFloat { bandHeight + min(rowsHeight, rowsRoom) + standingHeight }
     private var travel: CGFloat { max(1, openHeight - lipHeight) }
 
     var body: some View {
         let light = instrument?.room ?? .studio
-        BoardOpening(openness: openness, lipHeight: lipHeight, travel: travel) { fade in
+        BoardOpening(openness: openness, lipHeight: lipHeight, travel: travel, shown: shown) { openness in
             VStack(spacing: 0) {
-                band(fade: fade)
+                band(openness: openness)
                 switches
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -73,6 +78,11 @@ struct SwitchBoard: View {
         .onChange(of: openHeight > cap - 26, initial: true) { _, covers in
             coversStatusLine = covers
         }
+        .onChange(of: model.passengerOrderPending) { _, pending in
+            // The order card has gone, whatever the answer: VoiceOver comes
+            // back to the switch that raised it.
+            if !pending, isOpen { passageFocused = true }
+        }
         .onChange(of: model.arrival?.pub.id) { _, id in
             // Once per arrival, while the board covers the Log arrival button.
             guard let id else {
@@ -88,8 +98,10 @@ struct SwitchBoard: View {
     // MARK: The lip and the grabber band
 
     /// The top of the board: the lip when shut, the grabber band when open.
-    /// One button either way. Pull it, or tap it.
-    private func band(fade: Double) -> some View {
+    /// One button either way. Pull it, or tap it. Between openness 0.3 and
+    /// 0.7 the lip's words fade out and then the answer line fades in, one
+    /// after the other, so the two never print over each other in the band.
+    private func band(openness: Double) -> some View {
         ZStack(alignment: .top) {
             Grabber()
                 .padding(.top, 6)
@@ -97,12 +109,12 @@ struct SwitchBoard: View {
                 .frame(height: lipHeight - 8)
                 .padding(.top, 8)
                 .padding(.horizontal, 20)
-                .opacity(1 - fade)
+                .opacity(1 - smoothstep(0.3, 0.5, openness))
             AnswerLine()
                 .padding(.top, 16)
                 .padding(.bottom, 7)
                 .padding(.horizontal, 20)
-                .opacity(fade)
+                .opacity(smoothstep(0.5, 0.7, openness))
         }
         .frame(maxWidth: .infinity, minHeight: lipHeight, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
@@ -118,15 +130,32 @@ struct SwitchBoard: View {
 
     // MARK: The switches
 
-    @ViewBuilder private var switches: some View {
-        Group {
-            if bodyScrolls {
-                // At the largest text sizes: the switches scroll under the band, inside the cap.
-                ScrollView { rows }
-                    .frame(height: bodyRoom)
-            } else {
-                rows
-            }
+    private var switches: some View {
+        VStack(spacing: 0) {
+            // One scroll view at every size, scrolling only when the switches
+            // outgrow the cap (the largest text sizes). Its being there always
+            // keeps the switches the same views, so a throw under way isn't cut
+            // off if the room changes.
+            ScrollView { rows }
+                .frame(height: min(rowsHeight, rowsRoom))
+                .scrollDisabled(!rowsScroll)
+                .scrollIndicatorsFlash(trigger: isOpen)
+                .overlay(alignment: .bottom) {
+                    // The switches run on under here: the hairline marks the cut.
+                    Rectangle()
+                        .fill(Palette.brass.opacity(0.25))
+                        .frame(height: 0.7)
+                        .opacity(rowsScroll ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
+            // While the ship is on, the open board always shows who drives, so
+            // the standing line stays put under the switches.
+            StandingLine()
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { standingHeight = $0 }
         }
         .accessibilityHidden(!isOpen)
         .allowsHitTesting(isOpen)
@@ -163,20 +192,19 @@ struct SwitchBoard: View {
                 value: PassageText.switchValue(model.passage),
                 hint: PassageText.switchHint(model.passage),
                 inputLabels: ["Passage"],
-                snapsWhenThrownFromOutside: true,
+                // The order declined snaps back with the haptic; the nightly
+                // reset, with the board shut, moves it without a sound.
+                snapsWhenThrownFromOutside: isOpen,
                 haptics: haptics,
                 onSnap: snapPassage,
                 onSettle: settlePassage
             )
+            .accessibilityFocused($passageFocused)
             .padding(.top, 12)
-
-            StandingLine()
-                .padding(.top, 12)
-                .padding(.bottom, 8)
         }
         .padding(.horizontal, 20)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
     }
 
     /// The needle changes at the snap, finger still down, so the pointer
@@ -223,7 +251,9 @@ struct SwitchBoard: View {
             .updating($boardDragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
                 if dragStart == nil {
-                    dragStart = min(1, max(0, openness))
+                    // From where the board is on screen, which may be mid-spring,
+                    // so it doesn't jump to where it was going.
+                    dragStart = min(1, max(0, shown.openness))
                     landing?.cancel()
                 }
                 let span = Double(travel)
@@ -250,7 +280,8 @@ struct SwitchBoard: View {
     /// says it gets there, as hard as it's going then.
     private func settle(open: Bool, velocity: Double) {
         let target = open ? 1.0 : 0.0
-        let remaining = (target - openness) * Double(travel)
+        // The spring runs from where the board is on screen; so does the haptic's timing.
+        let remaining = (target - shown.openness) * Double(travel)
         let spring = BoardThrow.spring(calm: reduceMotion)
         let initial = abs(remaining) > 0.5 ? velocity / remaining : 0
         withAnimation(.interpolatingSpring(mass: 1, stiffness: spring.stiffness, damping: spring.damping, initialVelocity: initial)) {
@@ -321,6 +352,14 @@ private struct BandAccessibility: ViewModifier {
     }
 }
 
+/// Where the board is on screen, frame by frame, as `BoardOpening` draws it.
+/// A finger that catches the board mid-spring takes it from here. Not
+/// observed: nothing redraws when it changes.
+@MainActor
+final class BoardPosition {
+    var openness: Double = 0
+}
+
 /// The board's visible height and the lip's cross-fade, both read from its
 /// openness, which SwiftUI steps frame by frame under the board's spring. So
 /// the lip's words give way to the answer line over openness 0.3 to 0.7: a
@@ -329,6 +368,7 @@ private struct BoardOpening<Content: View>: View, Animatable {
     var openness: Double
     var lipHeight: CGFloat
     var travel: CGFloat
+    let shown: BoardPosition
     @ViewBuilder var content: (Double) -> Content
 
     nonisolated var animatableData: Double {
@@ -338,7 +378,8 @@ private struct BoardOpening<Content: View>: View, Animatable {
 
     var body: some View {
         let visible = lipHeight + CGFloat(max(0, openness)) * travel
-        content(smoothstep(0.3, 0.7, openness))
+        shown.openness = openness
+        return content(openness)
             .frame(height: visible, alignment: .top)
             .clipped()
     }
@@ -420,13 +461,20 @@ private struct StandingLine: View {
     var body: some View {
         let passenger = model.passage == .road
         let strong = contrast == .increased
-        Text(BoardText.standing(model))
-            .font(.system(.footnote, design: .serif))
-            .italic(!strong)
-            .foregroundStyle(passenger || strong ? Palette.ivory : Palette.seaGrey)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
+        ZStack {
+            // Every line it can say, unseen: it keeps room for the longest, so
+            // the open board doesn't jump when the passage is thrown.
+            ForEach(PassageText.standingLines, id: \.self) { line in
+                Text(line).hidden()
+            }
+            Text(BoardText.standing(model))
+                .foregroundStyle(passenger || strong ? Palette.ivory : Palette.seaGrey)
+        }
+        .font(.system(.footnote, design: .serif))
+        .italic(!strong)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -743,21 +791,41 @@ struct PassengerOrderCard: View {
     @State private var showTerms = false
     @AccessibilityFocusState private var headlineFocused: Bool
 
+    /// The least of the message kept in sight while the consent note is pinned
+    /// above the buttons: the ship, the caption and the start of the headline.
+    private static let messageFloor: CGFloat = 120
+
     var body: some View {
         let light = instrument?.room ?? .studio
-        VStack(spacing: 0) {
-            // At the largest text sizes the words scroll and the buttons stay put.
-            ViewThatFits(in: .vertical) {
+        // The first layout that fits, top to bottom.
+        ViewThatFits(in: .vertical) {
+            // Everything in sight.
+            VStack(spacing: 0) {
                 message
-                ScrollView { message }
+                consent
+                buttons
             }
-            VStack(spacing: 10) {
-                Button(PassageText.orderAccept) { model.answerPassengerOrder(accepted: true) }
-                    .buttonStyle(BrassButtonStyle())
-                Button(PassageText.orderDecline) { model.answerPassengerOrder(accepted: false) }
-                    .buttonStyle(GhostButtonStyle())
+            // At the largest text sizes the words scroll; the consent note and
+            // the buttons stay put, so what choosing the ship accepts is in
+            // sight beside the button that accepts it. The note's type stops
+            // at AX2, and at least `messageFloor` of the words stay in sight.
+            VStack(spacing: 0) {
+                scrolling { message }
+                    .frame(minHeight: Self.messageFloor, idealHeight: Self.messageFloor)
+                consent
+                buttons
             }
-            .padding(.top, 20)
+            // Shorter still (the largest sizes on the smallest phones): the
+            // note goes to the end of the words, which scroll over the buttons.
+            VStack(spacing: 0) {
+                scrolling {
+                    VStack(spacing: 0) {
+                        message
+                        consent
+                    }
+                }
+                buttons
+            }
         }
         .padding(.top, 24)
         .padding(.horizontal, 20)
@@ -780,6 +848,46 @@ struct PassengerOrderCard: View {
         }
     }
 
+    /// Words that may run past their room: the scroll bar flashes when the
+    /// card comes up, and a hairline marks the cut.
+    private func scrolling<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView { content() }
+            .scrollIndicatorsFlash(onAppear: true)
+            .overlay(alignment: .bottom) {
+                // The words run on under here: the hairline marks the cut.
+                Rectangle()
+                    .fill(Palette.brass.opacity(0.25))
+                    .frame(height: 0.7)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    /// The consent note, a button that opens the terms. Its type stops at AX2,
+    /// as a footnote's may, so pinned above the buttons it leaves the words room.
+    private var consent: some View {
+        Button { showTerms = true } label: {
+            note
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        // The whole consent sentence, as sighted people read it; hints can be turned off.
+        .accessibilityLabel(PassageText.orderNote)
+        .accessibilityHint(PassageText.orderNoteHint)
+        .padding(.top, 12)
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 10) {
+            Button(PassageText.orderAccept) { model.answerPassengerOrder(accepted: true) }
+                .buttonStyle(BrassButtonStyle())
+            Button(PassageText.orderDecline) { model.answerPassengerOrder(accepted: false) }
+                .buttonStyle(GhostButtonStyle())
+        }
+        .padding(.top, 20)
+    }
+
     private var message: some View {
         VStack(spacing: 12) {
             SwitchGlyph(icon: .ship, size: 34)
@@ -797,15 +905,6 @@ struct PassengerOrderCard: View {
                 .font(.system(.subheadline, design: .serif))
                 .foregroundStyle(Palette.mist)
                 .multilineTextAlignment(.center)
-            Button { showTerms = true } label: {
-                note
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // The whole consent sentence, as sighted people read it; hints can be turned off.
-            .accessibilityLabel(PassageText.orderNote)
-            .accessibilityHint(PassageText.orderNoteHint)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)

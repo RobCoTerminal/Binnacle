@@ -241,10 +241,23 @@ final class Haptics {
 }
 
 /// Spoken notes for VoiceOver. UIKit's announcement, which is unchanged
-/// since iOS 12 and needs no availability check.
+/// since iOS 12 and needs no availability check, as is its queueing
+/// attribute (iOS 11).
 @MainActor
 enum Announcer {
     static func say(_ text: String) {
         UIAccessibility.post(notification: .announcement, argument: text)
+    }
+
+    /// For a note that follows a move of VoiceOver's focus (a card closing
+    /// hands it back to a switch). Posted a moment later, once the newly
+    /// focused element has started to be read, and queued behind that rather
+    /// than cutting it off or being cut off by it.
+    static func sayAfterFocusMoves(_ text: String) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            let queued = NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: true])
+            UIAccessibility.post(notification: .announcement, argument: queued)
+        }
     }
 }

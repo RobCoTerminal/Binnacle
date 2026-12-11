@@ -14,12 +14,14 @@ struct CompassScreen: View {
     /// The open board reaches the status line (on the SE).
     @State private var statusCovered = false
     @ScaledMetric(relativeTo: .headline) private var arrivalMetric: CGFloat = 64
-    @ScaledMetric(relativeTo: .caption) private var lipMetric: CGFloat = 44
 
     /// Room for Log arrival: 52 pt with 6 above and below, up to 84 at the largest sizes.
     private var arrivalHeight: CGFloat { min(84, max(64, arrivalMetric)) }
-    /// The shut board's lip, kept clear under the arrival area.
-    private var lipHeight: CGFloat { min(56, max(44, lipMetric)) }
+    /// The shut board's lip, kept clear under the arrival area. It stays 44 pt
+    /// at every text size: its words are caps labels, which stop growing at
+    /// AX1, and they fit its 36 pt band there. Any more would come out of the
+    /// dial, which is limited by height at the largest sizes.
+    private let lipHeight: CGFloat = 44
 
     var body: some View {
         @Bindable var model = model
@@ -313,8 +315,12 @@ private struct CompassDial: View {
 
 /// The brass nameplate under the compass: the pub, how far, and whether it's
 /// open; with the needle on north, the heading under the lubber line. It keeps
-/// the same four rows either way (caps row, title, big figure, small row), so
-/// the dial never resizes when the needle is thrown.
+/// the same four rows in every mode and state (caps row, title, big figure,
+/// small row), each as tall whatever it says, so the dial never resizes when
+/// the needle or the passage is thrown, or when another pub's name comes up.
+/// Each row keeps a fixed number of lines for the text size, laid out unseen
+/// under its words; where the two modes' words differ in height, the taller
+/// is laid out unseen under the other.
 struct BearingPlate: View {
     let search: AppModel.SearchState
     let access: AppModel.LocationAccess
@@ -334,32 +340,28 @@ struct BearingPlate: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isNorth: Bool { needle == .north }
+    /// The lines the caps row keeps: one, or two at accessibility sizes, where
+    /// its words can wrap. (Caps stop growing at AX1.)
+    private var capsLines: Int { typeSize.isAccessibilitySize ? 2 : 1 }
+    /// The lines the title keeps: one, or two at accessibility sizes. A longer
+    /// name shrinks to fit them.
+    private var titleLines: Int { typeSize.isAccessibilitySize ? 2 : 1 }
+    /// The lines the small row keeps: one, or two from xxLarge up, where
+    /// "about 12 min · Open till 11:30 PM" no longer fits on one line of the
+    /// smallest phone. Its words wrap within them.
+    private var smallLines: Int { typeSize >= .xxLarge ? 2 : 1 }
+    /// How far the small row's words may shrink to stay within its lines.
+    /// Below the accessibility sizes they fit two lines without shrinking; at
+    /// AX5 on the SE, "Open till 11:30 PM" needs 0.52 to fit the column.
+    private var smallScale: CGFloat { typeSize.isAccessibilitySize ? 0.5 : 0.8 }
 
     var body: some View {
         VStack(spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    Text(topLeft)
-                    Spacer(minLength: 12)
-                    Text(topRight).monospacedDigit()
-                }
-                VStack(spacing: 4) {
-                    Text(topLeft)
-                    Text(topRight).monospacedDigit()
-                }
-            }
-            .capsLabel(.caption2)
-            .engraved()
-
+            capsRow
             HStack(spacing: 4) {
                 chevron("chevron.left", label: "Previous pub", action: onPrevious)
                 VStack(spacing: 8) {
-                    titleView
-                        .font(.system(.title2, design: .serif, weight: .semibold))
-                        .engraved()
-                        .multilineTextAlignment(.center)
-                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                        .minimumScaleFactor(0.6)
+                    titleRow
                     details
                 }
                 .frame(maxWidth: .infinity)
@@ -374,28 +376,87 @@ struct BearingPlate: View {
         .animation(.easeInOut(duration: 0.25), value: needle)
     }
 
-    private var topLeft: String {
-        if isNorth { return PassageText.plateHeading }
+    // MARK: Caps row
+
+    /// Both modes' caps are laid out, the other mode's unseen, over the row's
+    /// lines, so the row is as tall either way.
+    private var capsRow: some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 4) {
+                ForEach(0..<capsLines, id: \.self) { _ in Text(verbatim: "X") }
+            }
+            .hidden()
+            caps(pubTopLeft, pubTopRight)
+                .plateLayer(shown: !isNorth)
+            caps(PassageText.plateHeading, northTopRight)
+                .plateLayer(shown: isNorth)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .capsLabel(.caption2)
+        .engraved()
+    }
+
+    private func caps(_ left: String, _ right: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(left)
+                Spacer(minLength: 12)
+                Text(right).monospacedDigit()
+            }
+            VStack(spacing: 4) {
+                Text(left)
+                Text(right).monospacedDigit()
+            }
+        }
+    }
+
+    private var pubTopLeft: String {
         if access == .denied { return "No position" }
         if let index, target != nil { return "Bearing \(index + 1) of \(count)" }
         return "Binnacle"
     }
 
-    private var topRight: String {
-        if isNorth { return hasCompass ? CompassPoint.variation(declination) ?? "" : "" }
+    private var pubTopRight: String {
         guard let target else { return "" }
         return String(format: "%03.0f° true", Geo.normalize(target.bearing.rounded()))
     }
 
-    @ViewBuilder private var titleView: some View {
-        if isNorth {
-            if hasCompass {
-                LubberReadout(part: .point)
-            } else {
-                Text(PassageText.plateNoCompass)
-            }
-        } else {
+    private var northTopRight: String {
+        hasCompass ? CompassPoint.variation(declination) ?? "" : ""
+    }
+
+    // MARK: Title
+
+    /// The pub's name, or in north mode the point under the lubber line,
+    /// which keeps to one line inside the room the pub's name takes, so the
+    /// row doesn't change height as the card turns. It keeps `titleLines`
+    /// lines whatever the name: a one-line name sits in the middle of two at
+    /// accessibility sizes, and a longer one shrinks to fit them. Squeezed (at
+    /// AX-XL the plate gets less than it would like), the unseen lines shrink
+    /// and give way just as a name does, so the row is as tall for any name.
+    private var titleRow: some View {
+        ZStack {
+            Text(verbatim: Array(repeating: "X", count: titleLines).joined(separator: "\n")).hidden()
             Text(title)
+                .plateLayer(shown: !isNorth)
+            if isNorth {
+                northTitle
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+        }
+        .font(.system(.title2, design: .serif, weight: .semibold))
+        .engraved()
+        .multilineTextAlignment(.center)
+        .lineLimit(titleLines)
+        .minimumScaleFactor(0.6)
+    }
+
+    @ViewBuilder private var northTitle: some View {
+        if hasCompass {
+            LubberReadout(part: .point)
+        } else {
+            Text(PassageText.plateNoCompass)
         }
     }
 
@@ -410,62 +471,83 @@ struct BearingPlate: View {
         }
     }
 
-    @ViewBuilder private var details: some View {
-        if isNorth {
-            northDetails
-        } else if access == .denied {
+    // MARK: Details
+
+    /// The big figure and the small row, over an unseen big figure and the
+    /// small row's lines: the same height in every mode and state. A pub's
+    /// figures and the heading start at the top of that room; the short
+    /// states (a search under way or failed, location off) sit in its middle.
+    private var details: some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 4) {
+                BigFigure(value: "000°", unit: "true")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    PlateGlyph(icon: .welly)
+                    Text(verbatim: Array(repeating: "X", count: smallLines).joined(separator: "\n"))
+                }
+                .font(.system(.footnote, design: .serif))
+            }
+            .hidden()
+            if isNorth {
+                northDetails
+            } else if access != .denied, let target {
+                pubDetails(target)
+            }
+        }
+        // The short states get the room the unseen rows keep, centred in it.
+        .overlay {
+            if !isNorth { shortState }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .engraved()
+    }
+
+    private func pubDetails(_ target: Bearing) -> some View {
+        // The route's distance when there's a route, else the straight line:
+        // a made-up distance is never shown as if it were measured.
+        let reading = DistanceText.reading(target.shownDistance, style: style)
+        let minutes = target.passage.map { PassageText.plateMinutes($0) }
+            ?? "\(DistanceText.walkingMinutes(target.distance))" + PassageText.noBreak + "min"
+        let status = status(of: target.pub)
+        return VStack(spacing: 4) {
+            BigFigure(value: reading.value, unit: reading.unit)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    PlateGlyph(icon: SwitchIcon(passage))
+                    Text(minutes).fixedSize()
+                    dot
+                    Text(status).fixedSize()
+                }
+                // Too wide for one line: one text that wraps within the row's
+                // lines (two from xxLarge up), shrinking only if it must.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    PlateGlyph(icon: SwitchIcon(passage))
+                    Text(minutes + " · " + status)
+                        .smallRow(lines: smallLines, scale: smallScale)
+                }
+            }
+            .font(.system(.footnote, design: .serif))
+        }
+    }
+
+    /// Location off, or no pub yet: one short line in the middle of the room.
+    @ViewBuilder private var shortState: some View {
+        if access == .denied {
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
             .font(.system(.subheadline, design: .serif, weight: .semibold))
-            .engraved()
             .underline()
-        } else if let target {
-            // The route's distance when there's a route, else the straight line:
-            // a made-up distance is never shown as if it were measured.
-            let reading = DistanceText.reading(target.shownDistance, style: style)
-            let minutes = target.passage.map { PassageText.plateMinutes($0) }
-                ?? "\(DistanceText.walkingMinutes(target.distance)) min"
-            let distance = BigFigure(value: reading.value, unit: reading.unit)
-            let status = status(of: target.pub)
-            ViewThatFits(in: .horizontal) {
-                VStack(spacing: 4) {
-                    distance
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PassageGlyph(passage: passage)
-                        Text(minutes).fixedSize()
-                        dot
-                        Text(status).fixedSize()
-                    }
-                    .font(.system(.footnote, design: .serif))
-                }
-                // At the largest text sizes, minutes and status wrap rather than truncate.
-                VStack(spacing: 4) {
-                    distance
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        PassageGlyph(passage: passage)
-                        Text(minutes)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(status)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.system(.footnote, design: .serif))
-            }
-            .engraved()
-        } else {
+        } else if target == nil {
             Text(subtitle)
                 .font(.system(.footnote, design: .serif))
-                .engraved()
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
         }
     }
 
     /// The heading in the big figure's place, and the chosen pub's bearing in
-    /// the minutes' place. With no compass fitted the big row stays empty, at its height.
+    /// the small row. With no compass fitted the big row stays empty, at its height.
     private var northDetails: some View {
         VStack(spacing: 4) {
             if hasCompass {
@@ -478,21 +560,16 @@ struct BearingPlate: View {
                     Text(PassageText.plateNorthIsUp)
                 } else if let target {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        SwitchGlyph(icon: .pint, size: 14)
-                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                        PlateGlyph(icon: .pint)
                         Text(PassageText.plateBears(target.pub.name, bearing: Int(Geo.normalize(target.bearing.rounded()))))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .smallRow(lines: smallLines, scale: smallScale)
                     }
                 } else {
                     Text(PassageText.plateNoPub)
                 }
             }
             .font(.system(.footnote, design: .serif))
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .minimumScaleFactor(0.8)
         }
-        .engraved()
     }
 
     private var subtitle: String {
@@ -509,7 +586,8 @@ struct BearingPlate: View {
 
     private func status(of pub: Pub) -> String {
         if pub.isOpen == true {
-            if let closes = pub.closesAt { return "Open till " + closes.formatted(date: .omitted, time: .shortened) }
+            // "Open till" holds together when the small row wraps.
+            if let closes = pub.closesAt { return "Open" + PassageText.noBreak + "till " + closes.formatted(date: .omitted, time: .shortened) }
             return "Open now"
         }
         if let rating = pub.rating { return String(format: "%.1f rated", rating) }
@@ -551,15 +629,37 @@ private struct BigFigure: View {
     }
 }
 
-/// The passage's mark beside the minutes: boots or the ship, engraved like
-/// the words. VoiceOver reads the passage from the compass instead.
-private struct PassageGlyph: View {
-    let passage: PassageMode
+/// The mark at the start of the small row: the passage's boots or ship
+/// beside the minutes, or the pint beside where the pub bears. Engraved like
+/// the words, 14 pt growing with the text to 22. VoiceOver reads the passage
+/// from the compass instead.
+private struct PlateGlyph: View {
+    let icon: SwitchIcon
     @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 14
 
     var body: some View {
-        SwitchGlyph(icon: SwitchIcon(passage), size: min(22, size))
+        SwitchGlyph(icon: icon, size: min(22, size))
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// One mode's words on the plate: unseen, unread and untouchable while
+    /// the other mode is up, but still laid out, so the plate keeps its height.
+    func plateLayer(shown: Bool) -> some View {
+        opacity(shown ? 1 : 0)
+            .accessibilityHidden(!shown)
+            .allowsHitTesting(shown)
+    }
+
+    /// The plate's small row: centred, within `lines` lines, shrinking to
+    /// `scale` before anything is cut off, and never squeezed shorter.
+    func smallRow(lines: Int, scale: CGFloat) -> some View {
+        multilineTextAlignment(.center)
+            .lineLimit(lines)
+            .minimumScaleFactor(scale)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

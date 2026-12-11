@@ -13,7 +13,7 @@ struct TermsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Draft")
                             .capsLabel(.caption)
-                            .foregroundStyle(Palette.signal)
+                            .foregroundStyle(Palette.signalText)
                         Text(Terms.draftNote)
                             .font(.footnote)
                             .foregroundStyle(Palette.seaGrey)

@@ -23,6 +23,9 @@ enum Palette {
     static let verdigris = Color(hex: 0x529581)
     static let verdigrisLight = Color(hex: 0x80B7A3)
     static let signal = Color(hex: 0xB23B2E)
+    /// Signal red lightened for small text on the wool: 5:1 on navy, where
+    /// `signal` itself is 2.8:1. For words; marks and the card keep `signal`.
+    static let signalText = Color(hex: 0xE06A5B)
     static let wax = Color(hex: 0x811C19)
 
     // Enamels for the pins
@@ -403,6 +406,8 @@ struct BrassButtonStyle: ButtonStyle {
             let feel = hapticsOn
             configuration.label
                 .font(.system(.headline, design: .serif, weight: .semibold))
+                // A label that wraps at large sizes stays centred in the capsule.
+                .multilineTextAlignment(.center)
                 .engraved()
                 .padding(.horizontal, 24)
                 .padding(.vertical, 15)
@@ -431,6 +436,7 @@ struct GhostButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(.headline, design: .serif, weight: .regular))
+            .multilineTextAlignment(.center)
             .foregroundStyle(Palette.brassLight)
             .padding(.horizontal, 20)
             .padding(.vertical, 15)
@@ -556,9 +562,14 @@ struct SectionTitle: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
+        // The words take the width they need and the rule takes what's left,
+        // so a heading wraps only when it's wider than the row.
         HStack(spacing: 12) {
             Text(text).capsLabel(.caption).foregroundStyle(Palette.brass)
-            Rectangle().fill(Palette.brass.opacity(0.25)).frame(height: 0.7)
+                .layoutPriority(1)
+            Rectangle().fill(Palette.brass.opacity(0.25))
+                .frame(height: 0.7)
+                .frame(minWidth: 24)
         }
     }
 }

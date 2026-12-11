@@ -131,7 +131,7 @@ final class PassageTests: XCTestCase {
         let est = Bearing(pub: pub, distance: 302, bearing: 30, passage: PassageMode.foot.estimate(straightLine: 302))
         XCTAssertTrue(est.passage!.isEstimate)
         XCTAssertEqual(est.shownDistance, 302)
-        XCTAssertEqual(PassageText.answer(pub: pub.name, figures: est.passage!, passage: .foot), "The Ship's Lantern · about 5 min on foot")
+        XCTAssertEqual(PassageText.answer(pub: pub.name, figures: est.passage!, passage: .foot), "The Ship's Lantern · about\u{00A0}5\u{00A0}min on foot")
         let none = Bearing(pub: pub, distance: 302, bearing: 30)
         XCTAssertEqual(none.shownDistance, 302)
     }
@@ -222,22 +222,32 @@ final class PassageTests: XCTestCase {
 
     func testAnswerLines() {
         let road = RouteFigures(metres: 502, seconds: 100, basis: .demo)
-        XCTAssertEqual(PassageText.answer(pub: "The Old Customs House", figures: road, passage: .road), "The Old Customs House · 2 min by road")
+        XCTAssertEqual(PassageText.answer(pub: "The Old Customs House", figures: road, passage: .road), "The Old Customs House · 2\u{00A0}min by road")
         XCTAssertEqual(PassageText.answerNorth(heading: 23, isTrue: true, point: "North-north-east"), "Heading 023° true · North-north-east")
         XCTAssertEqual(PassageText.degrees(-1, isTrue: false), "359° magnetic")
         XCTAssertEqual(PassageText.answerWaiting(.road), "Taking a bearing by road…")
         XCTAssertEqual(PassageText.lipValue(needle: .north, passage: .road), "Needle to true north, by road as a passenger.")
         XCTAssertEqual(PassageText.plateBears("The Ship's Lantern", bearing: 30), "The Ship's Lantern bears 030°")
+        // A wrapping line never strands "min" from its number, or the number from "about".
+        let guess = RouteFigures(metres: 377, seconds: 283, basis: .estimate)
+        for line in [PassageText.answer(pub: "The Ship's Lantern", figures: guess, passage: .foot), PassageText.plateMinutes(guess)] {
+            XCTAssertFalse(line.contains(" min") || line.contains("about "), "\"\(line)\" can break inside its minutes")
+        }
+        // The board keeps room for the longest standing line, so it must know them all.
+        XCTAssertEqual(Set(PassageText.standingLines), [PassageText.passengerLine, PassageText.footRoutesLine, PassageText.footEstimatesLine])
     }
 
     func testFiguresComeFromTheRightPlace() {
         let now = Date()
-        XCTAssertEqual(FigureSource.choose(isDemo: true, routesOff: false, pubSource: .googlePlaces), .demo)
-        XCTAssertEqual(FigureSource.choose(isDemo: true, routesOff: true, pubSource: .googlePlaces), .estimates)
-        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: .appleMaps), .routes)
-        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: .googlePlaces), .estimates,
+        XCTAssertEqual(FigureSource.choose(isDemo: true, routesOff: false, pubSource: .googlePlaces, chosen: .googlePlaces), .demo)
+        XCTAssertEqual(FigureSource.choose(isDemo: true, routesOff: true, pubSource: .googlePlaces, chosen: .googlePlaces), .estimates)
+        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: .appleMaps, chosen: .appleMaps), .routes)
+        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: .googlePlaces, chosen: .googlePlaces), .estimates,
                        "a Google Places user's position never goes to Apple for routes")
-        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: true, pubSource: .appleMaps), .routes,
+        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: .appleMaps, chosen: .googlePlaces), .estimates,
+                       "after the switch to Google Places, the Apple pubs still held aren't routed by Apple")
+        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: false, pubSource: nil, chosen: .appleMaps), .estimates)
+        XCTAssertEqual(FigureSource.choose(isDemo: false, routesOff: true, pubSource: .appleMaps, chosen: .appleMaps), .routes,
                        "-routes off is for the demo only")
         XCTAssertFalse(FigureSource.estimates.asksForRoutes)
         XCTAssertFalse(FigureSource.demo.asksForRoutes)
@@ -268,8 +278,8 @@ final class PassageTests: XCTestCase {
         XCTAssertEqual(PassageText.spokenNorth(heading: 383, isTrue: true, point: "North-north-east", pub: "The Ship's Lantern", bearing: 30),
                        "Compass. Heading 23 degrees true, north-north-east. The Ship's Lantern bears 30 degrees.")
         XCTAssertEqual(PassageText.announceArrival("The Ship's Lantern"), "At The Ship's Lantern. Close the switches to log your arrival.")
-        XCTAssertEqual(PassageText.plateMinutes(guess), "about 5 min")
-        XCTAssertEqual(PassageText.plateMinutes(RouteFigures(metres: 10, seconds: 1, basis: .route)), "1 min")
+        XCTAssertEqual(PassageText.plateMinutes(guess), "about\u{00A0}5\u{00A0}min")
+        XCTAssertEqual(PassageText.plateMinutes(RouteFigures(metres: 10, seconds: 1, basis: .route)), "1\u{00A0}min")
         XCTAssertEqual(PassageText.spokenTime(RouteFigures(metres: 10, seconds: 1, basis: .route), passage: .road), "1 minute by road")
         XCTAssertTrue(PassageText.all.contains(Terms.draftNote))
     }
@@ -287,16 +297,19 @@ final class CompassPointTests: XCTestCase {
     func testPoints() {
         XCTAssertEqual(CompassPoint.name(of: 0), "North")
         XCTAssertEqual(CompassPoint.name(of: 5.6), "North")
-        XCTAssertEqual(CompassPoint.name(of: 5.7), "North by East")
+        XCTAssertEqual(CompassPoint.name(of: 5.7), "North by east")
         XCTAssertEqual(CompassPoint.name(of: 23), "North-north-east")
-        XCTAssertEqual(CompassPoint.name(of: 34), "North-east by North")
+        XCTAssertEqual(CompassPoint.name(of: 34), "North-east by north")
         XCTAssertEqual(CompassPoint.name(of: 90), "East")
-        XCTAssertEqual(CompassPoint.name(of: 240), "South-west by West")
+        XCTAssertEqual(CompassPoint.name(of: 240), "South-west by west")
         XCTAssertEqual(CompassPoint.name(of: 247.5), "West-south-west")
         XCTAssertEqual(CompassPoint.name(of: 354.4), "North")
-        XCTAssertEqual(CompassPoint.name(of: 349), "North by West")
+        XCTAssertEqual(CompassPoint.name(of: 349), "North by west")
         XCTAssertEqual(CompassPoint.abbreviation(of: 34), "NEbN")
         XCTAssertEqual(CompassPoint.names.count, 32)
+        for name in CompassPoint.names {
+            XCTAssertEqual(name.prefix(1) + name.dropFirst().lowercased(), name, "\(name) is in sentence case")
+        }
         XCTAssertEqual(CompassPoint.abbreviations.count, 32)
     }
 
@@ -304,8 +317,8 @@ final class CompassPointTests: XCTestCase {
         var reader = CompassPoint.Reader()
         XCTAssertEqual(reader.read(5), "North")
         XCTAssertEqual(reader.read(6.5), "North", "within 1.5° past the edge")
-        XCTAssertEqual(reader.read(7.2), "North by East")
-        XCTAssertEqual(reader.read(4.5), "North by East", "and it holds on the way back too")
+        XCTAssertEqual(reader.read(7.2), "North by east")
+        XCTAssertEqual(reader.read(4.5), "North by east", "and it holds on the way back too")
         XCTAssertEqual(reader.read(3.9), "North")
     }
 

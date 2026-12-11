@@ -191,11 +191,14 @@ public enum FigureSource: String, Sendable {
     case routes
 
     /// The demo uses its stand-ins unless `-routes off` asks for estimates.
-    /// Otherwise only pubs found by Apple Maps are routed by Apple Maps: with
-    /// Google Places as the source, a position never goes to Apple for routes.
-    public static func choose(isDemo: Bool, routesOff: Bool, pubSource: Pub.Source?) -> FigureSource {
+    /// Otherwise only pubs found by Apple Maps are routed by Apple Maps, and
+    /// only while the search goes to Apple Maps (`chosen`): once it goes to
+    /// Google Places, a position never goes to Apple for routes, even for
+    /// pubs Apple found before the switch. (Google Places chosen with no key
+    /// still searches Apple Maps, so `chosen` is Apple Maps then.)
+    public static func choose(isDemo: Bool, routesOff: Bool, pubSource: Pub.Source?, chosen: Pub.Source) -> FigureSource {
         if isDemo { return routesOff ? .estimates : .demo }
-        return pubSource == .appleMaps ? .routes : .estimates
+        return pubSource == .appleMaps && chosen == .appleMaps ? .routes : .estimates
     }
 
     /// Whether Apple Maps may be asked for routes at all.

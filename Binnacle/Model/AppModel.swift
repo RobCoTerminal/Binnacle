@@ -102,6 +102,14 @@ final class AppModel {
     @ObservationIgnored private var isActive = false
     /// The demo's passenger order, accepted for this run only. Nothing is stored.
     @ObservationIgnored private var demoOrderAccepted: Bool
+    /// `PubSource.usesGoogle`, read at launch and at each refetch (Settings
+    /// refetches when the source or the key changes), so a rerank never reads
+    /// the Keychain.
+    @ObservationIgnored private var searchUsesGoogle = false
+    /// Set while the passenger order card closes: VoiceOver's focus is moving
+    /// back to the passage switch, so what the ship picked is said after the
+    /// switch has been read, not under it.
+    @ObservationIgnored private var focusIsMoving = false
 
     private enum PickReason { case first, passage, retake }
 
@@ -130,6 +138,7 @@ final class AppModel {
             needle = Preferences.needle
             passage = PassagePolicy.passage(stored: Preferences.storedPassage, chosenAt: Preferences.passageChosenAt, now: Date(), in: .current)
             demoOrderAccepted = false
+            searchUsesGoogle = PubSource.usesGoogle
             if !PassagePolicy.needsConfirmation(acceptedVersion: Preferences.passengerTermsVersion) {
                 passengerOrderAcceptedAt = Preferences.passengerTermsAcceptedAt
             }
@@ -279,7 +288,7 @@ final class AppModel {
             passengerOrderPending = true
             return false
         }
-        setPassage(wanted)
+        setPassage(wanted, bySwitch: true)
         return true
     }
 
@@ -296,7 +305,11 @@ final class AppModel {
             Preferences.acceptPassengerTerms(at: now)
             passengerOrderAcceptedAt = now
         }
-        setPassage(.road)
+        // The card closing hands VoiceOver back to the passage switch, which
+        // reads its new value; a pick that resolves now is said after that.
+        focusIsMoving = true
+        setPassage(.road, bySwitch: true)
+        focusIsMoving = false
     }
 
     /// `-screen passenger`: the order up, as on a first throw of the ship.
@@ -305,7 +318,11 @@ final class AppModel {
         passengerOrderPending = true
     }
 
-    private func setPassage(_ wanted: PassageMode) {
+    /// `bySwitch`: the passage switch was thrown, or its order card answered.
+    /// VoiceOver reads the switch's new value itself then, so in north mode,
+    /// where the pick waits for the pint and nothing else is said, nothing is
+    /// added. The nightly reset moves it with no switch in hand, and says so.
+    private func setPassage(_ wanted: PassageMode, bySwitch: Bool = false) {
         guard wanted != passage else { return }
         passage = wanted
         if !isDemo { Preferences.setPassage(wanted, at: Date()) }
@@ -315,6 +332,11 @@ final class AppModel {
         cancelRoutes()
         rerank()
         startPick(.passage, waivingGap: true)
+        // In north mode the pick waits for the pint (unless it's the first
+        // bearing, which resolves at once and says where the pub is).
+        if needle == .north, pickPending, !bySwitch {
+            say(PassageText.announcePassage(passage))
+        }
     }
 
     /// From the next night the ship reads as on foot again. Checked at each
@@ -329,6 +351,9 @@ final class AppModel {
     }
 
     func refetch() {
+        if !isDemo { searchUsesGoogle = PubSource.usesGoogle }
+        // The search now goes to Google Places: a round of Apple routes under way stops now.
+        if !figureSource.asksForRoutes, routeTask != nil { cancelRoutes() }
         fetchTask?.cancel()
         fetchTask = nil
         lastFetchPlace = nil
@@ -551,7 +576,13 @@ final class AppModel {
     // MARK: Picks and routes
 
     private var figureSource: FigureSource {
-        FigureSource.choose(isDemo: isDemo, routesOff: LaunchOptions.routesOff, pubSource: pubs.first?.source)
+        // Where the search goes now as well as where the pubs came from: after
+        // a switch to Google Places, the Apple pubs still held aren't routed
+        // by Apple while the new search runs, or if it fails (a rejected key
+        // too). Google Places chosen with no key stored searches Apple Maps,
+        // so those pubs are routed as ever.
+        let chosen: Pub.Source = searchUsesGoogle ? .googlePlaces : .appleMaps
+        return FigureSource.choose(isDemo: isDemo, routesOff: LaunchOptions.routesOff, pubSource: pubs.first?.source, chosen: chosen)
     }
 
     /// The needle may move to another pub now. It waits for the round of
@@ -566,11 +597,14 @@ final class AppModel {
         guard needle == .pub else {
             // No routes while the needle is on north. A first bearing is taken
             // at once, from the figures to hand, so the plate can say where the
-            // pub bears; anything else waits until the needle is back on the pub.
+            // pub bears; anything else waits until the needle is back on the
+            // pub. (setPassage says what a passage thrown here is now.)
             if targetID == nil { resolvePick() }
             return
         }
-        if waivingGap { routeBudget.waiveGap() }
+        // A round already under way (just started by a rerank) keeps its gap:
+        // waiving it now would let the next round follow straight after.
+        if waivingGap, routeTask == nil { routeBudget.waiveGap() }
         refreshRoutesIfNeeded()
         guard routeTask != nil else {
             resolvePick()
@@ -579,6 +613,11 @@ final class AppModel {
         pickDeadlineTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(RoutePlanner.pickWait))
             guard let self, !Task.isCancelled else { return }
+            // Rank again first, with the routes that came back while it waited;
+            // the rest of the round carries on. A pick is pending, so the
+            // rerank starts no new one, and the round still running means it
+            // asks for no more routes.
+            self.rerank()
             self.resolvePick()
         }
     }
@@ -591,7 +630,7 @@ final class AppModel {
         let reason = pickReason
         pickReason = nil
         guard let best = bearings.first else {
-            if reason == .passage { Announcer.say(PassageText.announcePassage(passage)) }
+            if reason == .passage { say(PassageText.announcePassage(passage)) }
             return
         }
         let previous = targetID
@@ -611,12 +650,21 @@ final class AppModel {
 
     private func announcePassage() {
         guard let target, let figures = target.passage else {
-            Announcer.say(PassageText.announcePassage(passage))
+            say(PassageText.announcePassage(passage))
             return
         }
         switch passage {
-        case .foot: Announcer.say(PassageText.announcePub(target.pub.name, figures: figures, passage: .foot))
-        case .road: Announcer.say(PassageText.announceRoad(target.pub.name, figures: figures))
+        case .foot: say(PassageText.announcePub(target.pub.name, figures: figures, passage: .foot))
+        case .road: say(PassageText.announceRoad(target.pub.name, figures: figures))
+        }
+    }
+
+    /// VoiceOver's note, held back and queued while its focus is moving.
+    private func say(_ text: String) {
+        if focusIsMoving {
+            Announcer.sayAfterFocusMoves(text)
+        } else {
+            Announcer.say(text)
         }
     }
 

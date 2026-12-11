@@ -56,10 +56,10 @@ public enum PassageText {
     /// "on foot" / "by road", after the minutes.
     public static func by(_ passage: PassageMode) -> String { passage == .foot ? "on foot" : "by road" }
 
-    /// The answer line: what the compass is set to now.
+    /// The answer line: what the compass is set to now. The minutes never
+    /// break from their number, or from "about", when the line wraps.
     public static func answer(pub name: String, figures: RouteFigures, passage: PassageMode) -> String {
-        let about = figures.isEstimate ? "about " : ""
-        return "\(name) · \(about)\(figures.minutes) min \(by(passage))"
+        "\(name) · \(plateMinutes(figures)) \(by(passage))"
     }
     public static func answerNorth(heading: Int, isTrue: Bool, point: String) -> String {
         "Heading \(degrees(heading, isTrue: isTrue)) · \(point)"
@@ -82,6 +82,9 @@ public enum PassageText {
     public static let footRoutesLine = "Walking times, by the streets."
     public static let footEstimatesLine = "No route to hand, so walking times are estimates."
     public static let northLine = "A plain compass. Arrivals still log as ever."
+    /// Every standing line the board can show, so it can keep room for the
+    /// longest and not jump when the passage is thrown.
+    public static let standingLines = [passengerLine, footRoutesLine, footEstimatesLine]
 
     // The one-time passenger order.
     public static let orderCaption = "By road, as a passenger"
@@ -113,10 +116,14 @@ public enum PassageText {
     /// Added to the footer once the order has been accepted; `date` is already formatted.
     public static func accepted(on date: String) -> String { "You accepted the passenger order on \(date)." }
 
-    /// The plate's minutes: "5 min", or "about 5 min" for an estimate.
+    /// The plate's minutes: "5 min", or "about 5 min" for an estimate, held
+    /// together by no-break spaces so a wrapping line never strands "min".
     public static func plateMinutes(_ figures: RouteFigures) -> String {
-        (figures.isEstimate ? "about " : "") + "\(figures.minutes) min"
+        (figures.isEstimate ? "about" + noBreak : "") + "\(figures.minutes)" + noBreak + "min"
     }
+
+    /// A space a line never breaks at.
+    public static let noBreak = "\u{00A0}"
 
     // VoiceOver.
     /// "5 minutes on foot", "about 5 minutes on foot", "2 minutes by road".

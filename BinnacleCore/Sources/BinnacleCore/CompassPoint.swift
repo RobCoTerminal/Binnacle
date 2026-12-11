@@ -1,16 +1,17 @@
 import Foundation
 
-/// The 32 points of the compass, for the plate's heading in north mode.
+/// The 32 points of the compass, for the plate's heading in north mode, in
+/// sentence case like the rest of the app's words: "North-east by north".
 public enum CompassPoint {
     public static let names = [
-        "North", "North by East", "North-north-east", "North-east by North",
-        "North-east", "North-east by East", "East-north-east", "East by North",
-        "East", "East by South", "East-south-east", "South-east by East",
-        "South-east", "South-east by South", "South-south-east", "South by East",
-        "South", "South by West", "South-south-west", "South-west by South",
-        "South-west", "South-west by West", "West-south-west", "West by South",
-        "West", "West by North", "West-north-west", "North-west by West",
-        "North-west", "North-west by North", "North-north-west", "North by West",
+        "North", "North by east", "North-north-east", "North-east by north",
+        "North-east", "North-east by east", "East-north-east", "East by north",
+        "East", "East by south", "East-south-east", "South-east by east",
+        "South-east", "South-east by south", "South-south-east", "South by east",
+        "South", "South by west", "South-south-west", "South-west by south",
+        "South-west", "South-west by west", "West-south-west", "West by south",
+        "West", "West by north", "West-north-west", "North-west by west",
+        "North-west", "North-west by north", "North-north-west", "North by west",
     ]
 
     public static let abbreviations = [

@@ -23,11 +23,20 @@ enum PubSourceError: LocalizedError {
 enum PubSource {
     static func provider(demo: Bool) -> any PubProvider {
         if demo { return DemoPubProvider() }
-        if Preferences.placesSource == .googlePlaces,
-           let key = Keychain.string(for: Keychain.placesKey), !key.isEmpty {
-            return GooglePlacesProvider(apiKey: key)
-        }
+        if let key = googleKey { return GooglePlacesProvider(apiKey: key) }
         return AppleMapsProvider()
+    }
+
+    /// Whether the search goes to Google Places: it's chosen in Settings and
+    /// a key is stored. Chosen without a key, the search falls back to Apple
+    /// Maps, and so do its routes. Reads the Keychain, so callers that ask
+    /// often keep the answer.
+    static var usesGoogle: Bool { googleKey != nil }
+
+    private static var googleKey: String? {
+        guard Preferences.placesSource == .googlePlaces,
+              let key = Keychain.string(for: Keychain.placesKey), !key.isEmpty else { return nil }
+        return key
     }
 
     static func describe(_ error: Error) -> String {
