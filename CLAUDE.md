@@ -37,12 +37,13 @@ A run takes 20–30 minutes plus the wait for a free runner, so batch related ch
 
 ## House rules are requirements
 
-These are product decisions, enforced by core tests, and the answer to App Store guideline 1.4.3. Don't weaken them, and don't add features that work against them.
+These are product decisions, enforced by core tests where they can be, and the answer to App Store guideline 1.4.3. The owner's own words are: tasteful; never encourage day drinking or excessive drinking; never condone drinking and driving; social features are fine if they're tasteful, opt-in and within the App Store's rules, but no racing and no buying rounds. The thresholds below are Claude's reading of that brief, and only the owner changes them. Don't weaken them, don't add features that work against them, and never present a rule as the owner's unless he said it.
 
 - Count places, never drinks. Nothing asks what you drank.
 - Only visits from 17:00 to 05:59 local time count, and only the first two pubs of a night.
 - Logging needs a GPS fix within 60 m; one log per pub per night.
-- No streaks, daily goals, notifications or home-screen widgets: nothing that invites people out.
+- Nothing pushes anyone to drink more or go out more: no streaks, no daily goals, no reminders to go out.
+- Social features are opt-in, tasteful and within the App Store's rules: no racing, no buying drinks for others, and never anyone's precise or live position.
 - Age confirmation on first launch.
 - The ship is for passengers: nothing says to drive, nothing gives driving directions, and the ship never widens the search.
 
