@@ -1,0 +1,62 @@
+# The instrument: how the compass moves and how it's lit
+
+The compass should feel like a real object in your hand. That comes from one rule: everything it shows is driven by a physical value: the heading, the tilt, the sun or moon overhead, the compass's own lamp, its wear. Nothing moves on a loop, and no light is painted on.
+
+The physics and the light are worked out in `BinnacleCore` (`Instrument.swift`, `Lighting.swift`, `Sky.swift`, `Attitude.swift`). It's plain arithmetic, so it's tested on Linux. The app reads the sensors, steps the instrument once a frame, and draws the pose that comes back.
+
+## Principles
+
+1. **Driven, never decorative.** Every movement and highlight is a readout of a real quantity. If a value isn't known (no compass in the Simulator, no position yet), the instrument holds still under a fixed studio light.
+2. **One light in the world.** The key light is the real sky over you: the sun by day, its afterglow at dusk, the moon at night, and a faint glow from overhead. It's fixed in the world. Turn round or tilt the phone, and the highlights slide and the shadows swing the way they would on brass on a chart table. The binnacle lamp is the exception. It's fixed to the instrument and lights the card once the sun is 6° below the horizon. A real binnacle's lamp did the same job.
+3. **Height decides shadow.** Each part has a height. Its shadow's offset and softness come from that height and the one light. Print on the card casts nothing; the pointer casts a tight shadow on the card; the card a softer one on the bowl; the whole instrument a broad one on the wool.
+4. **Motion comes from mechanics.** The card is a magnetised disc in liquid. Its swing is set by a natural frequency and a damping ratio, its restoring torque goes as the sine of the error, and part of the liquid's drag follows the bowl. The pointer is a spring on the card. The card rocks on its pivot when the bowl tips. An air bubble rises to the top of the domed glass, which makes it a spirit level. The constants live in `Instrument.Tuning`, with the reason for each.
+5. **Liquid Glass only where Apple means it.** Apple's guidance is "Don't use Liquid Glass in the content layer." The two floating buttons (logbook and settings) take system glass on iOS 26 and later, in one `GlassEffectContainer`, untinted. Sheets and navigation bars take it from the system. The compass crystal is content, so it is our own glass, built from the same vocabulary: lensing at the rim, a specular highlight from a light in the world, Fresnel reflection of the sky.
+6. **Texture below noticing.** Lathe rings, brushing and twill stay under the threshold where you'd see them as a pattern.
+7. **Light changes like eyes adapt.** Changes of light take about a second when it's getting darker and half a second when it's getting brighter.
+8. **Calm and legible.** Under Reduce Motion the card is critically damped, the card doesn't rock, there's no parallax, and the light follows only the slow resting pose. The card is never lit below 62 % of full, so it stays readable at night.
+
+## Heights
+
+As fractions of the compass's radius *r* (half its full width):
+
+| Part | Height | Over |
+|---|---|---|
+| The instrument | 0.10 | the wool |
+| The nameplate | 0.05 | the wool |
+| The card | 0.04 | the bowl floor |
+| The centre cap | 0.03 | the card |
+| The pointer | 0.018 | the card |
+
+`Instrument.Pose.shadow(height:)` turns a height into a shadow offset. `Pose.shadowStrength` says how dark shadows are: strong under one bright light, faint under a sky that lights everything.
+
+## Inside the glass
+
+The glass is a spherical dome whose radius of curvature is 1.8 times the glass's own radius (`Tuning.domeRatio`), about as curved as a marine dome compass.
+
+- **The glint** is the key light's reflection. It sits where the dome faces halfway between the light and your eye.
+- **The rim catch** is a low light that misses the dome's face and catches its edge instead, as a bright arc on the light's side.
+- **The bubble** rests at the dome's highest point. Lying flat, that's the middle; held up to read, it rides against the rim at twelve o'clock.
+- **Parallax.** The card sits 0.05 below the glass and the bowl floor 0.10. When you change your grip they appear to slide, and the shift fades over about 2.5 s as the resting pose catches up. iOS's wallpaper parallax uses the same idea.
+
+## Sky and lamp
+
+`Lighting.sky(at:coordinate:)` works out the sun and moon from the standard low-precision almanac formulas (`Sky`). Their position, colour and strength are summed into one key light, plus an ambient fill and the lamp:
+
+| Phase | Sun altitude | Key light | Lamp |
+|---|---|---|---|
+| Day | 12° and up | the sun, warm white | out |
+| Low sun | −1° to 12° | the sun, reddening toward the horizon | out |
+| Twilight | −6° to −1° | afterglow low on the sun's side, cool violet | coming on |
+| Night | below −6° | the moon, brighter the fuller it is, plus the faint sky | lit |
+
+`Lighting.studio` is a fixed light from the upper left, for still pictures: share cards, the icon, and anywhere the sky isn't known.
+
+The app's demo mode lights the compass as Leith at 21:41 on 23 December 2026: a full moon 52° up in the south-east, with the lamp lit. `-sky day` (an equinox noon, the sun 34° up in the south) and `-sky dusk` (the sun 3° below the horizon) give the other two looks.
+
+## Touch
+
+Tapping the glass is a knock, like tapping a barometer. The pivot frees, the card jumps a little and rocks toward where you pressed, and the bubble is pushed away from your finger. A double tap still takes a fresh bearing.
+
+## What this can't do
+
+Nothing outside the app can show a live compass. Widgets are archived snapshots refreshed a few dozen times a day. Lock Screen widgets are monochrome. Live Activities update in discrete steps and can't read location or heading. The house rules also leave widgets out. See "Waiting on the owner" in `plan.md`.
