@@ -5,7 +5,6 @@ import BinnacleCore
 /// Plain values for the service record card, so it can be rendered off-screen.
 struct ServiceRecord {
     var rank: Rank
-    var pubs: Int
     var countries: Int
     var pins: [BadgeID]
     var patina: Double
@@ -15,7 +14,6 @@ struct ServiceRecord {
     @MainActor
     init(model: AppModel) {
         rank = model.rankProgress.current
-        pubs = model.logbook.distinctPubCount
         countries = model.countriesVisited
         pins = model.earnedInOrder.map(\.id)
         patina = model.patina
@@ -23,9 +21,10 @@ struct ServiceRecord {
         commissionedOn = model.logbook.commissionedOn
     }
 
-    /// Its words, from the core's rules: the commission year is its only date.
+    /// Its words, from the core's rules: the commission year is its only
+    /// date, and it counts countries and pins, never pubs.
     var lines: CardLines {
-        .serviceRecord(rank: rank, pubs: pubs, countries: countries, pins: pins.count,
+        .serviceRecord(rank: rank, countries: countries, pins: pins.count,
                        commissionedOn: commissionedOn, in: .current, serial: serial)
     }
 }
@@ -135,7 +134,7 @@ struct KeepsakeCard: View {
         .clipped()
     }
 
-    // A pin: the caps line, the pin, its ribbon, the title, the citation,
+    // A pin: the caps line, the pin, its own ribbon, the title, the citation,
     // the pub only when named, the serial.
     @ViewBuilder
     private func pin(_ badge: EarnedBadge, story: Bool) -> some View {
@@ -193,15 +192,15 @@ struct KeepsakeCard: View {
             .offset(y: story ? 134 : 36)
     }
 
-    // The service record: the compass with its patina, the rank, the three
-    // figures, the rack and a row of pins in a story; the compass, the rank
-    // and the figures in a post. The commission year is its only date.
+    // The service record: the compass with its patina, the rank, how many
+    // countries and pins, and a row of pins in a story; the compass, the rank
+    // and the figures in a post. No pub tally and no ribbon rack. The
+    // commission year is its only date.
     //
     // The story's rhythm, ink to ink: the label's baseline at 118, 12 to the
     // compass (130–310), 10 to the rank (320–364), 12 to the figures
-    // (376–408), then the rack and the pins in equal gaps down to the
-    // commission line's caps (515–521), and the serial at 537, inside the
-    // safe line at 540.
+    // (376–408), then the pins halfway down to the commission line's caps
+    // (515–521), and the serial at 537, inside the safe line at 540.
     @ViewBuilder
     private func serviceRecord(story: Bool) -> some View {
         let lines = self.lines
@@ -222,7 +221,9 @@ struct KeepsakeCard: View {
         }
         .frame(width: format.width - 72, height: 44)
         .offset(y: k.rank - 22)
-        HStack(alignment: .top, spacing: 26) {
+        // Each figure in a column of the same width, so the two numerals sit
+        // either side of the card's centre, whatever their labels' lengths.
+        HStack(alignment: .top, spacing: 16) {
             ForEach(lines.figures, id: \.self) { figure in
                 VStack(spacing: 3) {
                     Text("\(figure.value)")
@@ -230,25 +231,17 @@ struct KeepsakeCard: View {
                         .foregroundStyle(Palette.brassLight)
                     CardCaps(figure.unit, size: 9, tracking: 1.4, colour: Palette.seaGrey)
                 }
+                .frame(width: 104)
             }
         }
         .offset(y: k.figures)
         if story && !record.pins.isEmpty {
-            // The rack (one to three rows of 9.4 pt) and the row of pins
-            // (44 pt) share the room from the figures' caps (408) to the
-            // commission line's caps (515) in three equal gaps: 18 pt with
-            // one row, 14 with two, 11 with three, never under 8.
-            VStack(spacing: 0) {
-                Spacer(minLength: 8)
-                RibbonRack(badges: record.pins, ribbonWidth: 30, light: .studio)
-                Spacer(minLength: 8)
-                HStack(spacing: 12) {
-                    ForEach(record.pins.prefix(5), id: \.self) { PinView(badge: $0, size: 44, light: .studio) }
-                }
-                Spacer(minLength: 8)
+            // The row of pins (44 pt), halfway between the figures' caps (408)
+            // and the commission line's caps (515).
+            HStack(spacing: 12) {
+                ForEach(record.pins.prefix(5), id: \.self) { PinView(badge: $0, size: 44, light: .studio) }
             }
-            .frame(height: 515 - 408)
-            .offset(y: 408)
+            .offset(y: 408 + (515 - 408 - 44) / 2)
         }
         if let footnote = lines.footnote {
             CardCaps(footnote, size: 9, tracking: 1.8, colour: Palette.seaGrey)

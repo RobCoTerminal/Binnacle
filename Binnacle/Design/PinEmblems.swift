@@ -9,8 +9,8 @@ import BinnacleCore
 /// geometry is written out step by step, as it is here and in
 /// `design/emblems.js`).
 enum Emblem: Hashable, CaseIterable, Sendable {
-    case firstWatch, chartedWaters, admiraltyChart, shoreLeave, longHaul, boxingTheCompass
-    case allWeathers, crossingTheLine, northernWaters, scapaFlow, sixtyNorth, blueNose
+    case firstWatch, chartedWaters, oldHand, shoreLeave, overland, boxingTheCompass
+    case allWeathers, courtesyFlag, northernWaters, scapaFlow, sixtyNorth, arcticCircle
     /// The binnacle that sealed orders are pressed with.
     case sealMatrix
     /// The rank's mark, `AnchorShape`.
@@ -20,16 +20,16 @@ enum Emblem: Hashable, CaseIterable, Sendable {
         switch badge {
         case .firstWatch: self = .firstWatch
         case .chartedWaters: self = .chartedWaters
-        case .admiraltyChart: self = .admiraltyChart
+        case .oldHand: self = .oldHand
         case .shoreLeave: self = .shoreLeave
-        case .longHaul: self = .longHaul
+        case .overland: self = .overland
         case .boxingTheCompass: self = .boxingTheCompass
         case .allWeathers: self = .allWeathers
-        case .crossingTheLine: self = .crossingTheLine
+        case .courtesyFlag: self = .courtesyFlag
         case .northernWaters: self = .northernWaters
         case .scapaFlow: self = .scapaFlow
         case .sixtyNorth: self = .sixtyNorth
-        case .blueNose: self = .blueNose
+        case .arcticCircle: self = .arcticCircle
         }
     }
 
@@ -69,19 +69,27 @@ enum Emblem: Hashable, CaseIterable, Sendable {
             e.cut(.stroke("M 55 27 L 70 66", 2))
             e.cut(.rect(18, 75, 64, 2.4))
 
-        case .admiraltyChart:
-            // A chart on its rollers, a four-point rose and rhumb lines inside a neat line.
-            e.add(.rect(17, 21, 66, 58))
-            e.add(.rrect(11, 14, 78, 10, 5))
-            e.add(.rrect(11, 76, 78, 10, 5))
-            e.cut(.stroke("M 13 19 L 87 19", 1.4))
-            e.cut(.stroke("M 13 81 L 87 81", 1.4))
-            e.cut(.stroke("M 22.5 29 L 77.5 29 L 77.5 71 L 22.5 71 Z", 1.8))
-            e.cut(.circle(38, 50, 14))
-            e.add(.polygon([(38, 38), (41, 47), (50, 50), (41, 53), (38, 62), (35, 53), (26, 50), (35, 47)]))
-            e.cut(.stroke("M 52.5 50 L 73 50", 1.8))
-            e.cut(.stroke("M 50.5 42.5 L 73 33.5", 1.8))
-            e.cut(.stroke("M 50.5 57.5 L 73 66.5", 1.8))
+        case .oldHand:
+            // A sextant: the frame and its graduated arc, the index arm from the
+            // pivot to the arc, the index mirror over the pivot, the horizon
+            // mirror on the frame and the telescope that looks into it.
+            e.add(.svg("M 10.3 74.9 C 34.3 91 65.7 91 89.7 74.9 L 83.3 65.3 C 63.2 78.9 36.8 78.9 16.7 65.3 Z"))
+            e.add(.stroke("M 50 16 L 16.2 68", 6.4))
+            e.add(.stroke("M 50 16 L 83.8 68", 6.4))
+            e.add(.stroke("M 29.3 47.9 C 41.9 56 58.1 56 70.7 47.9", 4))
+            e.cut(.stroke("M 16 72.6 C 36.9 85.1 63.1 85.1 84 72.6", 1.6))
+            e.cut(.stroke("M 20.8 76.2 L 19.4 78.6 M 31.4 81.2 L 30.6 83.8 M 42.6 83.4 L 42.3 86.2 M 57.4 83.4 L 57.7 86.2 M 68.6 81.2 L 69.4 83.8 M 79.2 76.2 L 80.6 78.6", 1.6))
+            e.add(.stroke("M 50 16 L 65.2 87.4", 5.4))
+            e.add(.polygon([(58.5, 72.9), (65.4, 71.4), (69.9, 87.8), (61, 89.7)]))
+            e.add(.circle(50, 16, 7))
+            e.cut(.circle(50, 16, 2.6))
+            e.add(.rrect(41, 1.5, 18, 8.5, 1.5))
+            // The telescope runs in front of the frame and the arm, with a gap round it.
+            e.cut(.rrect(38.5, 32.5, 50, 16, 3))
+            e.add(.rrect(42, 36, 34, 9, 2.5))
+            e.add(.rrect(74.5, 34, 11, 13, 2.5))
+            e.add(.rrect(28.5, 30.5, 8, 20, 1.5))
+            e.cut(.stroke("M 32.5 34 L 32.5 47", 1.6))
 
         case .shoreLeave:
             // A quayside bollard with a line made fast in a figure of eight.
@@ -97,20 +105,31 @@ enum Emblem: Hashable, CaseIterable, Sendable {
             e.cut(.stroke("M 6 80 Q 9 62 24 60 L 39 60 L 61 47 L 76 47", 9))
             e.add(.stroke("M 6 80 Q 9 62 24 60 L 39 60 L 61 47 L 76 47", 5))
 
-        case .longHaul:
-            // A capstan with its bars shipped.
-            e.add(.stroke("M 8 26 L 33 20", 7))
-            e.add(.stroke("M 92 26 L 67 20", 7))
-            e.add(.rrect(26, 11, 48, 19, 5))
-            e.cut(.rect(26, 18, 48, 2))
-            e.add(.svg("M 31 30 L 69 30 C 58 42 58 56 69 68 L 31 68 C 42 56 42 42 31 30 Z"))
-            e.add(.rrect(24, 68, 52, 8, 2))
-            e.add(.rrect(18, 76, 64, 9, 2.5))
-            e.cut(.rect(26, 29.2, 48, 1.8))
-            e.cut(.rect(24, 67.2, 52, 1.8))
-            e.cut(.rect(18, 75.2, 64, 1.6))
-            e.cut(.stroke("M 41 33 C 47 43 47 55 41 65", 2))
-            e.cut(.stroke("M 59 33 C 53 43 53 55 59 65", 2))
+        case .overland:
+            // A cairn on the brow of a hill, and the path that winds up the
+            // hillside to it. The path starts inside the hill, so the hill
+            // stays one piece, and breaks into two dots below the cairn.
+            e.add(.svg("M 3 84 C 8 72 16 58 26 53.6 C 36 50.6 54 50.6 66 54 C 78 57.5 89 65 95 76 C 97.5 80.5 97 84.5 94 85.5 C 66 89.5 30 89.5 6 88 C 3.5 87.7 2.5 86 3 84 Z"))
+            e.cut(.svg("M 36.5 85.3 C 44 84.2 51.5 83.5 58.8 81.5 C 64.3 80 71.6 78.1 73.3 72.7 C 74.6 68.7 66.2 67.8 63.2 64.8 C 62.3 63.9 61.9 62.5 61.4 61.2 Q 60.1 60.2 59.6 61.8 C 60.1 63.6 59.5 65.9 60.8 67.2 C 62.9 69.3 69.6 68.4 68.7 71.3 C 67.5 75.2 61.1 74.4 57.2 75.5 C 50.2 77.4 42.7 76.8 35.5 77.7 Q 39.6 80.8 36.5 85.3 Z"))
+            e.cut(.circle(61.2, 58.2, 0.9))
+            e.cut(.circle(62.4, 55.4, 0.9))
+            // The gap under the cairn.
+            e.cut(.stroke("M 19 52.2 L 74 52.2", 2.4, cap: .butt))
+            // The stones: rough, of different sizes, laid dry and not in
+            // courses, each with a 1.6 gap round it.
+            e.add(.svg("M 21.6 49.8 Q 21 47.2 23.5 46 Q 24.1 44.9 25.3 44.7 L 28.5 44.1 Q 29.8 43.9 29.8 45.2 L 30.1 49.7 Q 30.2 51 28.9 51 L 22.3 51 Q 21 51 21.6 49.8 Z"))
+            e.add(.svg("M 31.7 49.7 L 31.4 44.5 Q 31.3 43.2 32 42.1 L 33.7 39.4 Q 34.4 38.4 35.7 38.5 L 41 39.1 Q 42.3 39.2 42.5 40.5 L 44 49.7 Q 44.2 51 42.9 51 L 33.1 51 Q 31.8 51 31.7 49.7 Z"))
+            e.add(.svg("M 45.6 49.7 L 44.3 41.3 Q 44 40 45.2 40.6 L 47.8 42 Q 48.9 42.6 49.6 43.7 L 53.4 49.9 Q 54.1 51 52.8 51 L 47.1 51 Q 45.8 51 45.6 49.7 Z"))
+            e.add(.svg("M 55.3 49.9 L 51.5 43.7 Q 50.8 42.6 52.1 42.3 L 58.7 41.1 Q 59.9 40.8 61.2 41.3 L 67.7 43.6 Q 68.9 44 69.5 45.2 Q 72 46.8 71.5 49.8 Q 72 51 70.7 51 L 57.2 51 Q 55.9 51 55.3 49.9 Z"))
+            e.add(.svg("M 25.6 42 Q 25.3 38.9 28 37.4 Q 28.6 36.2 29.8 36.7 L 31.6 37.4 Q 32.8 37.9 32.1 39 L 30.7 41.2 Q 30 42.3 28.7 42.5 L 26.3 42.9 Q 25 43.1 25.6 42 Z"))
+            e.add(.svg("M 44.2 36.8 L 44.8 33.8 Q 45.1 32.5 46.4 32.8 L 54.3 34.9 Q 55.5 35.2 56.3 36.3 L 57.8 38.4 Q 58.6 39.5 57.3 39.7 L 50.9 40.9 Q 49.6 41.2 48.5 40.5 L 45.1 38.7 Q 43.9 38.1 44.2 36.8 Z"))
+            e.add(.svg("M 59.7 38.3 L 58.4 36.4 Q 57.6 35.4 58.9 35.5 L 63.6 35.7 Q 64.9 35.8 65.5 37 Q 68 38.1 67.4 40.8 Q 68 42 66.8 41.5 L 61.7 39.8 Q 60.5 39.3 59.7 38.3 Z"))
+            e.add(.svg("M 30 33.6 Q 29.7 30.6 32.4 29.1 Q 33 28 34.2 27.6 L 38.4 26.3 Q 39.7 25.9 40.4 27 L 42.9 30.6 Q 43.6 31.7 43.4 32.9 L 42.6 36.4 Q 42.4 37.6 41.1 37.5 L 35.5 36.9 Q 34.2 36.7 33 36.2 L 30.6 35.3 Q 29.4 34.8 30 33.6 Z"))
+            e.add(.svg("M 44.2 29.7 L 42.2 26.7 Q 41.4 25.7 42.7 25.5 L 48 25 Q 49.3 24.8 50.4 25.5 L 53.6 27.3 Q 54.7 28 54.8 29.3 L 55 32.1 Q 55.1 33.4 53.9 33.1 L 46.2 31.1 Q 45 30.8 44.2 29.7 Z"))
+            e.add(.svg("M 56.7 32.4 L 56.4 29.5 Q 56.4 28.2 57.6 28.1 L 59.6 27.9 Q 60.9 27.8 61.5 28.9 Q 64 30.2 63.5 33 Q 64.1 34.2 62.8 34.1 L 58 33.8 Q 56.7 33.7 56.7 32.4 Z"))
+            e.add(.svg("M 34.8 24.9 Q 34.3 22.3 36.8 21.5 Q 37.5 20.4 38.8 20.2 L 43.4 19.5 Q 44.7 19.4 45.5 20.4 L 47.1 22.4 Q 47.9 23.4 46.6 23.5 L 41.1 24.1 Q 39.8 24.2 38.6 24.6 L 35.4 25.6 Q 34.1 26 34.8 24.9 Z"))
+            e.add(.svg("M 49.2 22.4 L 47.7 20.5 Q 46.8 19.5 48.1 19.6 L 54.8 20.2 Q 56.1 20.4 56.8 21.4 Q 59.4 22.4 59.3 25.2 Q 60 26.2 58.7 26.4 L 57 26.5 Q 55.7 26.7 54.6 26 L 51.2 24 Q 50 23.4 49.2 22.4 Z"))
+            e.add(.svg("M 39.3 17.5 Q 38.9 15.1 41.3 14.6 Q 42 13.5 43.3 13.3 Q 45.8 11.3 48.7 12.7 Q 50 12.5 50.8 13.5 Q 53.7 14.5 54 17.6 Q 54.8 18.6 53.5 18.5 L 46.3 17.8 Q 45 17.7 43.7 17.9 L 39.9 18.4 Q 38.6 18.6 39.3 17.5 Z"))
 
         case .boxingTheCompass:
             // An eight-point rose: the cardinal points split half solid, half
@@ -142,19 +161,20 @@ enum Emblem: Hashable, CaseIterable, Sendable {
             e.add(.stroke("M 78 14 L 73 27", 3.4))
             e.add(.stroke("M 89 24 L 84 37", 3.4))
 
-        case .crossingTheLine:
-            // The trident of the old line-crossing ceremony over a double rule.
-            e.add(.rect(5, 60, 90, 4.6))
-            e.add(.rect(5, 67.5, 90, 2))
-            e.cut(.rect(43.5, 56, 13, 16))
-            e.add(.rect(47.5, 15, 5, 70))
-            e.add(.rrect(45, 84, 10, 8, 2))
-            e.add(.polygon([(43, 19), (50, 4), (57, 19), (52.5, 16.5), (47.5, 16.5)]))
-            e.add(.stroke("M 25 39 Q 50 49 75 39", 5))
-            e.add(.stroke("M 26.5 39.5 Q 22.5 28 24.5 17", 5))
-            e.add(.polygon([(18.5, 21), (24, 6), (30.5, 20), (26.5, 18.5), (22, 18.5)]))
-            e.add(.stroke("M 73.5 39.5 Q 77.5 28 75.5 17", 5))
-            e.add(.polygon([(69.5, 20), (76, 6), (81.5, 21), (78, 18.5), (73.5, 18.5)]))
+        case .courtesyFlag:
+            // A yacht side on, seen from starboard: the hull and its strake,
+            // the mast, the forestay and the spreaders, and a small flag
+            // hoisted close up under the starboard spreader. Its hoist is on
+            // the mast's line and it flies aft, so the mast stands behind it.
+            e.add(.svg("M 4 74 C 30 78.5 66 78.5 96 70.5 L 87 88 C 64 91.5 34 91.5 15 89.5 C 10 89 6.5 83 4 74 Z"))
+            e.cut(.stroke("M 9 80.5 C 32 84.2 66 84 90.5 77.5", 1.6))
+            e.add(.polygon([(45.5, 79), (51.5, 79), (50.7, 7), (46.3, 7)]))
+            e.add(.rrect(45.3, 4, 6.4, 4, 1.2))
+            e.add(.stroke("M 49 6 L 94 71.5", 2.6))
+            e.add(.stroke("M 41.5 34 L 56 30.8", 3.2))
+            let flag = "M 54 37.5 C 49 33 43 41.5 37.5 37.5 C 33 34.5 28.5 35 24 37.5 L 24 51.5 C 28.5 49 33 48.5 37.5 51.5 C 43 55.5 49 47 54 51.5 Z"
+            e.cut(.stroke(flag, 4.4))
+            e.add(.svg(flag))
 
         case .northernWaters:
             // A saltire, with a lozenge at the crossing.
@@ -191,7 +211,7 @@ enum Emblem: Hashable, CaseIterable, Sendable {
             e.add(.svg("M 12 93 L 22 81 L 33 77.5 L 67 77.5 L 79 81 L 89 93 Z"))
             e.cut(.rect(30, 76.4, 40, 1.6))
 
-        case .blueNose:
+        case .arcticCircle:
             // An ice crystal: six arms, two pairs of branches on each.
             for k in 0..<6 {
                 let a = 60 * Double(k)

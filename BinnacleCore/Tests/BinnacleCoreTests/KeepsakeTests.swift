@@ -65,12 +65,20 @@ final class KeepsakeTests: XCTestCase {
                        ["-", "rating", "rating", "rating", "rating", "rating", "warrant", "commission", "commission", "commission", "commission", "commission"])
     }
 
-    func testThePaperSpellsTheThreshold() {
-        let petty = RankLadder.ranks[4]
-        XCTAssertEqual(KeepsakeCopy.paperBody(petty),
-                       "This is to certify that the keeper of this compass, having entered ten different pubs in the log, one bearing at a time, is rated")
+    func testThePapersCountNoPubs() {
+        XCTAssertEqual(KeepsakeCopy.paperTitle(.rating), "Certificate of Service")
+        XCTAssertEqual(KeepsakeCopy.paperTitle(.warrant), "Warrant")
+        XCTAssertEqual(KeepsakeCopy.paperTitle(.commission), "Commission")
+        let trueLog = "This is to certify that the keeper of this compass, having kept a true log, is "
+        XCTAssertEqual(KeepsakeCopy.paperBody(RankLadder.ranks[4]), trueLog + "rated")
+        XCTAssertEqual(KeepsakeCopy.paperBody(RankLadder.ranks[6]), trueLog + "appointed", "the Warrant")
+        XCTAssertEqual(KeepsakeCopy.paperBody(RankLadder.ranks[7]), trueLog + "commissioned", "the Commission")
+        XCTAssertEqual(KeepsakeCopy.paperBody(RankLadder.ranks[11]), trueLog + "promoted")
         for rank in RankLadder.ranks.dropFirst() {
-            XCTAssertFalse(KeepsakeCopy.paperBody(rank).contains(where: \.isNumber), "\(rank.title): numbers in words, from a fixed table")
+            for words in [KeepsakeCopy.paperBody(rank), KeepsakeCopy.spokenPromotion(rank)] {
+                XCTAssertFalse(words.contains(where: \.isNumber), "\(rank.title): no count")
+                XCTAssertFalse(words.lowercased().contains("pub"), "\(rank.title): no pubs")
+            }
         }
     }
 
@@ -97,9 +105,11 @@ final class KeepsakeTests: XCTestCase {
         XCTAssertEqual(KeepsakeCopy.spokenPin(BadgeCatalog.definition(.firstWatch), pub: "The Ship's Lantern"),
                        "Pin awarded. First Watch. Entered a first pub in the log. Struck in brass: a ship's bell under a crescent moon. Awarded at The Ship's Lantern.")
         XCTAssertEqual(KeepsakeCopy.spokenPromotion(RankLadder.ranks[4]),
-                       "Promoted. Certificate of Rating. Petty Officer. The keeper of this compass has entered ten different pubs in the log.")
+                       "Promoted. Certificate of Service. Petty Officer. The keeper of this compass has kept a true log.")
+        XCTAssertEqual(KeepsakeCopy.spokenPromotion(RankLadder.ranks[7]),
+                       "Promoted. Commission. Lieutenant. The keeper of this compass has kept a true log.")
         XCTAssertEqual(KeepsakeCopy.spokenPaper(RankLadder.ranks[4], date: "24 November 2026", pub: "Café de Kade", serial: 417),
-                       "Promoted. Certificate of Rating. Petty Officer. The keeper of this compass has entered ten different pubs in the log. Entered 24 November 2026 at Café de Kade. Binnacle number 0417.",
+                       "Promoted. Certificate of Service. Petty Officer. The keeper of this compass has kept a true log. Entered 24 November 2026 at Café de Kade. Binnacle number 0417.",
                        "the paper in the app says its foot, as it shows it")
         let badge = EarnedBadge(id: .scapaFlow, date: evening(24), pubName: "The Ferry Inn")
         XCTAssertEqual(CardLines.pin(badge, namePub: false, serial: 417).spoken(as: .story),
@@ -138,12 +148,20 @@ final class KeepsakeTests: XCTestCase {
     }
 
     func testTheServiceRecordShowsTheCommissionYearOnly() {
-        let card = CardLines.serviceRecord(rank: RankLadder.ranks[4], pubs: 13, countries: 2, pins: 7,
+        let card = CardLines.serviceRecord(rank: RankLadder.ranks[4], countries: 2, pins: 7,
                                            commissionedOn: evening(5), in: london, serial: 417)
         XCTAssertEqual(card.footnote, "Commissioned 2026")
         let text = card.all.joined(separator: "\n")
         XCTAssertFalse(text.contains("November"))
-        XCTAssertEqual(card.all, ["Service record", "Petty Officer", "13 pubs", "2 countries", "7 pins", "Commissioned 2026", "Binnacle · No. 0417"])
+        XCTAssertEqual(card.all, ["Service record", "Petty Officer", "2 countries", "7 pins", "Commissioned 2026", "Binnacle · No. 0417"])
+    }
+
+    func testTheServiceRecordKeepsNoPubTally() {
+        let card = CardLines.serviceRecord(rank: RankLadder.ranks[4], countries: 1, pins: 1,
+                                           commissionedOn: evening(5), in: london, serial: 417)
+        XCTAssertEqual(card.figures.map(\.unit), ["country", "pin"])
+        XCTAssertFalse(card.all.contains { $0.lowercased().contains("pub") }, "a shared card counts no pubs")
+        XCTAssertEqual(card.spoken(as: .post), "Post card. Service record. Petty Officer. 1 country. 1 pin. Commissioned 2026. Binnacle number 0417.")
     }
 
     // MARK: Formats

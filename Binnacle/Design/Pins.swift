@@ -167,28 +167,28 @@ extension BadgeID {
             return PinStyle(form: .roundel, enamel: Palette.navyLift, emblem: .firstWatch, ribbon: [(navy, 12), (ivory, 8), (navy, 12)])
         case .chartedWaters:
             return PinStyle(form: .shield, enamel: green, emblem: .chartedWaters, ribbon: [(green, 7), (ivory, 3), (green, 12), (ivory, 3), (green, 7)])
-        case .admiraltyChart:
-            return PinStyle(form: .shield, enamel: navy, emblem: .admiraltyChart, ribbon: [(navy, 7), (brass, 3), (navy, 12), (brass, 3), (navy, 7)])
+        case .oldHand:
+            return PinStyle(form: .shield, enamel: navy, emblem: .oldHand, ribbon: [(navy, 7), (brass, 3), (navy, 12), (brass, 3), (navy, 7)])
         case .shoreLeave:
             return PinStyle(form: .roundel, enamel: oxblood, emblem: .shoreLeave, ribbon: [(oxblood, 12), (ivory, 8), (oxblood, 12)])
-        case .longHaul:
-            return PinStyle(form: .lozenge, enamel: Palette.slate, emblem: .longHaul, ribbon: [(Palette.slate, 13), (oxblood, 6), (Palette.slate, 13)])
+        case .overland:
+            return PinStyle(form: .lozenge, enamel: Palette.slate, emblem: .overland, ribbon: [(Palette.slate, 13), (oxblood, 6), (Palette.slate, 13)])
         case .boxingTheCompass:
             return PinStyle(form: .star, enamel: ivory, finish: .oxidised, emblem: .boxingTheCompass,
                             ribbon: [(Palette.ink, 6), (ivory, 6), (Palette.signal, 8), (ivory, 6), (Palette.ink, 6)])
         case .allWeathers:
             // Winter, spring, summer, autumn.
             return PinStyle(form: .roundel, enamel: Palette.storm, emblem: .allWeathers, ribbon: [(ice, 8), (green, 8), (brass, 8), (oxblood, 8)])
-        case .crossingTheLine:
-            return PinStyle(form: .roundel, enamel: green, emblem: .crossingTheLine, ribbon: [(saltire, 11), (brass, 10), (green, 11)])
+        case .courtesyFlag:
+            return PinStyle(form: .roundel, enamel: green, emblem: .courtesyFlag, ribbon: [(saltire, 11), (brass, 10), (green, 11)])
         case .northernWaters:
             return PinStyle(form: .shield, enamel: saltire, emblem: .northernWaters, ribbon: [(saltire, 12), (ivory, 8), (saltire, 12)])
         case .scapaFlow:
             return PinStyle(form: .lozenge, enamel: saltire, emblem: .scapaFlow, ribbon: [(navy, 6), (saltire, 6), (ivory, 8), (saltire, 6), (navy, 6)])
         case .sixtyNorth:
             return PinStyle(form: .star, enamel: navy, emblem: .sixtyNorth, ribbon: [(navy, 12), (ice, 8), (navy, 12)])
-        case .blueNose:
-            return PinStyle(form: .roundel, enamel: ice, finish: .oxidised, emblem: .blueNose, ribbon: [(ice, 12), (saltire, 8), (ice, 12)])
+        case .arcticCircle:
+            return PinStyle(form: .roundel, enamel: ice, finish: .oxidised, emblem: .arcticCircle, ribbon: [(ice, 12), (saltire, 8), (ice, 12)])
         }
     }
 }
@@ -586,7 +586,7 @@ func blend(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
                 }
                 HStack(spacing: 20) {
                     WaxSeal(size: 62)
-                    EmptyPinPlace(badge: .admiraltyChart, size: 70)
+                    EmptyPinPlace(badge: .oldHand, size: 70)
                     RankInsignia(tier: 4, size: 62)
                     RankInsignia(tier: 9, size: 62)
                 }

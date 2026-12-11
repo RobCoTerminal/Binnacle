@@ -18,9 +18,9 @@ struct RibbonView: View {
     }
 }
 
-/// Ribbons racked in rows of four, the way they're worn above a pocket: in
-/// order of precedence (the catalogue's, not the order earned), a short row
-/// on top, centred. One element for VoiceOver; the pins grid names each.
+/// Ribbons in rows of four, in the catalogue's order rather than the order
+/// earned, a short row on top, centred: in the app only, never on a shared
+/// card. One element for VoiceOver; the pins grid names each.
 struct RibbonRack: View {
     let badges: [BadgeID]
     var perRow = 4

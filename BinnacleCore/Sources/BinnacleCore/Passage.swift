@@ -340,7 +340,7 @@ public enum PassagePolicy {
         acceptedVersion < termsVersion
     }
 
-    /// Long Haul honours a walk: a set-off distance is noted only while the
+    /// Overland honours a walk: a set-off distance is noted only while the
     /// needle is on a pub and the passage is on foot.
     public static func notesSetOff(needle: NeedleMode, passage: PassageMode) -> Bool {
         needle == .pub && passage == .foot

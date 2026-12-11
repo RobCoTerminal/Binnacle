@@ -76,13 +76,14 @@ struct LogbookView: View {
                 .typeface(.menuHeading(size: rankTitleSize))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Palette.ivory)
-            Text(progressLine(progress))
-                .typeface(.serif(.subheadline, italic: true))
-                .italic()
-                .foregroundStyle(Palette.mist)
-            RankGauge(fraction: progress.fraction)
-                .padding(.horizontal, 48)
-                .padding(.top, 2)
+            // A rank arrives as a paper, the way sealed orders do: nothing
+            // counts down to the next one.
+            if model.currentPromotion == nil {
+                Text("No papers yet.")
+                    .typeface(.serif(.subheadline, italic: true))
+                    .italic()
+                    .foregroundStyle(Palette.mist)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 34) { stats }
                 VStack(spacing: 14) { stats }
@@ -94,13 +95,6 @@ struct LogbookView: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func progressLine(_ progress: (current: Rank, next: Rank?, fraction: Double)) -> String {
-        guard let next = progress.next else { return "The top of the ladder." }
-        let remaining = next.threshold - model.logbook.distinctPubCount
-        if progress.current.tier == 0 { return "Your first pub makes you \(next.title)." }
-        return "\(remaining) more \(remaining == 1 ? "pub" : "pubs") to \(next.title)"
     }
 
     @ViewBuilder private var stats: some View {

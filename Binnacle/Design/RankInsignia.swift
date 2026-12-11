@@ -4,10 +4,12 @@ import BinnacleCore
 /// The rank's mark: the anchor struck on a navy roundel, with a readout of
 /// the ladder round its edge. A stud for each promotion, eleven in all,
 /// clockwise from the top: raised gilt domes for those earned, small dark
-/// recesses for those to come. From Lieutenant up the plain gilt rim becomes
-/// a laid rope. No crown, no crossed anchors, no chevrons, lace or stars, so
-/// it copies no real rate or rank badge. Studs are drawn from 44 pt up; the
-/// header's 38 pt pill shows the anchor and the rim.
+/// recesses for those to come. From Lieutenant up the gilt rim carries the
+/// compass card's own degree marks, cut into it. A gold rope round a navy
+/// roundel with an anchor would be a Royal Navy ship's badge without its
+/// crown, so there's no rope, and no crown, crossed anchors, chevrons, lace or
+/// stars either: it copies no real badge, rate or rank. Studs are drawn from
+/// 44 pt up; the header's 38 pt pill shows the anchor and the rim.
 struct RankInsignia: View, Equatable {
     let tier: Int
     var size: CGFloat = 56
@@ -43,23 +45,31 @@ struct RankInsignia: View, Equatable {
 
         let officer = tier >= 7
         if officer {
-            // A laid rope: forty short diagonal strands round the ring, each
-            // with a line of light on the side toward the light.
-            var strands = Path(), lights = Path()
-            let nudge = 0.01 * s
-            for i in 0..<40 {
-                let a = Double(i) / 40 * 2 * .pi
-                let inner = CGPoint(x: c.x + CGFloat(cos(a)) * 0.405 * s, y: c.y + CGFloat(sin(a)) * 0.405 * s)
-                let outer = CGPoint(x: c.x + CGFloat(cos(a + 0.12)) * 0.49 * s, y: c.y + CGFloat(sin(a + 0.12)) * 0.49 * s)
-                strands.move(to: inner)
-                strands.addLine(to: outer)
-                lights.move(to: CGPoint(x: inner.x + t.dx * nudge, y: inner.y + t.dy * nudge))
-                lights.addLine(to: CGPoint(x: outer.x + t.dx * nudge, y: outer.y + t.dy * nudge))
+            // The compass card's degree marks cut into the gilt rim, as
+            // `CompassCard` hangs them from its outer ring: a rule, and a mark
+            // every 5° hanging from it, longer every 10°, longest every 30°.
+            // Each cut is dark, and its far wall catches the light.
+            let rule = 0.468 * s
+            var fine = Path(), medium = Path(), heavy = Path()
+            for degree in stride(from: 0, to: 360, by: 5) {
+                let a = Double(degree) * .pi / 180
+                let length: CGFloat = degree % 30 == 0 ? 0.065 : (degree % 10 == 0 ? 0.045 : 0.03)
+                let sn = CGFloat(sin(a)), cs = CGFloat(-cos(a))
+                var mark = Path()
+                mark.move(to: CGPoint(x: c.x + sn * rule, y: c.y + cs * rule))
+                mark.addLine(to: CGPoint(x: c.x + sn * (rule - length * s), y: c.y + cs * (rule - length * s)))
+                if degree % 30 == 0 { heavy.addPath(mark) } else if degree % 10 == 0 { medium.addPath(mark) } else { fine.addPath(mark) }
             }
-            var rope = context
-            rope.clip(to: outline)
-            rope.stroke(strands, with: .color(Palette.brassDeep.opacity(0.75)), lineWidth: max(0.5, 0.012 * s))
-            rope.stroke(lights, with: .color(Palette.brassLight.opacity(0.55)), lineWidth: max(0.4, 0.007 * s))
+            let ring = Path(ellipseIn: CGRect(x: c.x - rule, y: c.y - rule, width: 2 * rule, height: 2 * rule))
+            let nudge = 0.006 * s
+            var cuts = context
+            cuts.clip(to: outline)
+            let marks: [(Path, CGFloat)] = [(ring, max(0.4, 0.008 * s)), (fine, max(0.35, 0.007 * s)),
+                                            (medium, max(0.35, 0.01 * s)), (heavy, max(0.35, 0.014 * s))]
+            for (path, width) in marks {
+                cuts.stroke(path, with: .color(Palette.brassDeep.opacity(0.8)), lineWidth: width)
+                cuts.stroke(path.offsetBy(dx: -t.dx * nudge, dy: -t.dy * nudge), with: .color(Palette.brassLight.opacity(0.6)), lineWidth: 0.6 * width)
+            }
         }
 
         let r = (officer ? 0.385 : 0.40) * s
@@ -110,25 +120,5 @@ struct LitRankInsignia: View {
 
     var body: some View {
         RoomLit { RankInsignia(tier: tier, size: size, light: $0).equatable() }
-    }
-}
-
-/// Progress to the next rank, drawn as a brass rule filling along a groove.
-struct RankGauge: View {
-    var fraction: Double
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.navyDeep)
-                    .overlay(Capsule().strokeBorder(Palette.brass.opacity(0.3), lineWidth: 0.6))
-                Capsule().fill(Brass.plate)
-                    .frame(width: max(proxy.size.height, proxy.size.width * fraction))
-                    .opacity(fraction > 0 ? 1 : 0)
-            }
-        }
-        .frame(height: 6)
-        .accessibilityElement()
-        .accessibilityValue("\(Int(fraction * 100)) percent")
     }
 }

@@ -215,33 +215,33 @@ function drawRelief(ctx, key, cx, cy, box, L, opt) {
 const PINS = {
   firstWatch:       { form: 'roundel', enamel: P.navyLift,    finish: 'gilt' },
   chartedWaters:    { form: 'shield',  enamel: P.bottleGreen, finish: 'gilt' },
-  admiraltyChart:   { form: 'shield',  enamel: P.navy,        finish: 'gilt' },
+  oldHand:          { form: 'shield',  enamel: P.navy,        finish: 'gilt' },
   shoreLeave:       { form: 'roundel', enamel: P.oxblood,     finish: 'gilt' },
-  longHaul:         { form: 'lozenge', enamel: P.slate,       finish: 'gilt' },
+  overland:         { form: 'lozenge', enamel: P.slate,       finish: 'gilt' },
   boxingTheCompass: { form: 'star',    enamel: P.ivory,       finish: 'oxidised' },
   allWeathers:      { form: 'roundel', enamel: P.storm,       finish: 'gilt' },
-  crossingTheLine:  { form: 'roundel', enamel: P.bottleGreen, finish: 'gilt' },
+  courtesyFlag:     { form: 'roundel', enamel: P.bottleGreen, finish: 'gilt' },
   northernWaters:   { form: 'shield',  enamel: P.saltire,     finish: 'gilt' },
   scapaFlow:        { form: 'lozenge', enamel: P.saltire,     finish: 'gilt' },
   sixtyNorth:       { form: 'star',    enamel: P.navy,        finish: 'gilt' },
-  blueNose:         { form: 'roundel', enamel: P.ice,         finish: 'oxidised' },
+  arcticCircle:     { form: 'roundel', enamel: P.ice,         finish: 'oxidised' },
 };
 const ORDER = Object.keys(PINS);
-const TITLES = { firstWatch: 'First Watch', chartedWaters: 'Charted Waters', admiraltyChart: 'Admiralty Chart', shoreLeave: 'Shore Leave', longHaul: 'Long Haul', boxingTheCompass: 'Boxing the Compass', allWeathers: 'All Weathers', crossingTheLine: 'Crossing the Line', northernWaters: 'Northern Waters', scapaFlow: 'Scapa Flow', sixtyNorth: 'Sixty North', blueNose: 'Blue Nose' };
+const TITLES = { firstWatch: 'First Watch', chartedWaters: 'Charted Waters', oldHand: 'Old Hand', shoreLeave: 'Shore Leave', overland: 'Overland', boxingTheCompass: 'Boxing the Compass', allWeathers: 'All Weathers', courtesyFlag: 'Courtesy Flag', northernWaters: 'Northern Waters', scapaFlow: 'Scapa Flow', sixtyNorth: 'Sixty North', arcticCircle: 'Arctic Circle' };
 // mm of a 32 mm ribbon, left to right
 const RIBBONS = {
   firstWatch: [[P.navy, 12], [P.ivory, 8], [P.navy, 12]],
   chartedWaters: [[P.bottleGreen, 7], [P.ivory, 3], [P.bottleGreen, 12], [P.ivory, 3], [P.bottleGreen, 7]],
-  admiraltyChart: [[P.navy, 7], [P.brass, 3], [P.navy, 12], [P.brass, 3], [P.navy, 7]],
+  oldHand: [[P.navy, 7], [P.brass, 3], [P.navy, 12], [P.brass, 3], [P.navy, 7]],
   shoreLeave: [[P.oxblood, 12], [P.ivory, 8], [P.oxblood, 12]],
-  longHaul: [[P.slate, 13], [P.oxblood, 6], [P.slate, 13]],
+  overland: [[P.slate, 13], [P.oxblood, 6], [P.slate, 13]],
   boxingTheCompass: [[P.ink, 6], [P.ivory, 6], [P.signal, 8], [P.ivory, 6], [P.ink, 6]],
   allWeathers: [[P.ice, 8], [P.bottleGreen, 8], [P.brass, 8], [P.oxblood, 8]],
-  crossingTheLine: [[P.saltire, 11], [P.brass, 10], [P.bottleGreen, 11]],
+  courtesyFlag: [[P.saltire, 11], [P.brass, 10], [P.bottleGreen, 11]],
   northernWaters: [[P.saltire, 12], [P.ivory, 8], [P.saltire, 12]],
   scapaFlow: [[P.navy, 6], [P.saltire, 6], [P.ivory, 8], [P.saltire, 6], [P.navy, 6]],
   sixtyNorth: [[P.navy, 12], [P.ice, 8], [P.navy, 12]],
-  blueNose: [[P.ice, 12], [P.saltire, 8], [P.ice, 12]],
+  arcticCircle: [[P.ice, 12], [P.saltire, 8], [P.ice, 12]],
 };
 // Where the emblem's 100-unit box sits on each form, as fractions of the pin.
 const EMBLEM_BOX = { roundel: { k: 0.58, dy: 0 }, shield: { k: 0.52, dy: -0.03 }, lozenge: { k: 0.46, dy: 0 }, star: { k: 0.42, dy: 0 } };
@@ -414,16 +414,29 @@ function drawInsignia(ctx, tier, cx, cy, s, L) {
   edgeStroke(ctx, outer, x, y, s, L, s * 0.025);
   const officer = tier >= 7;
   if (officer) {
-    // a rope rim: a laid strand every 10 degrees
-    const t = towardLight(L);
-    for (let i = 0; i < 40; i++) {
-      const a = i / 40 * Math.PI * 2;
-      const r1 = s * 0.405, r2 = s * 0.49;
-      const p1 = [cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], p2 = [cx + Math.cos(a + 0.12) * r2, cy + Math.sin(a + 0.12) * r2];
-      ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2);
-      ctx.lineWidth = Math.max(0.5, s * 0.012); ctx.strokeStyle = rgba(P.brassDeep, 0.75); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(p1[0] + t.x * s * 0.01, p1[1] + t.y * s * 0.01); ctx.lineTo(p2[0] + t.x * s * 0.01, p2[1] + t.y * s * 0.01);
-      ctx.lineWidth = Math.max(0.4, s * 0.007); ctx.strokeStyle = rgba(P.brassLight, 0.55); ctx.stroke();
+    // the compass card's degree marks, cut into the gilt rim: a rule, and a
+    // mark every 5 degrees hanging from it, longer every 10, longest every
+    // 30. Each cut is dark, and its far wall catches the light.
+    const t = towardLight(L), nudge = s * 0.006, ro = s * 0.468;
+    const cut = (width, draw) => {
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = width; ctx.strokeStyle = rgba(P.brassDeep, 0.8); draw(0, 0);
+      ctx.lineWidth = width * 0.6; ctx.strokeStyle = rgba(P.brassLight, 0.6); draw(-t.x * nudge, -t.y * nudge);
+      ctx.restore();
+    };
+    cut(Math.max(0.4, s * 0.008), (dx, dy) => { ctx.beginPath(); ctx.arc(cx + dx, cy + dy, ro, 0, Math.PI * 2); ctx.stroke(); });
+    // [every, except where the next one down falls, length, width], in units of the insignia
+    for (const [step, skip, len, width] of [[5, 10, 0.03, 0.007], [10, 30, 0.045, 0.01], [30, 0, 0.065, 0.014]]) {
+      cut(Math.max(0.35, s * width), (dx, dy) => {
+        ctx.beginPath();
+        for (let deg = 0; deg < 360; deg += step) {
+          if (skip && deg % skip === 0) continue;
+          const a = deg * Math.PI / 180, sn = Math.sin(a), cs = -Math.cos(a);
+          ctx.moveTo(cx + dx + sn * ro, cy + dy + cs * ro); ctx.lineTo(cx + dx + sn * (ro - s * len), cy + dy + cs * (ro - s * len));
+        }
+        ctx.stroke();
+      });
     }
   }
   const fr = s * (officer ? 0.385 : 0.40);
@@ -654,14 +667,14 @@ function scenePins() {
   const cx = (i) => 12 + cw * i + cw / 2;
   drawSeal(ctx, cx(0), y2, 62, L);
   text(ctx, 'Sealed orders', cx(0), y2 + 56, font('serif', 11.5), P.seaGrey);
-  drawEmptySlot(ctx, 'admiraltyChart', cx(1), y2, 70, L);
+  drawEmptySlot(ctx, 'oldHand', cx(1), y2, 70, L);
   text(ctx, 'Not yet earned', cx(1), y2 + 56, font('serif', 11.5), P.seaGrey);
   drawInsignia(ctx, 4, cx(2), y2, 62, L);
   text(ctx, 'Petty Officer', cx(2), y2 + 56, font('serif', 11.5), P.ivory);
   drawInsignia(ctx, 9, cx(3), y2, 62, L);
   text(ctx, 'Captain', cx(3), y2 + 56, font('serif', 11.5), P.ivory);
-  // the rack
-  caps(ctx, 'Ribbons, in order of precedence', W / 2, y2 + 98, 9, P.brass, 2);
+  // every ribbon, as the specimens tray shows them (never on a shared card)
+  caps(ctx, 'Ribbons', W / 2, y2 + 98, 9, P.brass, 2);
   drawRack(ctx, ORDER, W / 2, y2 + 112, 40, 4, L);
 }
 
@@ -743,10 +756,11 @@ function paper(ctx, x, y, w, h, tier, L, opt) {
   ctx.restore();
   const cx = x + w / 2;
   drawInsignia(ctx, tier, cx, y + 72, 56, L);
-  const kind = tier >= 7 ? 'Commission' : tier === 6 ? 'Warrant' : 'Certificate of Rating';
+  const kind = tier >= 7 ? 'Commission' : tier === 6 ? 'Warrant' : 'Certificate of Service';
   caps(ctx, kind, cx, y + 128, 10.5, P.ink, 3);
   caps(ctx, 'Binnacle  ·  No. 0417', cx, y + 144, 7.5, rgba(P.ink, 0.62), 2);
-  balanced(ctx, 'This is to certify that the keeper of this compass, having entered ten different pubs in the log, one bearing at a time, is rated', cx, y + 180, w - 80, font('serifItalic', 14.5), '#3B362E', 19.5);
+  const verb = tier >= 8 ? 'promoted' : tier === 7 ? 'commissioned' : tier === 6 ? 'appointed' : 'rated';
+  balanced(ctx, 'This is to certify that the keeper of this compass, having kept a true log, is ' + verb, cx, y + 180, w - 80, font('serifItalic', 14.5), '#3B362E', 19.5);
   text(ctx, RANKS[tier], cx, y + 270, font('serifSemi', 33), P.ink);
   ctx.strokeStyle = rgba(P.ink, 0.5); ctx.lineWidth = 0.6;
   ctx.beginPath(); ctx.moveTo(cx - 70, y + 286); ctx.lineTo(cx + 70, y + 286); ctx.stroke();

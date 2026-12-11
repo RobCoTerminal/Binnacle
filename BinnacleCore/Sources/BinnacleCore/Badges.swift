@@ -1,23 +1,25 @@
 import Foundation
 
-/// Pins are earned for places and passages. None of them counts drinks,
-/// and none can be earned in the daytime or past the second pub of a night,
-/// because they are worked out from `Logbook.countedEntries`.
+/// Pins are earned for places, passages and years in the log. None of them
+/// counts drinks, and none can be earned in the daytime or past the second
+/// pub of a night, because they are worked out from `Logbook.countedEntries`.
+/// The raw values aren't stored anywhere (pins are worked out afresh from the
+/// log), so a case can be renamed freely before release.
 public enum BadgeID: String, Codable, CaseIterable, Hashable, Identifiable, Sendable {
     public var id: String { rawValue }
 
     case firstWatch
     case chartedWaters
-    case admiraltyChart
+    case oldHand
     case shoreLeave
-    case longHaul
+    case overland
     case boxingTheCompass
     case allWeathers
-    case crossingTheLine
+    case courtesyFlag
     case northernWaters
     case scapaFlow
     case sixtyNorth
-    case blueNose
+    case arcticCircle
 }
 
 public struct BadgeDefinition: Hashable, Identifiable, Sendable {
@@ -42,27 +44,27 @@ public enum BadgeCatalog {
     public static let all: [BadgeDefinition] = [
         .init(id: .firstWatch, title: "First Watch", citation: "Entered a first pub in the log.", isSealed: false,
               emblem: "a ship's bell under a crescent moon"),
-        .init(id: .chartedWaters, title: "Charted Waters", citation: "Ten different pubs, one bearing at a time.", isSealed: false,
+        .init(id: .chartedWaters, title: "Charted Waters", citation: "Pubs in five different towns.", isSealed: false,
               emblem: "a pair of chart dividers"),
-        .init(id: .admiraltyChart, title: "Admiralty Chart", citation: "Fifty different pubs in the log.", isSealed: false,
-              emblem: "a chart on its rollers, with a compass rose and rhumb lines"),
+        .init(id: .oldHand, title: "Old Hand", citation: "Five years since the first entry.", isSealed: false,
+              emblem: "a sextant"),
         .init(id: .shoreLeave, title: "Shore Leave", citation: "A pub fifty kilometres or more from home port.", isSealed: false,
               emblem: "a quayside bollard with a line made fast"),
-        .init(id: .longHaul, title: "Long Haul", citation: "The nearest pub was three kilometres off, and the passage was made on foot.", isSealed: true,
-              emblem: "a capstan with its bars shipped"),
+        .init(id: .overland, title: "Overland", citation: "Three kilometres to the nearest pub, and you walked.", isSealed: true,
+              emblem: "a cairn beside a hill path"),
         .init(id: .boxingTheCompass, title: "Boxing the Compass", citation: "Pubs to the north, east, south and west of home port.", isSealed: true,
               emblem: "an eight-point compass rose"),
         .init(id: .allWeathers, title: "All Weathers", citation: "A pub logged in every season of the year.", isSealed: true,
               emblem: "a sou'wester in the rain"),
-        .init(id: .crossingTheLine, title: "Crossing the Line", citation: "A pub in a second country.", isSealed: true,
-              emblem: "a trident over a double rule"),
+        .init(id: .courtesyFlag, title: "Courtesy Flag", citation: "A pub in a second country.", isSealed: true,
+              emblem: "a small flag flown under a spreader"),
         .init(id: .northernWaters, title: "Northern Waters", citation: "A pub in Scotland.", isSealed: true,
               emblem: "a saltire"),
         .init(id: .scapaFlow, title: "Scapa Flow", citation: "A pub in Orkney, where the fleet once lay.", isSealed: true,
               emblem: "the Old Man of Hoy, a sea stack"),
         .init(id: .sixtyNorth, title: "Sixty North", citation: "A pub north of the sixtieth parallel.", isSealed: true,
               emblem: "a lighthouse on its rock, the sixtieth parallel behind it"),
-        .init(id: .blueNose, title: "Blue Nose", citation: "A pub north of the Arctic Circle.", isSealed: true,
+        .init(id: .arcticCircle, title: "Arctic Circle", citation: "A pub north of the Arctic Circle.", isSealed: true,
               emblem: "an ice crystal"),
     ]
 
@@ -75,10 +77,38 @@ public enum BadgeCatalog {
 }
 
 public enum BadgeEvaluator {
-    static let longHaulDistance = 3_000.0
+    static let overlandDistance = 3_000.0
     static let shoreLeaveDistance = 50_000.0
     static let compassBoxDistance = 1_000.0
-    static let arcticCircle = 66.5634
+    static let arcticCircleLatitude = 66.5634
+    /// Charted Waters: pubs in this many different towns.
+    static let chartedWatersTowns = 5
+    /// Old Hand: this many years since the first entry.
+    static let oldHandYears = 5
+
+    /// The town an entry was made in, for Charted Waters: its locality, with
+    /// case and surrounding spaces ignored, and its country, so Perth in
+    /// Scotland and Perth in Australia are two towns. The app stores the
+    /// map's locality for the pub or, where the map names none, its district
+    /// or county (`PlaceLookup` in the app), so a pub out in the country
+    /// counts its county as its town, once. An entry with no locality at all
+    /// (reverse geocoding found nothing, or failed) names no town and doesn't
+    /// count.
+    static func town(of entry: LogEntry) -> String? {
+        guard let locality = entry.locality?.trimmingCharacters(in: .whitespacesAndNewlines), !locality.isEmpty else { return nil }
+        return (entry.countryCode?.uppercased() ?? "") + "|" + locality.lowercased()
+    }
+
+    /// The night Old Hand falls due: the fifth anniversary of the night of
+    /// the first counted entry, counted in nights as the log counts them
+    /// (01:30 on Saturday is Friday night), each in its own entry's time
+    /// zone. A first night of 29 February falls due on 1 March, as no year
+    /// five on is a leap year: five full years have passed by then.
+    static func oldHandNight(after first: LogEntry) -> NightDate {
+        let night = ServiceRules.night(of: first.date, in: first.timeZone)
+        if night.month == 2 && night.day == 29 { return NightDate(year: night.year + oldHandYears, month: 3, day: 1) }
+        return NightDate(year: night.year + oldHandYears, month: night.month, day: night.day)
+    }
 
     /// Orkney's islands, roughly. Starts north of Stroma and Dunnet Head so
     /// the Caithness coast doesn't count.
@@ -96,11 +126,12 @@ public enum BadgeEvaluator {
     /// Works through the counted entries in order and notes when each pin was first earned.
     public static func evaluate(_ logbook: Logbook) -> [BadgeID: EarnedBadge] {
         var earned: [BadgeID: EarnedBadge] = [:]
-        var pubs = Set<String>()
+        var towns = Set<String>()
         var countries = Set<String>()
         var quarters = Set<Int>()
         var seasons = Set<Int>()
         var home: Coordinate?
+        var oldHandDue: NightDate?
 
         for entry in logbook.countedEntries {
             func award(_ id: BadgeID) {
@@ -109,11 +140,15 @@ public enum BadgeEvaluator {
 
             let port = home ?? entry.coordinate
             home = port
-            pubs.insert(entry.pubID)
 
             award(.firstWatch)
-            if pubs.count >= 10 { award(.chartedWaters) }
-            if pubs.count >= 50 { award(.admiraltyChart) }
+            if let town = town(of: entry) {
+                towns.insert(town)
+                if towns.count >= chartedWatersTowns { award(.chartedWaters) }
+            }
+            let due = oldHandDue ?? oldHandNight(after: entry)
+            oldHandDue = due
+            if ServiceRules.night(of: entry.date, in: entry.timeZone) >= due { award(.oldHand) }
 
             let fromHome = Geo.distance(from: port, to: entry.coordinate)
             if fromHome >= shoreLeaveDistance { award(.shoreLeave) }
@@ -122,19 +157,19 @@ public enum BadgeEvaluator {
                 if quarters.count == 4 { award(.boxingTheCompass) }
             }
 
-            if (entry.setOffDistance ?? 0) >= longHaulDistance { award(.longHaul) }
+            if (entry.setOffDistance ?? 0) >= overlandDistance { award(.overland) }
 
             seasons.insert(season(of: entry))
             if seasons.count == 4 { award(.allWeathers) }
 
             if let code = entry.countryCode?.uppercased(), !code.isEmpty {
                 countries.insert(code)
-                if countries.count >= 2 { award(.crossingTheLine) }
+                if countries.count >= 2 { award(.courtesyFlag) }
             }
             if entry.region?.caseInsensitiveCompare("Scotland") == .orderedSame { award(.northernWaters) }
             if isInOrkney(entry.coordinate) { award(.scapaFlow) }
             if entry.coordinate.latitude >= 60 { award(.sixtyNorth) }
-            if entry.coordinate.latitude >= arcticCircle { award(.blueNose) }
+            if entry.coordinate.latitude >= arcticCircleLatitude { award(.arcticCircle) }
         }
         return earned
     }

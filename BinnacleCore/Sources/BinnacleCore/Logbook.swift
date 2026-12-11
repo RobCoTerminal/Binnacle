@@ -99,12 +99,38 @@ public enum ServiceRules {
         return hour >= eveningStartHour || hour < nightEndHour
     }
 
-    /// Identifies the night a moment belongs to: 01:30 on Saturday is Friday night.
-    public static func nightKey(_ date: Date, in timeZone: TimeZone) -> String {
+    /// The night a moment belongs to: 01:30 on Saturday is Friday night.
+    public static func night(of date: Date, in timeZone: TimeZone) -> NightDate {
         let shifted = date.addingTimeInterval(-Double(nightEndHour) * 3600)
         let parts = calendar(in: timeZone).dateComponents([.year, .month, .day], from: shifted)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return NightDate(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0)
     }
+
+    /// Identifies the night a moment belongs to: 01:30 on Saturday is Friday night.
+    public static func nightKey(_ date: Date, in timeZone: TimeZone) -> String {
+        night(of: date, in: timeZone).key
+    }
+}
+
+/// A night, named by the day it began on, in the time zone it was spent in.
+/// Nights compare by that day.
+public struct NightDate: Hashable, Comparable, Sendable {
+    public let year: Int
+    public let month: Int
+    public let day: Int
+
+    public init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
+
+    public static func < (a: NightDate, b: NightDate) -> Bool {
+        (a.year, a.month, a.day) < (b.year, b.month, b.day)
+    }
+
+    /// "2026-12-11", the logbook's key for the night.
+    public var key: String { String(format: "%04d-%02d-%02d", year, month, day) }
 }
 
 public struct Logbook: Codable, Hashable, Sendable {

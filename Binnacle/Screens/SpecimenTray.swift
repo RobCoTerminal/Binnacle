@@ -2,8 +2,8 @@ import SwiftUI
 import BinnacleCore
 
 /// The demo's tray of specimens (`-screen specimens`): every pin at 76 and
-/// 44 pt, the seal, an empty place, the rank insignia at every tier and the
-/// full rack, in the room's light. The demo's log doesn't earn every pin, so
+/// 44 pt, the seal, an empty place, the rank insignia at every tier and
+/// every ribbon, in the room's light. The demo's log doesn't earn every pin, so
 /// this is the only place CI shows them all; it's also the engraver's
 /// comparison sheet for the code-drawn stand-ins.
 struct SpecimenTray: View {
@@ -34,13 +34,13 @@ struct SpecimenTray: View {
                     }
                     HStack(spacing: 28) {
                         specimen("Sealed orders") { WaxSeal(size: 62, light: light) }
-                        specimen("Not yet earned") { EmptyPinPlace(badge: .admiraltyChart, size: 62, light: light) }
+                        specimen("Not yet earned") { EmptyPinPlace(badge: .oldHand, size: 62, light: light) }
                     }
                     heading("Rank, Landsman to Admiral")
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 8) {
                         ForEach(0..<12, id: \.self) { RankInsignia(tier: $0, size: 44, light: light) }
                     }
-                    heading("Ribbons, in order of precedence")
+                    heading("Ribbons")
                     RibbonRack(badges: BadgeID.allCases, ribbonWidth: 40, light: light)
                 }
             }

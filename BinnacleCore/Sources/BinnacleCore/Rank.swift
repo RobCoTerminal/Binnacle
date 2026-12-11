@@ -55,8 +55,8 @@ public enum Patina {
     }
 }
 
-/// The paper that goes with a rank: rates are rated by certificate, the
-/// boatswain holds a warrant, officers a commission. Landsman has none.
+/// The paper that goes with a rank: the ratings' Certificate of Service, the
+/// boatswain's warrant, the officers' commission. Landsman has none.
 public enum PaperKind: String, CaseIterable, Sendable {
     case rating, warrant, commission
 }

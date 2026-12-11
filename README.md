@@ -90,21 +90,21 @@ Rank follows the number of different pubs you've logged, from Landsman at none t
 | Pin | Earned by |
 |---|---|
 | First Watch | A first pub in the log |
-| Charted Waters | 10 different pubs |
-| Admiralty Chart | 50 different pubs |
+| Charted Waters | Pubs in five different towns (the map's town for each entry, or its district or county where it names no town; an entry with neither doesn't count) |
+| Old Hand | Five years since the first entry: a counted entry on or after the fifth anniversary of the first counted entry's night (a first night of 29 February falls due on 1 March) |
 | Shore Leave | A pub 50 km or more from home port |
-| Long Haul (sealed) | Setting off on foot, with the needle on the pub, for a pub 3 km or more away, and logging it |
+| Overland (sealed) | Setting off on foot, with the needle on the pub, for a pub 3 km or more away, and logging it |
 | Boxing the Compass (sealed) | Pubs to the north, east, south and west of home port, each at least 1 km out |
 | All Weathers (sealed) | A pub in each season (flipped for the southern hemisphere) |
-| Crossing the Line (sealed) | Pubs in two countries |
+| Courtesy Flag (sealed) | Pubs in two countries |
 | Northern Waters (sealed) | A pub in Scotland |
 | Scapa Flow (sealed) | A pub in Orkney |
 | Sixty North (sealed) | A pub at 60° N or beyond |
-| Blue Nose (sealed) | A pub inside the Arctic Circle |
+| Arctic Circle (sealed) | A pub inside the Arctic Circle |
 
-Each promotion comes with a paper: a Certificate of Rating for the rates, a Warrant for the boatswain, a Commission for officers, made out to "the keeper of this compass". It appears after the log that earns it, and afterwards from the rank insignia in the logbook. Only promotions are milestones; nothing counts nights, drinks or a streak.
+Each promotion comes with a paper: a Certificate of Service for the ratings, a Warrant for the boatswain, a Commission for officers, each made out to "the keeper of this compass, having kept a true log", with no count of pubs. The logbook shows the rank and its paper, with no countdown to the next. It appears after the log that earns it, and afterwards from the rank insignia in the logbook. Only promotions are milestones; nothing counts nights, drinks or a streak.
 
-Pins are champlevé enamel on gilt brass with the emblem struck in relief, lit by the same light as the compass. Pins not yet earned show as their empty place; sealed orders stay under wax. Any earned pin, the current paper and the service record can be shared as a Story (1080 × 1920) or a Post (1080 × 1350) through the share sheet: WhatsApp, Messages, Instagram, Save Image and the rest. A card never shows home port, a date or time of a night, a precise place, or any entry from the log. A pin's citation may name a region (Scapa Flow's reads "A pub in Orkney, where the fleet once lay."), and the service record shows counts: pubs, countries and pins. A pin's card names its pub only if you switch Name the pub on. The service record shows the year the compass was commissioned and nothing more precise.
+Pins are champlevé enamel on gilt brass with the emblem struck in relief, lit by the same light as the compass. Pins not yet earned show as their empty place; sealed orders stay under wax. Any earned pin, the current paper and the service record can be shared as a Story (1080 × 1920) or a Post (1080 × 1350) through the share sheet: WhatsApp, Messages, Instagram, Save Image and the rest. A card never shows home port, a date or time of a night, a precise place, or any entry from the log. A pin's citation may name a region (Scapa Flow's reads "A pub in Orkney, where the fleet once lay."), and the service record shows how many countries and pins, never how many pubs. A pin's card names its pub only if you switch Name the pub on. The service record shows the year the compass was commissioned and nothing more precise.
 
 The compass card, pins and rank insignia are drawn in code as stand-ins. The plan is to commission a human engraver or illustrator for the compass card and pins, then swap their artwork in. The engraver's brief is `docs/engraver-brief.md`.
 

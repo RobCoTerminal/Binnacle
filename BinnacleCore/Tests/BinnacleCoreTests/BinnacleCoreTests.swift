@@ -211,13 +211,124 @@ final class RankAndBadgeTests: XCTestCase {
         XCTAssertNil(RankLadder.progress(forDistinctPubs: 300).next)
     }
 
-    func testCountBadges() {
-        let book = Logbook(entries: entries(count: 10, from: januaryEvening))
+    func testManyPubsInOneTownEarnNoTownPin() {
+        // Fifty different pubs, every one in Edinburgh: a tally run up at the
+        // locals earns First Watch and nothing for range.
+        let book = Logbook(entries: entries(count: 50, from: januaryEvening).map { var e = $0; e.locality = "Edinburgh"; return e })
         let earned = BadgeEvaluator.evaluate(book)
         XCTAssertNotNil(earned[.firstWatch])
-        XCTAssertNotNil(earned[.chartedWaters])
-        XCTAssertNil(earned[.admiraltyChart])
-        XCTAssertEqual(earned[.chartedWaters]?.pubName, "Pub 9")
+        XCTAssertNil(earned[.chartedWaters])
+        XCTAssertNil(earned[.oldHand])
+    }
+
+    // MARK: Charted Waters: pubs in five different towns
+
+    // The fixtures name separate towns, not districts of one city: a
+    // placemark's locality is its city or town (CLPlacemark's documentation),
+    // and a district goes in its sublocality, which the app doesn't keep.
+
+    func town(_ i: Int, _ locality: String?, country: String? = "GB", hour: Int = 20) -> LogEntry {
+        LogEntry(pubID: "p\(i)", pubName: "Pub \(i)", coordinate: leith,
+                 date: januaryEvening.addingTimeInterval(Double(i) * 86_400 + Double(hour - 19) * 3_600),
+                 timeZoneIdentifier: "Europe/London", countryCode: country, locality: locality)
+    }
+
+    func testChartedWatersAtTheFifthTown() {
+        let book = Logbook(entries: [
+            town(0, "Edinburgh"), town(1, "Edinburgh"), town(2, "Musselburgh"), town(3, "Dalkeith"),
+            town(4, "Glasgow"), town(5, "Musselburgh"), town(6, "Kirkwall"), town(7, "Stromness"),
+        ])
+        XCTAssertEqual(BadgeEvaluator.evaluate(book)[.chartedWaters]?.pubName, "Pub 6", "Edinburgh, Musselburgh, Dalkeith, Glasgow, then Kirkwall")
+    }
+
+    func testChartedWatersCountsNoEntryWithoutATown() {
+        let book = Logbook(entries: [town(0, "Musselburgh"), town(1, nil), town(2, ""), town(3, "  "), town(4, "Edinburgh"), town(5, nil), town(6, "Glasgow"), town(7, "Perth")])
+        XCTAssertNil(BadgeEvaluator.evaluate(book)[.chartedWaters], "four towns, and four entries with none")
+        XCTAssertNil(BadgeEvaluator.town(of: town(1, nil)))
+        XCTAssertNil(BadgeEvaluator.town(of: town(3, "  ")))
+    }
+
+    func testChartedWatersTellsTownsByNameAndCountry() {
+        // The same town written differently is one town; the same name in
+        // another country is another.
+        XCTAssertEqual(BadgeEvaluator.town(of: town(0, "Musselburgh")), BadgeEvaluator.town(of: town(1, " musselburgh ")))
+        XCTAssertNotEqual(BadgeEvaluator.town(of: town(0, "Perth")), BadgeEvaluator.town(of: town(1, "Perth", country: "AU")))
+        let one = Logbook(entries: [town(0, "Musselburgh"), town(1, "MUSSELBURGH"), town(2, "musselburgh "), town(3, "Edinburgh"), town(4, "Glasgow"), town(5, "Dundee")])
+        XCTAssertNil(BadgeEvaluator.evaluate(one)[.chartedWaters])
+        let two = Logbook(entries: [town(0, "Perth"), town(1, "Perth", country: "AU"), town(2, "Edinburgh"), town(3, "Glasgow"), town(4, "Dundee")])
+        XCTAssertEqual(BadgeEvaluator.evaluate(two)[.chartedWaters]?.pubName, "Pub 4")
+    }
+
+    func testChartedWatersCountsOnlyCountedVisits() {
+        // A daytime visit to a fifth town is logged but earns nothing.
+        let book = Logbook(entries: [town(0, "Edinburgh"), town(1, "Musselburgh"), town(2, "Dalkeith"), town(3, "Glasgow"), town(4, "Kirkwall", hour: 13)])
+        XCTAssertNil(BadgeEvaluator.evaluate(book)[.chartedWaters])
+    }
+
+    // MARK: Old Hand: five years since the first entry
+
+    /// An entry at `time` on `day` ("yyyy-MM-dd"), in `zone`, London by default.
+    func entry(_ id: String, _ day: String, _ time: String = "20:00", zone: String = "Europe/London") -> LogEntry {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB_POSIX")
+        f.timeZone = TimeZone(identifier: zone)!
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return LogEntry(pubID: id, pubName: id, coordinate: leith, date: f.date(from: day + " " + time)!, timeZoneIdentifier: zone)
+    }
+
+    func testOldHandOnTheFifthAnniversaryNight() {
+        let first = entry("first", "2026-11-24", "21:30")
+        let short = Logbook(entries: [first, entry("eve", "2031-11-23", "23:00")])
+        XCTAssertNil(BadgeEvaluator.evaluate(short)[.oldHand], "a night short of five years")
+        // On the anniversary, an earlier hour than the first entry's still counts: it's the same night.
+        let due = Logbook(entries: [first, entry("eve", "2031-11-23", "23:00"), entry("anniversary", "2031-11-24", "19:00")])
+        XCTAssertEqual(BadgeEvaluator.evaluate(due)[.oldHand]?.pubName, "anniversary")
+        // Later still, and only once.
+        let later = Logbook(entries: [first, entry("later", "2033-06-01"), entry("again", "2034-06-01")])
+        XCTAssertEqual(BadgeEvaluator.evaluate(later)[.oldHand]?.pubName, "later")
+    }
+
+    func testOldHandCountsNightsNotClockTime() {
+        // 01:30 on the anniversary still belongs to the night before.
+        let first = entry("first", "2026-11-24", "21:30")
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("small hours", "2031-11-24", "01:30")]))[.oldHand])
+        XCTAssertNotNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("small hours", "2031-11-25", "01:30")]))[.oldHand])
+        // A first entry at 01:30 belongs to the night before, and so does its anniversary.
+        let early = entry("first", "2026-11-25", "01:30")
+        XCTAssertNotNil(BadgeEvaluator.evaluate(Logbook(entries: [early, entry("eve", "2031-11-24", "20:00")]))[.oldHand])
+    }
+
+    func testOldHandFromALeapDay() {
+        // The night of 29 February 2028: no year five on has a 29 February,
+        // so it falls due on 1 March, when five full years have passed.
+        let first = entry("first", "2028-02-29", "20:00")
+        XCTAssertEqual(BadgeEvaluator.oldHandNight(after: first), NightDate(year: 2033, month: 3, day: 1))
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("eve", "2033-02-28", "22:00")]))[.oldHand])
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("small hours", "2033-03-01", "02:00")]))[.oldHand],
+                     "02:00 on 1 March is still the night of 28 February")
+        XCTAssertNotNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("due", "2033-03-01", "19:00")]))[.oldHand])
+        // An ordinary first night in a leap year keeps its own date.
+        XCTAssertEqual(BadgeEvaluator.oldHandNight(after: entry("first", "2028-02-28")), NightDate(year: 2033, month: 2, day: 28))
+        XCTAssertEqual(BadgeEvaluator.oldHandNight(after: entry("first", "2028-03-01")), NightDate(year: 2033, month: 3, day: 1))
+    }
+
+    func testOldHandCountsFromTheFirstCountedEntry() {
+        // A Sunday lunch five years before doesn't start the clock; the first
+        // evening's entry does. Nor can a daytime visit earn it.
+        let lunch = entry("lunch", "2021-11-21", "13:00")
+        let first = entry("first", "2026-11-24", "20:00")
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [lunch, first]))[.oldHand])
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [first, entry("lunch", "2031-12-07", "13:00")]))[.oldHand])
+    }
+
+    func testOldHandAcrossTimeZones() {
+        // Each night is counted where it was spent: an evening in New York on
+        // the anniversary is that night, though it's past midnight in London.
+        let first = entry("first", "2026-11-24", "20:00")
+        let away = entry("away", "2031-11-24", "20:30", zone: "America/New_York")
+        XCTAssertNotNil(BadgeEvaluator.evaluate(Logbook(entries: [first, away]))[.oldHand])
+        let before = entry("before", "2031-11-23", "22:00", zone: "America/New_York")
+        XCTAssertNil(BadgeEvaluator.evaluate(Logbook(entries: [first, before]))[.oldHand])
     }
 
     func testPlaceBadges() {
@@ -236,10 +347,14 @@ final class RankAndBadgeTests: XCTestCase {
             at(69.6490, 18.9560, day: 7, country: "NO"),               // Tromsø
         ])
         let earned = BadgeEvaluator.evaluate(book)
-        for id: BadgeID in [.northernWaters, .boxingTheCompass, .longHaul, .scapaFlow, .shoreLeave, .sixtyNorth, .blueNose, .crossingTheLine] {
+        for id: BadgeID in [.northernWaters, .boxingTheCompass, .overland, .scapaFlow, .shoreLeave, .sixtyNorth, .arcticCircle, .courtesyFlag] {
             XCTAssertNotNil(earned[id], "\(id) should be earned")
         }
         XCTAssertNil(earned[.allWeathers])
+        XCTAssertNil(earned[.chartedWaters], "no entry names a town")
+        XCTAssertEqual(earned[.overland]?.pubName, "Pub 4")
+        XCTAssertEqual(earned[.courtesyFlag]?.pubName, "Pub 7")
+        XCTAssertEqual(earned[.arcticCircle]?.pubName, "Pub 7")
         XCTAssertEqual(earned[.scapaFlow]?.pubName, "Pub 5")
         XCTAssertEqual(earned[.sixtyNorth]?.pubName, "Pub 6")
     }
@@ -272,9 +387,9 @@ final class RankAndBadgeTests: XCTestCase {
     }
 
     func testNewlyEarned() {
-        let before = Logbook(entries: entries(count: 9, from: januaryEvening), serialNumber: 1)
+        let before = Logbook(entries: [town(0, "Edinburgh"), town(1, "Musselburgh"), town(2, "Dalkeith"), town(3, "Glasgow")], serialNumber: 1)
         var after = before
-        after.append(LogEntry(pubID: "tenth", pubName: "The Tenth", coordinate: leith, date: januaryEvening.addingTimeInterval(20 * 86_400), timeZoneIdentifier: "Europe/London"))
+        after.append(town(20, "Kirkwall"))
         XCTAssertEqual(BadgeEvaluator.newlyEarned(before: before, after: after).map(\.id), [.chartedWaters])
     }
 

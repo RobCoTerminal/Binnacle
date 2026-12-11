@@ -420,7 +420,7 @@ final class AppModel {
             }
         } else {
             // A walk in north mode doesn't follow the needle, so it doesn't
-            // count for Long Haul. Back on the pub, what's left is noted afresh.
+            // count for Overland. Back on the pub, what's left is noted afresh.
             setOff.removeAll()
             // No routes while the needle is on north: a pick waits for the
             // pint, unless it's the first bearing or a by-hand survey's, which
@@ -483,7 +483,7 @@ final class AppModel {
         guard wanted != passage else { return }
         passage = wanted
         if !isDemo { Preferences.setPassage(wanted, at: Date()) }
-        // A ride doesn't count for Long Haul. Back on foot, what's left is noted afresh.
+        // A ride doesn't count for Overland. Back on foot, what's left is noted afresh.
         if wanted == .road { setOff.removeAll() }
         // A batch for the other passage is no use now.
         cancelRoutes()
@@ -1224,7 +1224,7 @@ final class AppModel {
         }
     }
 
-    /// Long Haul honours a walk that followed the needle: a set-off distance
+    /// Overland honours a walk that followed the needle: a set-off distance
     /// is noted only with the needle on the pub and the passage on foot, and
     /// the notes are dropped when the needle goes to north or the ship is thrown.
     private func noteSetOff() {

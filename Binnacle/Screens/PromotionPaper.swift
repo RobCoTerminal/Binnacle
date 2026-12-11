@@ -1,9 +1,10 @@
 import SwiftUI
 import BinnacleCore
 
-/// The paper that comes with a rank: a Certificate of Rating for the rates,
-/// a Warrant for the boatswain, a Commission for officers, made out to "the
-/// keeper of this compass". One sheet of laid paper on the wool, lit like the
+/// The paper that comes with a rank: a Certificate of Service for the
+/// ratings, a Warrant for the boatswain, a Commission for officers, each made
+/// out to "the keeper of this compass, having kept a true log", with no count
+/// of pubs. One sheet of laid paper on the wool, lit like the
 /// compass card (never below 62 %), with a cable-laid rope printed round it,
 /// the insignia struck at its head and the seal at its foot. In the app it
 /// says when and where the rank was reached; on a card (`forCard`) it doesn't.
@@ -46,6 +47,11 @@ struct PromotionPaper: View {
                 .foregroundStyle(Palette.ink.opacity(0.62))
                 .colorMultiply(level)
                 .padding(.top, 6)
+            // Whatever room the words leave inside the paper's proportions is
+            // shared between this gap and the one above the foot, so a body
+            // of two or three lines sits in the paper's middle and the seal
+            // doesn't drift away from the rank.
+            Spacer(minLength: 22)
             Balanced {
                 Text(KeepsakeCopy.paperBody(rank))
                     .font(.system(size: bodySize, design: .serif).italic())
@@ -54,7 +60,6 @@ struct PromotionPaper: View {
             }
             .colorMultiply(level)
             .padding(.horizontal, 40)
-            .padding(.top, 22)
             Text(rank.title)
                 .font(.system(size: rankSize, weight: .semibold, design: .serif))
                 .foregroundStyle(Palette.ink)
@@ -68,8 +73,11 @@ struct PromotionPaper: View {
                 .frame(width: 140, height: 0.6)
                 .colorMultiply(level)
                 .padding(.top, 8)
-            // The foot stands a little apart from the rank: with the paper's
-            // words at the default size this fills it to its proportions.
+            // The foot stands a little apart from the rank. At the default
+            // text size the words no longer fill the paper on their own (the
+            // body lost its count of pubs), so this and the gap above the body
+            // share the rest; at larger sizes both close to their minimums and
+            // the paper grows.
             Spacer(minLength: 28)
             HStack(spacing: 14) {
                 WaxSeal(size: 64, light: light)

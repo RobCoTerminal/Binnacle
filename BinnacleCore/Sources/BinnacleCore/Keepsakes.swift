@@ -5,8 +5,8 @@ import Foundation
 // which is where the privacy rules live: a card never shows home port, a
 // date or time of a night, a precise place, any entry from the log, or
 // anything about drinks. A pin's citation may name a region ("A pub in
-// Orkney"), and the service record shows counts. Its pub is named only when
-// the user says so.
+// Orkney"), and the service record shows how many countries and pins, never
+// how many pubs. A pin's pub is named only when the user says so.
 
 /// The two shapes a card is rendered in, at 3x.
 public enum KeepsakeFormat: String, CaseIterable, Identifiable, Sendable {
@@ -51,7 +51,7 @@ public enum KeepsakeCopy {
 
     public static func paperTitle(_ kind: PaperKind) -> String {
         switch kind {
-        case .rating: "Certificate of Rating"
+        case .rating: "Certificate of Service"
         case .warrant: "Warrant"
         case .commission: "Commission"
         }
@@ -67,29 +67,11 @@ public enum KeepsakeCopy {
         }
     }
 
-    /// The ladder's thresholds in words: a fixed table, so the locale can't change them.
-    public static func pubsInWords(_ threshold: Int) -> String {
-        switch threshold {
-        case 1: "a first pub"
-        case 3: "three different pubs"
-        case 6: "six different pubs"
-        case 10: "ten different pubs"
-        case 16: "sixteen different pubs"
-        case 25: "twenty-five different pubs"
-        case 40: "forty different pubs"
-        case 60: "sixty different pubs"
-        case 90: "ninety different pubs"
-        case 130: "a hundred and thirty different pubs"
-        case 200: "two hundred different pubs"
-        default: "\(threshold) different pubs"
-        }
-    }
-
-    /// "This is to certify that the keeper of this compass, having entered ten
-    /// different pubs in the log, one bearing at a time, is rated". The app
-    /// knows no names and asks for none.
+    /// "This is to certify that the keeper of this compass, having kept a true
+    /// log, is rated", and the same for every paper but its last word: no
+    /// paper counts the pubs it took. The app knows no names and asks for none.
     public static func paperBody(_ rank: Rank) -> String {
-        "This is to certify that the keeper of this compass, having entered \(pubsInWords(rank.threshold)) in the log, one bearing at a time, is \(verb(rank))"
+        "This is to certify that the keeper of this compass, having kept a true log, is \(verb(rank))"
     }
 
     /// The paper's foot, in the app only, never on a card. `date` comes
@@ -137,12 +119,12 @@ public enum KeepsakeCopy {
          "Struck in brass: \(definition.emblem)", "Awarded at \(pub)"].sentences
     }
 
-    /// What VoiceOver says for a promotion: "Promoted. Certificate of Rating.
-    /// Petty Officer. The keeper of this compass has entered ten different pubs
-    /// in the log." Nothing about the pubs still to go.
+    /// What VoiceOver says for a promotion: "Promoted. Certificate of Service.
+    /// Petty Officer. The keeper of this compass has kept a true log." Nothing
+    /// about the pubs it took or the pubs still to go.
     public static func spokenPromotion(_ rank: Rank) -> String {
         ([promoted] + [rank.paper.map(paperTitle)].compactMap { $0 }
-            + [rank.title, "The keeper of this compass has entered \(pubsInWords(rank.threshold)) in the log"]).sentences
+            + [rank.title, "The keeper of this compass has kept a true log"]).sentences
     }
 
     /// "Binnacle number 0417": the serial as VoiceOver should read it.
@@ -185,11 +167,11 @@ public struct CardLines: Hashable, Sendable {
     public var title: String
     /// A pin's citation, or the paper's body.
     public var body: String?
-    /// The paper's kind ("Certificate of Rating").
+    /// The paper's kind ("Certificate of Service").
     public var kind: String?
     /// "At The Ferry Inn", only when the user names the pub.
     public var pubLine: String?
-    /// The service record's three figures.
+    /// The service record's figures: countries and pins.
     public var figures: [Figure]
     /// "Commissioned 2025", the service record's only date.
     public var footnote: String?
@@ -238,7 +220,10 @@ public struct CardLines: Hashable, Sendable {
         )
     }
 
-    public static func serviceRecord(rank: Rank, pubs: Int, countries: Int, pins: Int, commissionedOn: Date, in zone: TimeZone, serial: Int) -> CardLines {
+    /// The service record: the rank, how many countries and pins, and the
+    /// year the compass was commissioned. No pub tally: a shared count of
+    /// pubs is the number people would race to raise.
+    public static func serviceRecord(rank: Rank, countries: Int, pins: Int, commissionedOn: Date, in zone: TimeZone, serial: Int) -> CardLines {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         func figure(_ n: Int, _ one: String, _ many: String) -> Figure { Figure(value: n, unit: n == 1 ? one : many) }
@@ -248,7 +233,7 @@ public struct CardLines: Hashable, Sendable {
             body: nil,
             kind: nil,
             pubLine: nil,
-            figures: [figure(pubs, "pub", "pubs"), figure(countries, "country", "countries"), figure(pins, "pin", "pins")],
+            figures: [figure(countries, "country", "countries"), figure(pins, "pin", "pins")],
             footnote: KeepsakeCopy.commissioned(year: calendar.component(.year, from: commissionedOn)),
             serial: KeepsakeCopy.serial(serial)
         )
