@@ -342,11 +342,11 @@ final class ChartTests: XCTestCase {
         XCTAssertEqual(ChartPolicy.resurvey(chart, from: offset(Towns.kirkwall, north: 2_100, east: 0), now: now, in: london), .leftChart)
     }
 
-    // MARK: House rules
+    // MARK: Reach and passage (defaults, CLAUDE.md)
 
     func testTheSurveyNeverReachesPastTodaysWidestSearch() {
         XCTAssertLessThanOrEqual(Survey.radius, Survey.reach)
-        XCTAssertEqual(Survey.reach, 12_000, "the house maximum, AppModel.searchRadii.last")
+        XCTAssertEqual(Survey.reach, 12_000, "the widest search, AppModel.searchRadii.last")
         // A pub 11 km from you but inside the chart can be offered; one 13 km away can't.
         var chart = Chart(origin: Towns.kirkwall, surveyedAt: now, traits: .googlePlaces)
         let a = Pub(id: "a", name: "A", coordinate: offset(Towns.kirkwall, north: 9_500, east: 0), source: .googlePlaces)
@@ -405,10 +405,10 @@ final class ChartTests: XCTestCase {
 
     // MARK: Words
 
-    func testSurveyCopyIsReadoutsAndNeverInvitesOut() {
+    func testSurveyCopyIsReadoutsWithNoDrivingDrinkOrStreaks() {
         for line in SurveyText.all {
             let l = line.lowercased()
-            for word in ["drive", "drink", "tonight's the night", "don't miss", "streak", "go out"] {
+            for word in ["drive", "drink", "streak"] {
                 XCTAssertFalse(l.contains(word), "\"\(line)\" says \(word)")
             }
         }
@@ -708,6 +708,338 @@ final class ChartTests: XCTestCase {
         XCTAssertLessThanOrEqual(budget.spentThisSurvey, SurveyBudget.googlePlaces.perSurvey)
         let settled = PubSelector.rank(chart.candidates(from: here, now: now), from: here, now: now, maxDistance: Survey.reach).first
         XCTAssertEqual(settled?.pub.id, truth?.pub.id, "and the best pub is found, for the needle to move to once")
+    }
+
+    // MARK: Bursts, spent allowances, skipped queries and fresh fixes (third review)
+
+    func testABurstOfFailedSoundingsCountsAsOneAttempt() {
+        // Apple has three soundings out; offline, all three fail together.
+        // Each burst is one attempt: the waits are the README's, whether one
+        // or three were out.
+        for out in [1, 3] {
+            var budget = SurveyBudget.appleMaps
+            var t = now
+            var waits: [TimeInterval] = []
+            for _ in 0..<7 {
+                for _ in 0..<out { XCTAssertTrue(budget.take(at: t)) }
+                var retry = t
+                for i in 0..<out {
+                    budget.refund(1)
+                    retry = budget.failed(at: t.addingTimeInterval(Double(i) * 0.5))
+                }
+                waits.append(retry.timeIntervalSince(t))
+                t = retry
+            }
+            XCTAssertEqual(waits, [30, 60, 120, 240, 300, 300, 300], "\(out) out: 30 s, then 1, 2, 4 and 5 minutes")
+        }
+        var budget = SurveyBudget.appleMaps
+        let first = budget.failed(at: now)
+        XCTAssertEqual(budget.failed(at: now.addingTimeInterval(29)), first, "a failure before the retry is part of the same attempt")
+        XCTAssertEqual(budget.failed(at: first), first.addingTimeInterval(60), "the retry's own failure is the next attempt")
+        budget.succeeded()
+        XCTAssertEqual(budget.failed(at: now.addingTimeInterval(100)), now.addingTimeInterval(130), "a success starts the waits again")
+        budget.waiveRetry()
+        XCTAssertEqual(budget.failed(at: now.addingTimeInterval(101)), now.addingTimeInterval(131), "so does a survey by hand or a new key")
+    }
+
+    func testASoundingThatSkippedBarsDoesNotDropACarriedPub() {
+        // Apple asks "bar" only when "pub" found fewer than 10. A square whose
+        // "pub" answer was long enough is charted, but can't say a bar carried
+        // from the last chart (the needle's own, say) has gone.
+        let bar = Pub(id: "bar", name: "The Needle's Bar", coordinate: offset(Towns.kirkwall, north: 300, east: 0), source: .appleMaps)
+        let shut = Pub(id: "shut", name: "Shut", coordinate: offset(Towns.kirkwall, north: -300, east: 0), source: .appleMaps)
+        var chart = Chart(origin: Towns.kirkwall, surveyedAt: now, traits: .appleMaps, carrying: [bar, shut])
+        chart.record(.root, found: [], full: true, requests: 1, askedEverything: false)
+        func square(_ pub: Pub) -> TileKey {
+            chart.finestTile(at: chart.frame.point(pub.coordinate)).parent!.parent!
+        }
+        let barSquare = square(bar), shutSquare = square(shut)
+        XCTAssertNotEqual(barSquare, shutSquare)
+        let fifteen = (0..<15).map { i in
+            Pub(id: "pub-\(i)", name: "Pub \(i)", coordinate: offset(bar.coordinate, north: Double(i) * 5, east: 40), source: .appleMaps)
+        }
+        // "pub" came back with 15, short of the 25 already seen: complete, no "bar" asked.
+        chart.record(barSquare, found: fifteen, full: false, requests: 1, askedEverything: false)
+        XCTAssertEqual(chart.states[barSquare], .complete, "charted, at no extra request")
+        XCTAssertTrue(chart.wanted(around: bar.coordinate, radius: 100).allSatisfy { $0 != barSquare && !barSquare.children.contains($0) })
+        XCTAssertNotNil(chart.pubs["bar"], "the skipped query might have found it")
+        XCTAssertTrue(chart.carried.contains("bar"))
+        // Both queries asked over the other square: its carried pub has gone.
+        chart.record(shutSquare, found: [], full: false, requests: 2)
+        XCTAssertNil(chart.pubs["shut"])
+        XCTAssertNotNil(chart.pubs["bar"], "and a later sounding elsewhere doesn't drop it either")
+        XCTAssertEqual(chart.requests, 4)
+    }
+
+    func testTheRingNeverReachesIntoTheSurveysLastTenRequests() {
+        let a = TileKey(level: 7, ix: 64, iy: 64), b = TileKey(level: 6, ix: 30, iy: 30), c = TileKey(level: 5, ix: 1, iy: 1)
+        let need = Need(radius: 300, underfoot: [a], firm: [b], ahead: [c])
+        XCTAssertEqual(need.queue(pickPending: true), [a, b, c], "the ring last, so its sounding can stop at the reserve")
+        // Apple: a sounding takes one request before it goes and may ask
+        // "bar" once answered. With 12 left, one ring sounding may go: even
+        // asking "bar" it leaves 10. With it out, no other may.
+        var apple = SurveyBudget.appleMaps
+        var t = now
+        for _ in 0..<68 {
+            XCTAssertTrue(apple.take(at: t))
+            t = t.addingTimeInterval(10)
+        }
+        XCTAssertEqual(apple.requestsLeft, 12)
+        XCTAssertTrue(apple.mayRingSound(soundingsOut: 0, requestsPerSounding: 2))
+        XCTAssertTrue(apple.take(at: t, requestsPerSounding: 2))
+        XCTAssertFalse(apple.mayRingSound(soundingsOut: 1, requestsPerSounding: 2), "the one out may still ask \"bar\"")
+        apple.spend(1, at: t)
+        XCTAssertEqual(apple.requestsLeft, 10, "kept for underfoot and the pick's disc")
+        XCTAssertFalse(apple.mayRingSound(soundingsOut: 0, requestsPerSounding: 2))
+        // Three ring squares wanted at once, from anywhere in the survey's
+        // last 20: however many go, all asking "bar", 10 are left.
+        // (Checked once a batch, from 70 spent three went and left 4.)
+        for spent in 60...70 {
+            var budget = SurveyBudget.appleMaps
+            var at = now
+            for _ in 0..<spent {
+                XCTAssertTrue(budget.take(at: at))
+                at = at.addingTimeInterval(10)
+            }
+            var out = 0
+            while out < 3, budget.mayRingSound(soundingsOut: out, requestsPerSounding: 2),
+                  budget.take(at: at, soundingsOut: out, requestsPerSounding: 2) {
+                out += 1
+            }
+            budget.spend(out, at: at)
+            XCTAssertGreaterThanOrEqual(budget.requestsLeft, Survey.ringReserve, "from \(spent) spent, \(out) went")
+        }
+        var google = SurveyBudget.googlePlaces
+        for i in 0..<115 {
+            if i % 40 == 0 { google.startSurvey() }
+            XCTAssertTrue(google.take(at: now.addingTimeInterval(Double(i) * 7)))
+        }
+        google.startSurvey()
+        XCTAssertEqual(google.requestsLeft, 5, "the night's allowance counts too")
+    }
+
+    func testASpentSurveyBeginsANewChartWhenTheGroundUnderfootIsUncharted() {
+        let source = FakeSource(pubs: Towns.city(.appleMaps), traits: .appleMaps)
+        var chart = Chart(origin: Towns.edinburgh, surveyedAt: now, traits: .appleMaps)
+        var unlimited = SurveyBudget(perSurvey: 1_000, perMinute: 1_000)
+        sound(&chart, from: Towns.edinburgh, now: now, source: source, budget: &unlimited)
+        var spent = SurveyBudget.appleMaps
+        var t = now
+        while spent.take(at: t) { t = t.addingTimeInterval(3) }
+        XCTAssertTrue(spent.surveySpent)
+        let ahead = offset(Towns.edinburgh, north: 3_000, east: 0)
+        XCTAssertFalse(chart.need(from: ahead, now: now).underfoot.isEmpty)
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: ahead, now: now, in: london), "without the budget, as before")
+        XCTAssertEqual(ChartPolicy.resurvey(chart, from: ahead, now: now, in: london, budget: spent), .spent)
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: Towns.edinburgh, now: now, in: london, budget: spent), "underfoot is charted")
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: ahead, now: now, in: london, budget: .appleMaps), "the survey can still sound it")
+        var night = SurveyBudget(perSurvey: 40, perMinute: 1_000, perNight: 40)
+        while night.take(at: now) {}
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: ahead, now: now, in: london, budget: night), "nothing could sound it before 06:00")
+    }
+
+    func testALongWalkKeepsTheGroundUnderfootCharted() {
+        // An evening's walk with Apple through the invented city: to Leith,
+        // back, then east to Portobello. Each survey's 80 run out; a new chart
+        // carrying the old pubs is begun when the ground underfoot isn't
+        // charted, within the minute's 24. (Before: underfoot went uncharted
+        // for 39 of the 111 steps once the first 80 were spent.)
+        let source = FakeSource(pubs: Towns.city(.appleMaps), traits: .appleMaps)
+        let start = Towns.edinburgh
+        var chart = Chart(origin: start, surveyedAt: now, traits: .appleMaps)
+        var budget = SurveyBudget.appleMaps
+        var cap = ObservedCap()
+        var t = now
+        var charts = 1
+        var uncharted: [Double] = []
+        var sent: [Date] = []
+        for step in 0...110 {
+            let metres = Double(step) * 100
+            let here = step <= 30 ? offset(start, north: metres, east: metres / 2)
+                : step <= 60 ? offset(start, north: 3_000 - (metres - 3_000), east: 1_500 - (metres - 3_000) / 2)
+                : offset(start, north: 0, east: metres - 6_000)
+            if let reason = ChartPolicy.resurvey(chart, from: here, now: t, in: london, budget: budget) {
+                XCTAssertNotEqual(reason, .newNight)
+                chart = Chart(origin: here, surveyedAt: t, traits: .appleMaps, carrying: chart.candidates(from: here, now: t))
+                budget.startSurvey()
+                charts += 1
+            }
+            // One sounding at a time, as the app's loop would for each; the
+            // ring only while it leaves the survey's reserve.
+            func nextTile() -> TileKey? {
+                let need = chart.need(from: here, now: t)
+                guard let tile = need.next(pickPending: false) else { return nil }
+                return !need.ahead.contains(tile) || budget.mayRingSound(soundingsOut: 0, requestsPerSounding: 2) ? tile : nil
+            }
+            while let tile = nextTile() {
+                guard budget.take(1, at: t, requestsPerSounding: 2) else {
+                    if let next = budget.nextChance(after: t, requestsPerSounding: 2) { t = next; continue }
+                    // Spent: the policy begins a new chart if underfoot needs one.
+                    guard ChartPolicy.resurvey(chart, from: here, now: t, in: london, budget: budget) == .spent else { break }
+                    chart = Chart(origin: here, surveyedAt: t, traits: .appleMaps, carrying: chart.candidates(from: here, now: t))
+                    budget.startSurvey()
+                    charts += 1
+                    continue
+                }
+                sent.append(t)
+                let found = source.answer(chart.area(for: tile), frame: chart.frame)
+                let full = cap.isFull([found.count])
+                let made = full ? 1 : 2
+                chart.record(tile, found: found, full: full, requests: made)
+                budget.spend(made - 1, at: t)
+                if made == 2 { sent.append(t) }
+                t = t.addingTimeInterval(1)
+            }
+            if !chart.need(from: here, now: t).underfoot.isEmpty { uncharted.append(metres) }
+            t = t.addingTimeInterval(72) // 100 m at a walk
+        }
+        XCTAssertEqual(uncharted, [], "the ground underfoot is charted at every step")
+        XCTAssertGreaterThan(charts, 1, "a survey's 80 don't last the walk")
+        for (i, at) in sent.enumerated() {
+            XCTAssertLessThanOrEqual(sent[i...].prefix { $0.timeIntervalSince(at) < 60 }.count, 24, "the minute's allowance, \"bar\" included")
+        }
+    }
+
+    func testArrivalNeedsAFreshFix() {
+        XCTAssertTrue(ServiceRules.isFresh(fixTakenAt: now.addingTimeInterval(-2), now: now))
+        XCTAssertTrue(ServiceRules.isFresh(fixTakenAt: now.addingTimeInterval(-10), now: now))
+        XCTAssertFalse(ServiceRules.isFresh(fixTakenAt: now.addingTimeInterval(-11), now: now), "a cached fix from where the phone was")
+        let pub = Pub(id: "door", name: "Door", coordinate: offset(Towns.kirkwall, north: 20, east: 0), source: .appleMaps)
+        let bearings = PubSelector.rank([pub], from: Towns.kirkwall, now: now, maxDistance: Survey.reach)
+        XCTAssertEqual(ServiceRules.arrival(in: bearings, accuracy: 10, fresh: true)?.pub.id, "door")
+        XCTAssertNil(ServiceRules.arrival(in: bearings, accuracy: 10, fresh: false), "no fresh fix since the compass was opened: nothing to log")
+    }
+
+    func testApproximateLocationTakesAnyFixButLogsNothing() {
+        // Precise Location on: only a fresh fix is surveyed or picked from.
+        XCTAssertTrue(ServiceRules.acceptsFix(age: 2, reducedAccuracy: false))
+        XCTAssertTrue(ServiceRules.acceptsFix(age: ServiceRules.freshFixAge, reducedAccuracy: false))
+        XCTAssertFalse(ServiceRules.acceptsFix(age: 11, reducedAccuracy: false), "a cached fix, with a fresh one seconds behind")
+        // Off: fixes come a few times an hour, so any is taken, however old.
+        XCTAssertTrue(ServiceRules.acceptsFix(age: 2, reducedAccuracy: true))
+        XCTAssertTrue(ServiceRules.acceptsFix(age: 11, reducedAccuracy: true), "the next may be twenty minutes away")
+        XCTAssertTrue(ServiceRules.acceptsFix(age: 3_600, reducedAccuracy: true))
+        // An approximate fix still logs nothing: kilometres wide, and not
+        // fresh either, it fails both gates.
+        let pub = Pub(id: "door", name: "Door", coordinate: offset(Towns.kirkwall, north: 20, east: 0), source: .appleMaps)
+        let bearings = PubSelector.rank([pub], from: Towns.kirkwall, now: now, maxDistance: Survey.reach)
+        XCTAssertNil(ServiceRules.arrival(in: bearings, accuracy: 3_000, fresh: true), "approximate: not certain to the door")
+        XCTAssertNil(ServiceRules.arrival(in: bearings, accuracy: 10, fresh: false), "taken, but not fresh: nothing to log")
+    }
+
+    func testReopeningSomewhereElseOrAfterALongWhileTakesAFreshPick() {
+        let last = Towns.edinburgh
+        XCTAssertFalse(Reopening.retakes(lastFix: last, firstFix: offset(last, north: 600, east: 0), awayFor: 20 * 60), "near, and soon: the needle keeps its pub")
+        XCTAssertTrue(Reopening.retakes(lastFix: last, firstFix: offset(last, north: 3_000, east: 0), awayFor: 5 * 60), "3 km off, still inside the chart")
+        XCTAssertTrue(Reopening.retakes(lastFix: last, firstFix: last, awayFor: 31 * 60), "after more than half an hour")
+        XCTAssertFalse(Reopening.retakes(lastFix: nil, firstFix: last, awayFor: nil), "the first opening has no pub to keep")
+    }
+
+    // MARK: Throttle bursts, answers still out, glances and the minute (fourth review)
+
+    func testAThrottleBurstIsOneThrottle() {
+        // Apple's three soundings out at once come back throttled together:
+        // one throttle, a wait of 60 s, and the next waits 2 minutes, not 8.
+        var budget = SurveyBudget.appleMaps
+        for i in 0..<3 { budget.throttled(at: now.addingTimeInterval(Double(i) * 0.05)) }
+        XCTAssertEqual(budget.resumesAt(after: now.addingTimeInterval(0.1)), now.addingTimeInterval(60))
+        XCTAssertFalse(budget.take(at: now.addingTimeInterval(59)))
+        XCTAssertTrue(budget.take(at: now.addingTimeInterval(60)))
+        budget.throttled(at: now.addingTimeInterval(61))
+        XCTAssertEqual(budget.resumesAt(after: now.addingTimeInterval(61)), now.addingTimeInterval(181))
+        // The waits are the same whether one or three were out.
+        for out in [1, 3] {
+            var b = SurveyBudget.appleMaps
+            var t = now
+            var waits: [TimeInterval] = []
+            for _ in 0..<6 {
+                for i in 0..<out { b.throttled(at: t.addingTimeInterval(Double(i) * 0.05)) }
+                guard let lifts = b.resumesAt(after: t) else { return XCTFail("throttled") }
+                waits.append(lifts.timeIntervalSince(t))
+                t = lifts
+            }
+            XCTAssertEqual(waits, [60, 120, 240, 480, 600, 600], "\(out) out: 60 s, doubling to ten minutes")
+        }
+    }
+
+    func testASpentSurveyWaitsForTheSoundingsOut() {
+        // The survey's last request has gone for the last uncharted square
+        // underfoot. While it's out, no new chart: one would throw its
+        // answer away. Answered, none is needed.
+        let source = FakeSource(pubs: Towns.city(.appleMaps), traits: .appleMaps)
+        var chart = Chart(origin: Towns.edinburgh, surveyedAt: now, traits: .appleMaps)
+        var unlimited = SurveyBudget(perSurvey: 1_000, perMinute: 1_000)
+        sound(&chart, from: Towns.edinburgh, now: now, source: source, budget: &unlimited)
+        let here = offset(Towns.edinburgh, north: 3_000, east: 0)
+        while chart.need(from: here, now: now).underfoot.count > 1, let tile = chart.need(from: here, now: now).underfoot.first {
+            chart.record(tile, found: source.answer(chart.area(for: tile), frame: chart.frame), full: false, requests: 2)
+        }
+        guard let last = chart.need(from: here, now: now).underfoot.first else { return XCTFail("one square left underfoot") }
+        var spent = SurveyBudget.appleMaps
+        var t = now
+        while spent.take(at: t) { t = t.addingTimeInterval(3) }
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: here, now: now, in: london, budget: spent, soundingsOut: 1), "its answer may chart it")
+        XCTAssertEqual(ChartPolicy.resurvey(chart, from: here, now: now, in: london, budget: spent), .spent, "failed, it's a new chart")
+        chart.record(last, found: source.answer(chart.area(for: last), frame: chart.frame), full: false, requests: 2)
+        XCTAssertNil(ChartPolicy.resurvey(chart, from: here, now: now, in: london, budget: spent), "answered: the ground underfoot is charted")
+        XCTAssertEqual(ChartPolicy.resurvey(chart, from: offset(Towns.edinburgh, north: 9_800, east: 0), now: now, in: london, budget: spent, soundingsOut: 2),
+                       .leftChart, "the other reasons don't wait")
+    }
+
+    func testTimeAwayRunsOnThroughAGlanceWithNoFix() {
+        // Put away with a fix; opened two hours later and locked again before
+        // a fresh fix came; opened a minute after that, near where it was.
+        let last = Towns.edinburgh
+        let left = Reopening.awaySince(nil, puttingAwayAt: now, hadFreshFix: true)
+        XCTAssertEqual(left, now)
+        let glance = now.addingTimeInterval(2 * 3600 + 5)
+        let since = Reopening.awaySince(left, puttingAwayAt: glance, hadFreshFix: false)
+        XCTAssertEqual(since, now, "a glance with no fix doesn't start the time away again")
+        let back = glance.addingTimeInterval(60)
+        XCTAssertTrue(Reopening.retakes(lastFix: last, firstFix: last, awayFor: back.timeIntervalSince(since)), "two hours away: a fresh pick")
+        XCTAssertFalse(Reopening.retakes(lastFix: last, firstFix: last, awayFor: back.timeIntervalSince(glance)), "counted from the glance, it was a minute")
+        XCTAssertEqual(Reopening.awaySince(since, puttingAwayAt: back, hadFreshFix: true), back, "a visit with a fix starts it again")
+        XCTAssertEqual(Reopening.awaySince(nil, puttingAwayAt: glance, hadFreshFix: false), glance, "with nothing before, from now")
+    }
+
+    func testTheMinuteHoldsItsLimitWithSoundingsOut() {
+        // 21 requests in the last minute, and Apple's three squares wanted at
+        // once, each of which may ask "bar" once answered. Room is kept for
+        // each one's "bar". (Before, all three went and the minute held 27.)
+        var budget = SurveyBudget.appleMaps
+        for i in 0..<21 { XCTAssertTrue(budget.take(at: now.addingTimeInterval(Double(i)))) }
+        let t = now.addingTimeInterval(30)
+        var out = 0
+        while out < 3, budget.take(at: t, soundingsOut: out, requestsPerSounding: 2) { out += 1 }
+        XCTAssertEqual(out, 1)
+        // The next chance agrees with what may be taken: not before, and then.
+        var held = budget
+        held.spend(1, at: t)
+        guard let next = held.nextChance(after: t, requestsPerSounding: 2) else { return XCTFail("the survey isn't spent") }
+        XCTAssertGreaterThan(next, t)
+        var early = held
+        XCTAssertFalse(early.take(at: next.addingTimeInterval(-0.5), requestsPerSounding: 2))
+        XCTAssertTrue(held.take(at: next, requestsPerSounding: 2))
+        // Over a run of minutes, three out whenever the budget allows and
+        // every one asking "bar", no minute holds more than 24.
+        var run = SurveyBudget(perSurvey: 1_000, perMinute: 24)
+        var sent: [Date] = []
+        var at = now
+        while at < now.addingTimeInterval(600) {
+            var going = 0
+            while going < 3, run.take(at: at, soundingsOut: going, requestsPerSounding: 2) {
+                going += 1
+                sent.append(at)
+            }
+            let answered = at.addingTimeInterval(0.8)
+            run.spend(going, at: answered)
+            sent += Array(repeating: answered, count: going)
+            at = going > 0 ? answered : (run.nextChance(after: answered, requestsPerSounding: 2) ?? answered.addingTimeInterval(1))
+        }
+        XCTAssertGreaterThan(sent.count, 200, "the survey kept going")
+        for (i, from) in sent.enumerated() {
+            XCTAssertLessThanOrEqual(sent[i...].prefix { $0.timeIntervalSince(from) < 60 }.count, 24)
+        }
     }
 }
 

@@ -141,10 +141,10 @@ final class PassageTests: XCTestCase {
         let door = offset(demoPubs(now: now)[0].coordinate, north: -18, east: 6)
         for mode in PassageMode.allCases {
             let ranked = PubSelector.rank(demoPubs(now: now), from: door, now: now, maxDistance: 12_000, passage: mode) { _, d in mode.estimate(straightLine: d) }
-            XCTAssertEqual(ServiceRules.arrival(in: ranked, accuracy: 10)?.pub.id, "demo:lantern")
-            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: 66), "the accuracy gate")
-            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: nil))
-            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: -1))
+            XCTAssertEqual(ServiceRules.arrival(in: ranked, accuracy: 10, fresh: true)?.pub.id, "demo:lantern")
+            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: 66, fresh: true), "the accuracy gate")
+            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: nil, fresh: true))
+            XCTAssertNil(ServiceRules.arrival(in: ranked, accuracy: -1, fresh: true))
         }
     }
 

@@ -1,5 +1,7 @@
 # Going out together: a proposal
 
+> **Out of date; a rewrite is pending.** This was written before the owner's direction in `CLAUDE.md` ("Direction comes from the owner"). The "house rules" it weighs each idea against were Claude's defaults, never rules, and "nothing that invites people out" is withdrawn: so wherever an idea below "bends" or "breaks" a house rule, that's no reason against it, and question 1 under "For the owner to decide" is moot. The owner has settled part of the rest. He wants social features, tasteful and opt-in: seeing who else is heading to a pub or already anchored there, dropping an anchor, being findable if you choose. Beyond a friends-only crew (b), this proposal put those under the open call in (c), so its "don't build" and "Drop (c)" no longer stand for them. Racing and buying rounds are dropped. What Apple's guidelines and the law are quoted as saying isn't changed by any of this, and still needs a lawyer's reading before anything ships.
+
 Nothing here is built. Written 11 December 2026 for the owner, who asked for "an open call ... find others ... heading towards a pint ... join others for a drink and perhaps even buy them a round or race them there". It isn't legal advice: a lawyer checks anything here before it ships.
 
 ## The short of it

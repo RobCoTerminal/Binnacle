@@ -13,6 +13,9 @@ struct Sounding: Sendable {
     /// Google turned the "pub" type away and "bar" answered: the survey asks
     /// for bars from the start from then on (`GooglePlacesProvider.barsOnly`).
     var typesRejected = false
+    /// Every query was asked. Apple's skips "bar" when "pub" found 10 or
+    /// more, and then can't say a carried bar in its square has gone.
+    var askedEverything = true
 }
 
 /// A source of pubs for the survey: one sounding of one square of the chart.
@@ -80,7 +83,8 @@ enum PubSource {
 /// Apple Maps: no key, no cost. It can't see ratings or opening hours.
 ///
 /// Each sounding is the text search the app has always made, over the tile's
-/// square: "pub", then "bar" if "pub" came back with fewer than 10. Apple
+/// square: "pub", then "bar" if "pub" came back with fewer than 10 (a square
+/// where "bar" wasn't asked can't say a carried bar there has gone). Apple
 /// documents no cap on results, so whether an answer was full is judged by
 /// the survey (`ObservedCap`) from `counts`. From iOS 18 the square is
 /// required (`regionPriority`); on iOS 17 it's only a hint, so a tile this
@@ -122,7 +126,7 @@ struct AppleMapsProvider: PubProvider {
             // Any other failure fails the sounding: half an answer would chart the square as complete.
             if let pubs = counts.first, pubs >= 10 { break }
         }
-        return Sounding(pubs: found, counts: counts, requests: counts.count)
+        return Sounding(pubs: found, counts: counts, requests: counts.count, askedEverything: counts.count == 2)
     }
 
     static func pub(from item: MKMapItem) -> Pub? {

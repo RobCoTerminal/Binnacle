@@ -115,6 +115,11 @@ struct KeepsakeCard: View {
         }
     }
 
+    /// Every child's layout frame stays inside the card: words are placed by
+    /// `baseline(_:)`, and pictures by `offset` or `scaleEffect`, which move or
+    /// scale what's drawn but leave the frame at the top, no taller than the
+    /// card. A frame past the card's edge would grow the stack, and the fixed
+    /// frame below would re-centre it.
     var body: some View {
         let story = format == .story
         ZStack(alignment: .top) {
@@ -191,11 +196,17 @@ struct KeepsakeCard: View {
     // The service record: the compass with its patina, the rank, the three
     // figures, the rack and a row of pins in a story; the compass, the rank
     // and the figures in a post. The commission year is its only date.
+    //
+    // The story's rhythm, ink to ink: the label's baseline at 118, 12 to the
+    // compass (130–310), 10 to the rank (320–364), 12 to the figures
+    // (376–408), then the rack and the pins in equal gaps down to the
+    // commission line's caps (515–521), and the serial at 537, inside the
+    // safe line at 540.
     @ViewBuilder
     private func serviceRecord(story: Bool) -> some View {
         let lines = self.lines
         let k: (label: CGFloat, compass: CGFloat, compassSize: CGFloat, rank: CGFloat, figures: CGFloat, footnote: CGFloat, serial: CGFloat) =
-            story ? (118, 222, 180, 340, 376, 522, 538) : (50, 148, 170, 262, 296, 372, 390)
+            story ? (118, 220, 180, 342, 370, 521, 537) : (50, 148, 170, 262, 296, 372, 390)
         CardCaps(lines.label, size: story ? 10.5 : 9.5, tracking: 2.6, colour: Palette.brass)
             .baseline(k.label)
         CompassView(pose: .still(card: -18, pointer: nil), patina: record.patina, serial: record.serial, usesShaders: false)
@@ -223,12 +234,21 @@ struct KeepsakeCard: View {
         }
         .offset(y: k.figures)
         if story && !record.pins.isEmpty {
-            RibbonRack(badges: record.pins, ribbonWidth: 30, light: .studio)
-                .offset(y: 422)
-            HStack(spacing: 12) {
-                ForEach(record.pins.prefix(5), id: \.self) { PinView(badge: $0, size: 44, light: .studio) }
+            // The rack (one to three rows of 9.4 pt) and the row of pins
+            // (44 pt) share the room from the figures' caps (408) to the
+            // commission line's caps (515) in three equal gaps: 18 pt with
+            // one row, 14 with two, 11 with three, never under 8.
+            VStack(spacing: 0) {
+                Spacer(minLength: 8)
+                RibbonRack(badges: record.pins, ribbonWidth: 30, light: .studio)
+                Spacer(minLength: 8)
+                HStack(spacing: 12) {
+                    ForEach(record.pins.prefix(5), id: \.self) { PinView(badge: $0, size: 44, light: .studio) }
+                }
+                Spacer(minLength: 8)
             }
-            .offset(y: 478)
+            .frame(height: 515 - 408)
+            .offset(y: 408)
         }
         if let footnote = lines.footnote {
             CardCaps(footnote, size: 9, tracking: 1.8, colour: Palette.seaGrey)
@@ -336,10 +356,14 @@ struct ChartBorder: View {
 
 extension View {
     /// Puts this text's first baseline `y` points below the top of a card laid
-    /// out in a `ZStack(alignment: .top)`.
+    /// out in a `ZStack(alignment: .top)`, in layout and not by an offset: the
+    /// text's frame lies wholly below the card's top (for any `y` past its
+    /// ascent), so it never grows the stack. Aligning the baseline itself to
+    /// the top would leave the ascent above the card, grow the stack upward,
+    /// and the card's fixed frame would then centre it: everything would drop
+    /// by half the tallest ascent, under a band, and lose its foot.
     func baseline(_ y: CGFloat) -> some View {
-        alignmentGuide(.top) { $0[.firstTextBaseline] }
-            .offset(y: y)
+        alignmentGuide(.top) { $0[.firstTextBaseline] - y }
     }
 }
 

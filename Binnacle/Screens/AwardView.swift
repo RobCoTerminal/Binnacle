@@ -134,8 +134,12 @@ struct AwardView: View {
 
     // MARK: Buttons
 
+    /// Side by side, Share hugs its label and the next step takes the rest,
+    /// so its words keep to one line; stacked at accessibility sizes, each is
+    /// the full width.
     private var buttons: some View {
-        let layout = typeSize.isAccessibilitySize
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
             ? AnyLayout(VStackLayout(spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -144,18 +148,43 @@ struct AwardView: View {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(GhostButtonStyle())
+                .fixedSize(horizontal: !stacked, vertical: false)
             }
-            Button(nextTitle) { advance() }
+            // VoiceOver says the whole; Voice Control answers to either
+            // form, so "Stow it" works where that's what the button shows.
+            Button { advance() } label: { nextLabel(stacked: stacked) }
                 .buttonStyle(BrassButtonStyle())
+                .accessibilityLabel(nextTitle)
+                .accessibilityInputLabels([nextTitle] + [nextShortTitle].compactMap { $0 })
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
+    }
+
+    /// The next step's words. Beside Share, where the whole won't fit on one
+    /// line (Stow on the smallest phone), its shorter form; stacked, the
+    /// whole, wrapping if it must.
+    @ViewBuilder
+    private func nextLabel(stacked: Bool) -> some View {
+        if !stacked, let short = nextShortTitle {
+            ViewThatFits(in: .horizontal) {
+                Text(nextTitle)
+                Text(short)
+            }
+        } else {
+            Text(nextTitle)
+        }
     }
 
     private var nextTitle: String {
         guard index + 1 < keepsakes.count else { return KeepsakeCopy.stow }
         if case .promotion = keepsakes[index + 1] { return KeepsakeCopy.yourPapers }
         return KeepsakeCopy.nextPin
+    }
+
+    /// A shorter form of `nextTitle`, where it has one.
+    private var nextShortTitle: String? {
+        index + 1 < keepsakes.count ? nil : KeepsakeCopy.stowShort
     }
 
     private func advance() {
@@ -184,50 +213,55 @@ struct AwardView: View {
 
     /// Plays once per page. Under Reduce Motion the seal fades out and the
     /// pin fades in, lit, with no turn, scale or travel; the paper fades in
-    /// with its seal already pressed. The haptics fire either way.
+    /// with its seal already pressed. The haptics fire either way. Every
+    /// pause goes through `pause`, so a reveal cancelled by Next pin stops
+    /// there and never sets anything on the next page.
     private func reveal() async {
         guard let keepsake else { return }
         if haptics == nil { haptics = Haptics() }
         hideForReveal()
         switch keepsake {
         case .pin(let badge):
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled else { return }
+            guard await pause(450) else { return }
             haptics?.seal()
             if reduceMotion {
                 withAnimation(.easeOut(duration: 0.25)) { waxBroken = true }
-                try? await Task.sleep(for: .milliseconds(250))
+                guard await pause(250) else { return }
                 withAnimation(.easeIn(duration: 0.3)) { pinShown = true }
-                try? await Task.sleep(for: .milliseconds(300))
+                guard await pause(300) else { return }
             } else {
                 // The wax cracks and its halves fall away; the pin, face
                 // down, turns over into the light and lifts off the wool.
                 withAnimation(.easeIn(duration: 0.35)) { waxBroken = true }
                 withAnimation(.easeOut(duration: 0.12)) { pinShown = true }
                 withAnimation(.spring(response: 0.8, dampingFraction: 0.72)) { turn = 0 }
-                try? await Task.sleep(for: .milliseconds(900))
+                guard await pause(900) else { return }
             }
-            guard !Task.isCancelled else { return }
             Announcer.say(KeepsakeCopy.spokenPin(BadgeCatalog.definition(badge.id), pub: badge.pubName))
         case .promotion(let promotion):
             if reduceMotion {
                 sealPressed = true
                 withAnimation(.easeIn(duration: 0.3)) { paperShown = true }
                 haptics?.seal()
-                try? await Task.sleep(for: .milliseconds(300))
+                guard await pause(300) else { return }
             } else {
                 withAnimation(.easeOut(duration: 0.5)) { paperShown = true }
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
+                guard await pause(500) else { return }
                 withAnimation(.easeOut(duration: 0.18)) { sealPressed = true }
                 haptics?.seal()
-                try? await Task.sleep(for: .milliseconds(180))
+                guard await pause(180) else { return }
             }
-            guard !Task.isCancelled else { return }
             Announcer.say(PromotionPaper.spoken(promotion, serial: record.serial))
         case .serviceRecord:
             break
         }
+    }
+
+    /// Waits `milliseconds`, and says whether the reveal is still wanted:
+    /// false once its page has been left (the task is cancelled).
+    private func pause(_ milliseconds: Int) async -> Bool {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+        return !Task.isCancelled
     }
 }
 

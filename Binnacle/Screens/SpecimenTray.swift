@@ -18,11 +18,13 @@ struct SpecimenTray: View {
                         ForEach(BadgeCatalog.all) { definition in
                             VStack(spacing: 4) {
                                 PinView(badge: definition.id, size: 76, light: light)
+                                // A long name wraps onto a second line, as in
+                                // the logbook's grid, rather than shrinking.
                                 Text(definition.title)
                                     .font(.system(size: 11, weight: .semibold, design: .serif))
                                     .foregroundStyle(Palette.ivory)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2, reservesSpace: true)
                             }
                         }
                     }

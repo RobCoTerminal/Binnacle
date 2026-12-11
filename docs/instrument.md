@@ -120,4 +120,4 @@ The one motion is the reveal when something is earned. The wax cracks and the pi
 
 ## What this can't do
 
-Nothing outside the app can show a live compass. Widgets are archived snapshots refreshed a few dozen times a day. Lock Screen widgets are monochrome. Live Activities update in discrete steps and can't read location or heading. The house rules also leave widgets out. See "Waiting on the owner" in `plan.md`.
+Nothing outside the app can show a live compass. Widgets are archived snapshots refreshed a few dozen times a day. Lock Screen widgets are monochrome. Live Activities update in discrete steps and can't read location or heading. Leaving widgets out was a default of Claude's, and the owner has asked for the compass as a Lock Screen or home-screen piece: see "Waiting on the owner" in `plan.md` for what can be built.

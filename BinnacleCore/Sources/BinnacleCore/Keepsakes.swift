@@ -118,6 +118,10 @@ public enum KeepsakeCopy {
     public static let nextPin = "Next pin"
     public static let yourPapers = "Your papers"
     public static let stow = "Stow in the logbook"
+    /// Stow's label where the whole won't fit on one line beside Share (an
+    /// iPhone SE at the default text size). VoiceOver still says `stow`, and
+    /// Voice Control answers to both.
+    public static let stowShort = "Stow it"
     /// The logbook's insignia, as a button to the paper.
     public static func showPapers(_ rank: Rank) -> String { "\(rank.title). Show your papers" }
 
@@ -156,7 +160,7 @@ public enum KeepsakeCopy {
     /// Every fixed line and a sample of each made one, for the test that keeps them clean.
     public static var all: [String] {
         var lines = [pinAwarded, sealedOpened, promoted, serviceRecord, sealedOrders, namePub, shareNote, share, sheetTitle,
-                     nextPin, yourPapers, stow, serial(417), at("The Ferry Inn"), commissioned(year: 2025), fileName("Scapa Flow")]
+                     nextPin, yourPapers, stow, stowShort, serial(417), at("The Ferry Inn"), commissioned(year: 2025), fileName("Scapa Flow")]
         lines += PaperKind.allCases.map(paperTitle)
         lines += RankLadder.ranks.dropFirst().map(paperBody)
         lines += RankLadder.ranks.dropFirst().map(showPapers)

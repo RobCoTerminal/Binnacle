@@ -43,7 +43,8 @@ public struct LogEntry: Codable, Hashable, Identifiable, Sendable {
     public var timeZone: TimeZone { TimeZone(identifier: timeZoneIdentifier) ?? .current }
 }
 
-/// The house rules. Kept in one place so they are easy to read and to test.
+/// The logbook's defaults: choices made along the way, which the owner can
+/// change (CLAUDE.md). Kept in one place so they are easy to read and to test.
 public enum ServiceRules {
     /// Visits before this hour go in the log but earn nothing.
     public static let eveningStartHour = 17
@@ -55,11 +56,33 @@ public enum ServiceRules {
     public static let arrivalRadius = 60.0
     /// A fix any less certain than this can't say you're at the door, metres.
     public static let arrivalAccuracy = 65.0
+    /// A fix older than this when it arrives says where the phone was, not
+    /// where it is (Core Location often hands over a cached one first), seconds.
+    public static let freshFixAge: TimeInterval = 10
 
-    /// The pub you're standing at, if the fix is good enough to say so. Always
-    /// the straight line: neither the passage nor where the needle points plays any part.
-    public static func arrival(in bearings: [Bearing], accuracy: Double?) -> Bearing? {
-        guard let accuracy, accuracy >= 0, accuracy <= arrivalAccuracy else { return nil }
+    /// Whether a fix taken at `takenAt`, arriving at `now`, says where you are.
+    public static func isFresh(fixTakenAt takenAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(takenAt) <= freshFixAge
+    }
+
+    /// Whether a fix `age` seconds old when it arrives is taken as where you
+    /// are, to survey and pick from. With Precise Location on, only a fresh
+    /// one: a stale one is a cached fix, and a fresh one follows within
+    /// seconds. With it off (`reducedAccuracy`), fixes are approximate and
+    /// come only now and then, so any is taken, as it's all there will be for
+    /// a while. Logging an arrival still needs a fresh one (`arrival`), and
+    /// an approximate fix shouldn't pass its accuracy gate anyway: Apple puts
+    /// it usually 1–20 km from where you are (unchecked on a phone).
+    public static func acceptsFix(age: TimeInterval, reducedAccuracy: Bool) -> Bool {
+        reducedAccuracy || age <= freshFixAge
+    }
+
+    /// The pub you're standing at, if the fix is good enough to say so: a
+    /// fresh fix (`isFresh`) taken since the compass was opened, and certain
+    /// to `arrivalAccuracy`. Always the straight line: neither the passage
+    /// nor where the needle points plays any part.
+    public static func arrival(in bearings: [Bearing], accuracy: Double?, fresh: Bool) -> Bearing? {
+        guard fresh, let accuracy, accuracy >= 0, accuracy <= arrivalAccuracy else { return nil }
         return bearings
             .filter { $0.distance <= arrivalRadius }
             .min { $0.distance < $1.distance }

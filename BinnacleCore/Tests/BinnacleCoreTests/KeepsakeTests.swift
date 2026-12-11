@@ -76,11 +76,11 @@ final class KeepsakeTests: XCTestCase {
 
     // MARK: Words
 
-    func testNoKeepsakeWordCountsDrinksOrInvitesOut() {
+    func testNoKeepsakeWordCountsDrinksOrSpeaksOfRoundsRacesOrStreaks() {
         let lines = KeepsakeCopy.all + BadgeCatalog.all.flatMap { [$0.title, $0.citation, $0.emblem] } + [BadgeCatalog.sealEmblem]
         for line in lines {
             let words = Set(line.lowercased().split { !$0.isLetter }.map(String.init))
-            for word in ["pint", "pints", "drink", "drinks", "drank", "round", "rounds", "tonight", "streak", "join", "race", "cheers"] {
+            for word in ["pint", "pints", "drink", "drinks", "drank", "cheers", "round", "rounds", "race", "streak"] {
                 XCTAssertFalse(words.contains(word), "\"\(line)\" says \(word)")
             }
         }

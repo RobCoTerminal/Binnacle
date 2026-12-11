@@ -19,6 +19,8 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     private let manager: CLLocationManager
     private var wantsUpdates = false
+    /// Metres moved between fixes, once a fresh one has come.
+    private static let distanceFilter: CLLocationDistance = 4
 
     override init() {
         let manager = CLLocationManager()
@@ -27,7 +29,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 4
+        manager.distanceFilter = Self.distanceFilter
         manager.activityType = .fitness
         manager.headingFilter = 1
         manager.pausesLocationUpdatesAutomatically = true
@@ -39,6 +41,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     var hasCompass: Bool { CLLocationManager.headingAvailable() }
 
+    /// Precise Location is off for the app: its fixes are approximate, to a
+    /// kilometre or more, and come at most a few times an hour.
+    var reducedAccuracy: Bool { manager.accuracyAuthorization == .reducedAccuracy }
+
     func requestAuthorization() {
         if authorization == .notDetermined {
             manager.requestWhenInUseAuthorization()
@@ -48,6 +54,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     func start() {
         wantsUpdates = true
         guard isAuthorized else { return }
+        // Every fix until a fresh one comes: the first is often a cached one,
+        // which the model ignores, and standing within 4 m of it would bring
+        // no other.
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.startUpdatingLocation()
         if hasCompass { manager.startUpdatingHeading() }
     }
@@ -73,6 +83,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         guard let latest = locations.last else { return }
         MainActor.assumeIsolated {
             self.location = latest
+            if ServiceRules.isFresh(fixTakenAt: latest.timestamp, now: Date()),
+               self.manager.distanceFilter != Self.distanceFilter {
+                self.manager.distanceFilter = Self.distanceFilter
+            }
             if !self.hasCompass, latest.course >= 0, latest.speed > 0.8 {
                 self.heading = latest.course
                 self.headingAccuracy = latest.courseAccuracy

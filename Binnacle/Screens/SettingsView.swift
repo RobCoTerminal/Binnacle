@@ -87,12 +87,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text(houseRules)
+                    Text(logbookNote)
                         .font(.system(.footnote, design: .serif))
                         .foregroundStyle(Palette.mist)
                         .listRowBackground(rowBackground)
                 } header: {
-                    header("House rules")
+                    header("The logbook")
                 }
 
                 Section {
@@ -144,7 +144,7 @@ struct SettingsView: View {
     /// the charts hold the survey back.
     private var surveyAgainRow: some View {
         let waiting = model.surveyAgainAt.map { clock < $0 } ?? false
-        let note: String? = if !model.hasFreshFix {
+        let note: String? = if !model.hasFix {
             SurveyText.noFix
         } else if model.surveyReadout.nightSpent, chosenCharts != "apple" {
             SurveyText.nightSpent
@@ -236,8 +236,10 @@ struct SettingsView: View {
         return PassageText.settingsFooter + " " + PassageText.accepted(on: date)
     }
 
-    private var houseRules: String {
-        "The needle points to pubs; the log never asks what you drank. Only evening visits count, and only the first two pubs of a night. There are no streaks and no reminders to go out."
+    /// What this build does, read out: Claude's defaults (CLAUDE.md), which
+    /// the owner can change, so it says what is, never what may not be.
+    private var logbookNote: String {
+        "The needle points to pubs; the log never asks what you drank. Only evening visits count, and only the first two pubs of a night. There are no streaks or notifications."
     }
 
     private var version: String {

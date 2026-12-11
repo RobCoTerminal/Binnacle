@@ -78,10 +78,15 @@ final class AppModel {
     // Where you are
     private(set) var coordinate: Coordinate?
     private(set) var accuracy: Double?
-    /// A fix has come since the screen was last brought back (`start()`): the
-    /// coordinate is where you are, not where the app was last used. Nothing
-    /// is surveyed from a coordinate that isn't.
-    private(set) var hasFreshFix = false
+    /// A fix taken as where you are (`ServiceRules.acceptsFix`: a fresh one,
+    /// or with Precise Location off any) has come since the screen was last
+    /// brought back (`start()`): the coordinate is where you are, not where
+    /// the app was last used. Nothing is surveyed or picked from a coordinate
+    /// that isn't.
+    private(set) var hasFix = false
+    /// That fix was fresh when it came (`ServiceRules.isFresh`), as logging an
+    /// arrival needs. With Precise Location off it may not have been.
+    private(set) var fixIsFresh = false
     private(set) var heading: Double?
     /// A heading has arrived at least once. Stored, so views that only need to
     /// know there's a compass aren't redrawn with every new heading.
@@ -204,6 +209,12 @@ final class AppModel {
     @ObservationIgnored private var pickReason: PickReason?
     /// Between start() and stop(): the screen is in use.
     @ObservationIgnored private var isActive = false
+    /// When the screen was last sent away with a fix (`hasFix`) to its name
+    /// (`Reopening.awaySince`).
+    @ObservationIgnored private var stoppedAt: Date?
+    /// How long it was away, from start() until the first fix judges
+    /// whether to take a fresh pick (`Reopening`).
+    @ObservationIgnored private var awayFor: TimeInterval?
     /// The demo's passenger order, accepted for this run only. Nothing is stored.
     @ObservationIgnored private var demoOrderAccepted: Bool
     /// `PubSource.usesGoogle`, read at launch and whenever the source is taken
@@ -264,6 +275,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() {
+        if !isActive { awayFor = stoppedAt.map { Date().timeIntervalSince($0) } }
         isActive = true
         checkNight()
         if isDemo {
@@ -273,13 +285,17 @@ final class AppModel {
         }
         // Looks only with a fix taken since: where the screen was last left
         // isn't where it's opened now, and a chart begun there would spend
-        // Google requests on the wrong place. The first fresh fix looks.
+        // Google requests on the wrong place. The first fix looks.
         surveyIfNeeded()
     }
 
     func stop() {
         isActive = false
-        if hasFreshFix { hasFreshFix = false }
+        // A visit that ended before a fix came doesn't start the time
+        // away again: it runs on from the last visit that had one.
+        stoppedAt = Reopening.awaySince(stoppedAt, puttingAwayAt: Date(), hadFreshFix: hasFix)
+        if hasFix { hasFix = false }
+        if fixIsFresh { fixIsFresh = false }
         cancelRoutes()
         demoTask?.cancel()
         demoTask = nil
@@ -287,6 +303,12 @@ final class AppModel {
         wakeTask?.cancel()
         wakeTask = nil
         wakeAt = nil
+        // A pick still waiting stays pending, with no deadline: the first
+        // fix when the screen is back sets one again (`reopened`), so
+        // nothing is picked, felt or said from here meanwhile.
+        pickDeadlineTask?.cancel()
+        pickDeadlineTask = nil
+        surveyLineOwed = nil
         location.stop()
         if logIsUnsaved {
             logIsUnsaved = !(store?.save(logbook) ?? true)
@@ -305,10 +327,11 @@ final class AppModel {
     /// Where the pointer is aimed: the chosen pub's true bearing, or north.
     var pointerBearing: Double? { needle == .north ? 0 : target?.bearing }
 
-    /// A pub you're standing at, if the fix is good enough to say so. The
-    /// straight line, whatever the needle points at and whatever the passage.
+    /// A pub you're standing at, if the fix is good enough to say so: a fresh
+    /// one, taken since the screen came back, never where it was last left.
+    /// The straight line, whatever the needle points at and whatever the passage.
     var arrival: Bearing? {
-        ServiceRules.arrival(in: bearings, accuracy: accuracy)
+        ServiceRules.arrival(in: bearings, accuracy: accuracy, fresh: hasFix && fixIsFresh)
     }
 
     /// The passage's times are straight-line estimates (offline, throttled,
@@ -484,14 +507,25 @@ final class AppModel {
         show(PassageText.newNight)
     }
 
-    /// Settings closed with a different source or key: a new chart from the
-    /// new source, carrying nothing (the old pubs' ids can't be matched).
+    /// Settings closed with a different source or key. A new source gets a
+    /// new chart, carrying nothing (the old pubs' ids can't be matched). A
+    /// new key for the same source keeps the chart and its pubs (Google's
+    /// place ids don't depend on the key), and its budget: the next sounding
+    /// goes as soon as it's due, without a failure's wait. Soundings still
+    /// out were asked with the old key, so they're let go: a refusal of the
+    /// old key can't be taken for the new one's.
     func sourceChanged() {
+        let before = provider.traits
         takeUpSource()
-        retryAfter = nil
+        clearRetry()
+        if provider.traits == before {
+            letSoundingsOutGo()
+            surveyIfNeeded()
+            return
+        }
         // With no position since the screen came back, the chart in hand (the
         // old source's) is set aside, and the first fix surveys from the new one.
-        guard hasFreshFix, let here = coordinate else {
+        guard hasFix, let here = coordinate else {
             setChartAside()
             return
         }
@@ -513,7 +547,7 @@ final class AppModel {
     /// the night spent (Settings' row says which).
     @discardableResult
     func surveyAgain() -> Bool {
-        guard canSurveyAgain, hasFreshFix, let here = coordinate else { return false }
+        guard canSurveyAgain, hasFix, let here = coordinate else { return false }
         let now = Date()
         let before = provider.traits
         takeUpSource()
@@ -525,7 +559,7 @@ final class AppModel {
             return false
         }
         // Asked for by hand: a failure's wait doesn't hold it back.
-        retryAfter = nil
+        clearRetry()
         beginChart(provider.traits == before ? .byHand : .newSource, from: here, at: now)
         startPick(.survey, waivingGap: true)
         updateReadout()
@@ -624,9 +658,17 @@ final class AppModel {
         }
     }
 
+    /// Nothing is taken while the screen's away. With Precise Location on,
+    /// nor is a fix more than a few seconds old when it arrives: Core
+    /// Location often hands over a cached one first, from where the phone
+    /// last was. With it off, fixes come only now and then, so any is taken
+    /// (`ServiceRules.acceptsFix`), but only a fresh one can log an arrival.
     private func locationDidChange() {
-        guard let fix = location.location, fix.horizontalAccuracy >= 0 else { return }
-        apply(Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude), accuracy: fix.horizontalAccuracy)
+        guard isActive, let fix = location.location, fix.horizontalAccuracy >= 0 else { return }
+        let now = Date()
+        guard ServiceRules.acceptsFix(age: now.timeIntervalSince(fix.timestamp), reducedAccuracy: location.reducedAccuracy) else { return }
+        apply(Coordinate(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude), accuracy: fix.horizontalAccuracy,
+              fresh: ServiceRules.isFresh(fixTakenAt: fix.timestamp, now: now))
     }
 
     private func headingDidChange() {
@@ -636,14 +678,34 @@ final class AppModel {
         if let value = location.heading { apply(heading: value) }
     }
 
-    private func apply(_ here: Coordinate, accuracy: Double) {
+    private func apply(_ here: Coordinate, accuracy: Double, fresh: Bool) {
         checkNight()
+        let lastFix = coordinate
+        let firstSinceStart = !hasFix
+        let leftPending = pickPending
         coordinate = here
         self.accuracy = accuracy
-        if !hasFreshFix { hasFreshFix = true }
+        if fixIsFresh != fresh { fixIsFresh = fresh }
+        if !hasFix { hasFix = true }
         if search == .waiting { search = .searching }
         rerank()
         surveyIfNeeded()
+        if firstSinceStart { reopened(from: lastFix, to: here, leftPending: leftPending) }
+    }
+
+    /// The first fix taken since the screen came back. A pick left waiting
+    /// when it went away waits again from here, its deadline set afresh.
+    /// Otherwise, opened somewhere else or after a long while (`Reopening`),
+    /// the needle takes a fresh pick, as a retake does; near where it was
+    /// left, and soon, it keeps its pub.
+    private func reopened(from lastFix: Coordinate?, to here: Coordinate, leftPending: Bool) {
+        let away = awayFor
+        awayFor = nil
+        if leftPending, pickPending {
+            startPick(pickReason ?? .retake, waivingGap: true)
+        } else if !pickPending, targetID != nil, Reopening.retakes(lastFix: lastFix, firstFix: here, awayFor: away) {
+            startPick(.retake, waivingGap: true)
+        }
     }
 
     private func apply(heading value: Double) {
@@ -689,7 +751,7 @@ final class AppModel {
         provider = next
     }
 
-    /// No chart: the source changed before there was a fresh fix to survey
+    /// No chart: the source changed before there was a fix to survey
     /// it from. The first fix begins one (`ChartPolicy`'s `.first`).
     private func setChartAside() {
         for task in soundingTasks.values { task.cancel() }
@@ -710,7 +772,7 @@ final class AppModel {
     /// At each fix, at start, and when a wake-up falls due: a new chart if
     /// one is due (`ChartPolicy`), then whatever the needle needs sounded.
     private func surveyIfNeeded() {
-        guard isActive, hasFreshFix, let here = coordinate else { return }
+        guard isActive, hasFix, let here = coordinate else { return }
         if surveyHold == "sounding" {
             holdDemoSounding()
             return
@@ -720,21 +782,28 @@ final class AppModel {
             wake(at: retryAfter)
             return
         }
-        if let reason = ChartPolicy.resurvey(chart, from: here, now: now, in: .current) {
+        // A spent survey waits for its soundings out (`ChartPolicy`): the
+        // last may chart the ground underfoot, and soundNext begins the new
+        // chart once they're in if it didn't.
+        if let reason = ChartPolicy.resurvey(chart, from: here, now: now, in: .current, budget: surveyBudget, soundingsOut: inFlight.count) {
             beginChart(reason, from: here, at: now)
         }
         soundNext()
+        // Walking, or the hours turning, can make the chart stand firm with
+        // no sounding to say so: the old chart's pubs go then too.
+        letGoOfCarried()
         updateReadout()
     }
 
     /// Sets the chart in use aside and starts another from `here`. Leaving
-    /// it, its age and a survey by hand carry its pubs, unconfirmed, until
-    /// their ground is charted again or the new chart stands firm round you
-    /// (`settleChart`), so the plate never goes blank; at 06:00 the hours
+    /// it, its age, its allowance spent with the ground underfoot uncharted
+    /// and a survey by hand carry its pubs, unconfirmed, until their ground
+    /// is charted again or the new chart stands firm round you
+    /// (`letGoOfCarried`), so the plate never goes blank; at 06:00 the hours
     /// belong to another night, and after a change of source the old pubs'
     /// ids can't be matched, so nothing is carried then.
     private func beginChart(_ reason: ChartPolicy.Reason, from here: Coordinate, at now: Date) {
-        let carries = reason == .leftChart || reason == .aged || reason == .byHand
+        let carries = reason == .leftChart || reason == .aged || reason == .byHand || reason == .spent
         let carried = carries ? (chart?.candidates(from: here, now: now) ?? []) : []
         if carries, let old = chart {
             // A chart that never got a sounding passes on the survey it carried.
@@ -776,11 +845,12 @@ final class AppModel {
     private var wantsFirm: Bool { (pickPending && pickRunsNow) || targetID == nil || pickCutShort != nil }
 
     /// Starts the soundings the needle needs, nearest first: underfoot, then
-    /// the firm disc while it's wanted, then the ring ahead (Apple Maps only),
-    /// as many at once as the source takes and the budget allows. Standing
+    /// the firm disc while it's wanted, then the ring ahead (Apple Maps only,
+    /// and never into the survey's last `Survey.ringReserve` requests), as
+    /// many at once as the source takes and the budget allows. Standing
     /// still with all that charted, it asks for nothing.
     private func soundNext() {
-        guard isActive, hasFreshFix, surveyHold != "sounding", let chart, let here = coordinate else { return }
+        guard isActive, hasFix, surveyHold != "sounding", let chart, let here = coordinate else { return }
         let now = Date()
         if let retryAfter, now < retryAfter {
             updateProgress()
@@ -788,10 +858,16 @@ final class AppModel {
         }
         let firm = wantsFirm
         let need = chart.need(from: here, now: now)
+        let perSounding = chart.traits.requestsPerSounding
         var refused = false
         for tile in need.queue(pickPending: firm) where !inFlight.contains(tile) {
             guard inFlight.count < chart.traits.inFlight else { break }
-            guard surveyBudget.take(1, at: now) else {
+            // The ring comes last, and stops where, with every sounding out
+            // asking all it may, it would reach into the survey's reserve.
+            if need.ahead.contains(tile), !surveyBudget.mayRingSound(soundingsOut: inFlight.count, requestsPerSounding: perSounding) { break }
+            // Room is kept in the minute for what each sounding out, and
+            // this one, may still ask (Apple's "bar").
+            guard surveyBudget.take(1, at: now, soundingsOut: inFlight.count, requestsPerSounding: perSounding) else {
                 refused = true
                 break
             }
@@ -801,7 +877,7 @@ final class AppModel {
         }
         surveyHeld = refused && inFlight.isEmpty
         if surveyHeld {
-            if let at = surveyBudget.nextChance(after: now) {
+            if let at = surveyBudget.nextChance(after: now, requestsPerSounding: perSounding) {
                 // Held by the minute's allowance or a throttle: one check when
                 // it lifts, since standing still brings no fix to look again.
                 // Survey again waits for it too: pressed now, it could sound nothing.
@@ -821,6 +897,12 @@ final class AppModel {
                     outOfReachSince = since
                     show(SurveyText.outOfReach(since: clockText(since)))
                 }
+            } else if ChartPolicy.resurvey(chart, from: here, now: now, in: .current, budget: surveyBudget, soundingsOut: inFlight.count) != nil {
+                // The survey's allowance is spent with the ground underfoot
+                // uncharted (`ChartPolicy`'s `.spent`): a new chart, carrying
+                // this one's pubs, begun by the next look, which standing
+                // still wouldn't bring.
+                wake(at: now)
             }
         }
         updateProgress()
@@ -859,7 +941,7 @@ final class AppModel {
         let full = traits == .appleMaps
             ? observedCap.isFull(answer.counts)
             : answer.counts.contains { $0 >= traits.cap }
-        chart?.record(tile, found: answer.pubs, full: full, requests: answer.requests)
+        chart?.record(tile, found: answer.pubs, full: full, requests: answer.requests, askedEverything: answer.askedEverything)
         // One request was taken before it went; Apple's "bar" (or Google's
         // one fallback to bars) is counted now.
         surveyBudget.spend(answer.requests - 1, at: now)
@@ -878,6 +960,9 @@ final class AppModel {
         outOfReachSince = nil
         replacedSurveyAt = nil
         if case .failed = search { search = .searching }
+        // Back after the screen went away: charted, but nothing more is
+        // sounded, picked, said or felt until the screen is back.
+        guard isActive else { return }
         // First, so an opening that's over lets the empty state read.
         updateProgress()
         rerank()
@@ -901,11 +986,8 @@ final class AppModel {
     /// chose from (a tick, like any change of pub, and the plate says it).
     private func settleChart() {
         guard let here = coordinate, let chart, chart.soundings > 0 else { return }
-        let now = Date()
-        guard chart.need(from: here, now: now).standsFirm else { return }
-        if self.chart?.letGoOfCarried(from: here, now: now, keeping: targetID) == true {
-            rerank()
-        }
+        guard chart.need(from: here, now: Date()).standsFirm else { return }
+        letGoOfCarried()
         guard !pickPending, let chosenFrom = pickCutShort else { return }
         pickCutShort = nil
         if let best = bearings.first, best.pub.id != targetID, !chosenFrom.contains(best.pub.id) {
@@ -918,6 +1000,18 @@ final class AppModel {
         updateProgress()
     }
 
+    /// Once the chart stands firm round you, the pubs carried from the chart
+    /// before are let go, all but the needle's own, so this never moves the
+    /// needle. After a sounding or a pick (`settleChart`), and at each look
+    /// (`surveyIfNeeded`), since walking can make the chart stand with no
+    /// sounding at all (Google sounds no ring).
+    private func letGoOfCarried() {
+        guard let here = coordinate, chart?.carried.isEmpty == false else { return }
+        if chart?.letGoOfCarried(from: here, now: Date(), keeping: targetID) == true {
+            rerank()
+        }
+    }
+
     private func soundingFailed(_ tile: TileKey, _ error: Error, generation: Int) {
         guard generation == chartGeneration, let chart else { return }
         inFlight.remove(tile)
@@ -926,19 +1020,26 @@ final class AppModel {
         #if DEBUG
         Self.surveyLog.debug("sounding \(tile.description, privacy: .public) failed: \(String(describing: error), privacy: .public)")
         #endif
+        // A request that cost nothing is given back, so a spell without
+        // signal can't spend the survey's allowance (or Google's night's)
+        // and leave nothing to wake it: Apple's never cost anything, a
+        // throttled one included; Google's only when it never reached
+        // Google. Others count.
+        if chart.traits != .googlePlaces || PubSource.neverReached(error) {
+            surveyBudget.refund(1)
+        }
         if case PubSourceError.throttled = error {
-            // The budget holds back until the throttle lifts; soundNext sets the one wake-up.
+            // The budget holds back until the throttle lifts; soundNext sets
+            // the one wake-up. Soundings throttled together are one throttle.
             surveyBudget.throttled(at: now)
+            guard isActive else { return }
             soundNext()
         } else {
-            // A request that cost nothing is given back, so a spell without
-            // signal can't spend the survey's allowance (or Google's night's)
-            // and leave nothing to wake it: Apple's never cost anything;
-            // Google's only when it never reached Google. Others count.
-            if chart.traits != .googlePlaces || PubSource.neverReached(error) {
-                surveyBudget.refund(1)
-            }
-            // One wait, longer each time (30 s, doubling to five minutes).
+            // Failed after the screen went away: no wait is set, and the
+            // survey looks afresh when the screen is back.
+            guard isActive else { return }
+            // One wait for each attempt, however many soundings were out
+            // (30 s, doubling to five minutes).
             let retry = surveyBudget.failed(at: now)
             retryAfter = retry
             surveyHeld = true
@@ -946,30 +1047,69 @@ final class AppModel {
         }
         // A by-hand survey that couldn't sound says so by its notice below, not "Chart surveyed".
         if surveyLineOwed == generation { surveyLineOwed = nil }
+        let keyRefused = if case PubSourceError.keyRejected = error { true } else { false }
         if chart.soundings == 0 {
             if bearings.isEmpty { search = .failed(PubSource.describe(error)) }
-            // A due survey couldn't be made: the old one's pubs are still in use. Said once.
+            // A due survey couldn't be made: the old one's pubs are still in
+            // use. Said once, unless it's the key, which is said below.
             if let since = replacedSurveyAt, outOfReachSince == nil {
                 outOfReachSince = since
-                show(SurveyText.outOfReach(since: clockText(since)))
+                if !keyRefused { show(SurveyText.outOfReach(since: clockText(since))) }
             }
+        }
+        // A refused key says so at each attempt, whatever the chart holds:
+        // with pubs on the plate (a new key keeps the chart), nothing else
+        // would. Not when the plate already says it.
+        if keyRefused, search != .failed(PubSource.describe(error)) {
+            show(PubSource.describe(error))
         }
         updateProgress()
         advancePick()
         updateReadout()
     }
 
+    /// A new key: the chart stays, but the soundings out are cancelled and
+    /// their answers dropped when they come (`chartGeneration`). What they
+    /// took stays counted, since they may have reached the source. The
+    /// opening's count takes them off again, as they'll be sounded afresh.
+    private func letSoundingsOutGo() {
+        guard !inFlight.isEmpty else { return }
+        if opening, let chart, let here = coordinate {
+            let need = chart.need(from: here, now: Date())
+            let counted = Set(need.underfoot + (wantsFirm ? need.firm : []))
+            openingStarted = max(0, openingStarted - inFlight.filter(counted.contains).count)
+        }
+        for task in soundingTasks.values { task.cancel() }
+        soundingTasks = [:]
+        inFlight = []
+        // A by-hand survey's line, owed when its first sounding comes, is
+        // still owed for the same chart.
+        let owed = surveyLineOwed == chartGeneration
+        chartGeneration += 1
+        if owed { surveyLineOwed = chartGeneration }
+        surveyHeld = false
+    }
+
+    /// A survey by hand or a new source or key: a failure's wait doesn't
+    /// hold it back, and the next failure waits 30 s again.
+    private func clearRetry() {
+        retryAfter = nil
+        surveyBudget.waiveRetry()
+    }
+
     /// One wake-up, replacing any other: a retry, a throttle lifting or the
     /// minute's allowance coming round. Not a loop: it looks once, and sets
     /// another only if there's still something to wait for.
     private func wake(at date: Date) {
+        // Nothing wakes the survey while the screen's away; start() looks again.
+        guard isActive else { return }
         if wakeAt == date, wakeTask != nil { return }
         wakeTask?.cancel()
         wakeAt = date
         wakeTask = Task { [weak self] in
             let wait = date.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.isActive else { return }
             self.wakeTask = nil
             self.wakeAt = nil
             if let retry = self.retryAfter, retry <= date { self.retryAfter = nil }
@@ -990,7 +1130,7 @@ final class AppModel {
                 // No more than this survey's budget can still sound: in a dense
                 // centre with everything shut, the 2 km disc is far more squares
                 // than a survey may ask for.
-                let left = max(0, surveyBudget.perSurvey - surveyBudget.spentThisSurvey)
+                let left = surveyBudget.requestsLeft
                 let waiting = min(left, counted.filter { !inFlight.contains($0) }.count)
                 progress = SurveyProgress(started: openingStarted, of: openingStarted + waiting)
             }
@@ -1102,7 +1242,7 @@ final class AppModel {
         let wasOnCourse = isOnCourse
         let onCourse = wasOnCourse ? off < 11 : off < 7
         if onCourse != wasOnCourse { isOnCourse = onCourse }
-        if onCourse, !wasOnCourse { haptics.onCourse() }
+        if onCourse, !wasOnCourse, isActive { haptics.onCourse() }
     }
 
     // MARK: Picks and routes
@@ -1134,7 +1274,9 @@ final class AppModel {
         // by-hand survey's pick waits only for the chart, so the plate can say
         // where the pub bears; anything else waits until the needle is back
         // on the pub. (setPassage says what a passage thrown here is now.)
-        guard pickRunsNow else { return }
+        // Nor without a fix taken since the screen came back, or with it away: the
+        // first fix sets the pick going (`reopened`).
+        guard pickRunsNow, isActive, hasFix else { return }
         // A round already under way (just started by a rerank) keeps its gap:
         // waiving it now would let the next round follow straight after.
         if needle == .pub, waivingGap, routeTask == nil { routeBudget.waiveGap() }
@@ -1145,7 +1287,7 @@ final class AppModel {
         let wait = reason == .first || reason == .survey ? Survey.firstPickWait : RoutePlanner.pickWait
         pickDeadlineTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.isActive else { return }
             // Rank again first, with the routes that came back while it waited;
             // the rest of the round carries on. A pick is pending, so the
             // rerank starts no new one, and the round still running means it
@@ -1170,7 +1312,7 @@ final class AppModel {
     /// After each sounding and wherever a pick may now go ahead: once the
     /// chart stands, the pick waits only for its round of routes, as before.
     private func advancePick() {
-        guard pickPending, pickRunsNow, chartStands else { return }
+        guard pickPending, pickRunsNow, isActive, hasFix, chartStands else { return }
         if needle == .pub {
             refreshRoutesIfNeeded()
             // The round's end resolves it (routeBatchEnded), or the deadline.
@@ -1182,7 +1324,9 @@ final class AppModel {
     private func resolvePick() {
         pickDeadlineTask?.cancel()
         pickDeadlineTask = nil
-        guard pickPending else { return }
+        // With the screen away, or no fix since it came back, the pick
+        // stays pending for the first fix to set going again.
+        guard pickPending, isActive, hasFix else { return }
         pickPending = false
         let reason = pickReason
         pickReason = nil
@@ -1327,7 +1471,7 @@ final class AppModel {
 
     private func startDemo() {
         guard demoTask == nil else { return }
-        apply(Demo.start, accuracy: 8)
+        apply(Demo.start, accuracy: 8, fresh: true)
         // The same clock the instrument reads each frame, so the on-course
         // mark and the detents agree with the card.
         demoTask = Task { [weak self] in

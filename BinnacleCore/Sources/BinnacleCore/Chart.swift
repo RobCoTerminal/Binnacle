@@ -40,6 +40,10 @@ public enum Survey {
     /// minutes' walk asks for nothing. The same on foot and by road. Google
     /// Places bills each request, so it sounds no ring (`SourceTraits.ring`).
     public static let ring = 500.0
+    /// The ring ahead never reaches into a survey's last this-many requests,
+    /// even if every sounding out asks all it may: they're kept for the
+    /// ground underfoot and the pick's disc (`SurveyBudget.mayRingSound`).
+    public static let ringReserve = 10
     /// After this long the chart is surveyed afresh (hours change, places shut).
     public static let maxAge: TimeInterval = 4 * 3600
     /// Always charted round you, whatever the needle needs, so a pub you walk
@@ -239,6 +243,11 @@ public struct Chart: Sendable {
     /// sounding. They keep the needle steady while the new chart is sounded,
     /// and each is dropped once the ground it stands on is charted without it.
     public private(set) var carried: Set<String> = []
+    /// Tiles charted by a sounding that left a query unasked (Apple's "bar",
+    /// when "pub" found 10 or more). What they hold is charted for the
+    /// needle, but a carried pub on their ground isn't taken as gone: it may
+    /// be what the unasked query would have found.
+    public private(set) var partial: Set<TileKey> = []
 
     public struct Disc: Hashable, Sendable {
         public var centre: ChartPoint
@@ -272,14 +281,17 @@ public struct Chart: Sendable {
     /// `found` is everything the source returned, inside the tile or not;
     /// pubs outside the chart's disc are dropped. `full`: a request came back
     /// with as many as the source gives (`cap`), so there may be more.
-    /// `requests`: what the sounding really cost.
-    public mutating func record(_ tile: TileKey, found: [Pub], full: Bool, requests made: Int) {
+    /// `requests`: what the sounding really cost. `askedEverything`: false
+    /// when a query was left unasked (Apple's "bar"), so the sounding can't
+    /// say a carried pub on its ground has gone.
+    public mutating func record(_ tile: TileKey, found: [Pub], full: Bool, requests made: Int, askedEverything: Bool = true) {
         soundings += 1
         requests += made
         for pub in found where frame.point(pub.coordinate).length <= Survey.radius {
             pubs[pub.id] = pub
             carried.remove(pub.id)
         }
+        if !askedEverything { partial.insert(tile) }
         if !full {
             states[tile] = .complete
         } else {
@@ -291,9 +303,10 @@ public struct Chart: Sendable {
                 if last > 1 { vouched.append(Disc(centre: c, radius: last - 1)) }
             }
         }
-        // A carried pub whose ground is now charted, and that wasn't found there, is gone.
+        // A carried pub whose ground is now charted by a sounding that asked
+        // everything, and that wasn't found there, is gone.
         for id in carried {
-            guard let pub = pubs[id], isCharted(at: frame.point(pub.coordinate)) else { continue }
+            guard let pub = pubs[id], isChartedForEveryQuery(at: frame.point(pub.coordinate)) else { continue }
             pubs[id] = nil
             carried.remove(id)
         }
@@ -307,13 +320,35 @@ public struct Chart: Sendable {
         record(tile, found: found, full: full, requests: full ? 1 : traits.requestsPerSounding)
     }
 
-    /// Whether the ground at `p` is charted: the finest tile holding it is.
-    func isCharted(at p: ChartPoint) -> Bool {
+    /// The finest tile holding `p`.
+    func finestTile(at p: ChartPoint) -> TileKey {
         let n = 1 << Survey.finestLevel
         let side = TileKey.rootSide / Double(n)
         let ix = min(n - 1, max(0, Int(((p.x + Survey.radius) / side).rounded(.down))))
         let iy = min(n - 1, max(0, Int(((p.y + Survey.radius) / side).rounded(.down))))
-        return isCharted(TileKey(level: Survey.finestLevel, ix: ix, iy: iy))
+        return TileKey(level: Survey.finestLevel, ix: ix, iy: iy)
+    }
+
+    /// Whether the ground at `p` is charted: the finest tile holding it is.
+    func isCharted(at p: ChartPoint) -> Bool {
+        isCharted(finestTile(at: p))
+    }
+
+    /// Whether the ground at `p` is charted by a sounding that asked every
+    /// query (or vouched for by a nearest-first one, which always does), so
+    /// a carried pub there that wasn't found has gone.
+    func isChartedForEveryQuery(at p: ChartPoint) -> Bool {
+        let finest = finestTile(at: p)
+        var t: TileKey? = finest
+        while let k = t {
+            switch states[k] {
+            case .complete?, .floor?:
+                if !partial.contains(k) { return true }
+            default: break
+            }
+            t = k.parent
+        }
+        return vouched.contains { $0.covers(finest) }
     }
 
     /// Whether `tile`'s every pub is charted: it, or a tile above it, came
@@ -493,7 +528,9 @@ public struct Need: Hashable, Sendable {
         queue(pickPending: pickPending).first
     }
     /// Everything to sound, in order: underfoot; the firm disc while a pick
-    /// waits (or there's no pub on the plate yet); then the ring.
+    /// waits (or there's no pub on the plate yet); then the ring, last, so
+    /// the sounding of it can stop where the survey's reserve begins
+    /// (`SurveyBudget.mayRingSound`).
     public func queue(pickPending: Bool) -> [TileKey] {
         underfoot + (pickPending ? firm : []) + ahead
     }
@@ -511,19 +548,29 @@ public enum ChartPolicy {
         case first
         /// What the needle needs reaches past the chart's edge.
         case leftChart
-        /// 06:00: a new night, as the house rules count them.
+        /// 06:00: a new night, as the logbook counts them (`ServiceRules`).
         case newNight
         /// Older than `Survey.maxAge`.
         case aged
         /// Asked for in Settings.
         case byHand
-        /// The source or its key changed.
+        /// The source changed.
         case newSource
+        /// The survey's allowance is spent and the ground underfoot isn't
+        /// charted, so an arrival there couldn't be logged: a new chart,
+        /// carrying this one's pubs. Not once the night's allowance is spent.
+        case spent
     }
 
     /// Whether to survey afresh from `here` now. A chart that would be
     /// surveyed again but can't be (offline, throttled) is kept, and said so.
-    public static func resurvey(_ chart: Chart?, from here: Coordinate, now: Date, in zone: TimeZone) -> Reason? {
+    /// `budget`: the chart's, to begin another when its allowance is spent
+    /// with the ground underfoot uncharted. The new chart's soundings still
+    /// keep to the minute's and the night's limits, which a chart doesn't
+    /// reset. Not while `soundingsOut` are still out: the last request may
+    /// be the one charting the ground underfoot, and a new chart would
+    /// throw its answer away.
+    public static func resurvey(_ chart: Chart?, from here: Coordinate, now: Date, in zone: TimeZone, budget: SurveyBudget? = nil, soundingsOut: Int = 0) -> Reason? {
         guard let chart else { return .first }
         if ServiceRules.nightKey(chart.surveyedAt, in: zone) != ServiceRules.nightKey(now, in: zone) { return .newNight }
         if now.timeIntervalSince(chart.surveyedAt) > Survey.maxAge { return .aged }
@@ -537,7 +584,40 @@ public enum ChartPolicy {
             // one again, so it's trusted until you've drifted.
             return .leftChart
         }
+        if let budget, soundingsOut == 0, chart.soundings > 0, budget.surveySpent, !budget.nightSpent,
+           !chart.need(from: here, now: now).underfoot.isEmpty {
+            return .spent
+        }
         return nil
+    }
+}
+
+/// Coming back to the compass. The needle keeps its pub while you walk; but
+/// opened somewhere else, or after a long while, it takes a fresh pick from
+/// where you are, as a retake does, rather than keep the pub it had.
+public enum Reopening {
+    /// Farther than this from where the compass last had a fix, metres.
+    public static let moved = 1_000.0
+    /// Away longer than this, seconds: hours and what's near have moved on.
+    public static let away: TimeInterval = 30 * 60
+
+    /// Whether the first fresh fix since the compass came back takes a fresh
+    /// pick. `lastFix`: where it last had one; `awayFor`: how long the
+    /// screen was away, nil if it never was.
+    public static func retakes(lastFix: Coordinate?, firstFix: Coordinate, awayFor: TimeInterval?) -> Bool {
+        if let awayFor, awayFor > away { return true }
+        guard let lastFix else { return false }
+        return Geo.distance(from: lastFix, to: firstFix) > moved
+    }
+
+    /// When the time away began, as the compass is put away at `now`. If a
+    /// fresh fix came while it was open, now. If none did, the visit never
+    /// saw where you are, so the time away runs on from the last visit that
+    /// did (`previous`), and a glance too short for a fix can't make a long
+    /// absence look short.
+    public static func awaySince(_ previous: Date?, puttingAwayAt now: Date, hadFreshFix: Bool) -> Date {
+        guard !hadFreshFix, let previous else { return now }
+        return previous
     }
 }
 
@@ -555,6 +635,8 @@ public struct SurveyBudget: Hashable, Sendable {
     private var blockedUntil: Date?
     private var backoff: TimeInterval = 60
     private var retryBackoff: TimeInterval = 30
+    /// When a failed attempt is tried again; a failure before then is part of it.
+    private var retryAt: Date?
 
     public init(perSurvey: Int, perMinute: Int, perNight: Int? = nil) {
         self.perSurvey = perSurvey
@@ -574,11 +656,16 @@ public struct SurveyBudget: Hashable, Sendable {
     public mutating func startNight() { spentThisNight = 0; spentThisSurvey = 0 }
 
     /// Whether `n` more requests may go now (one sounding's most). Takes
-    /// them from the allowance, all or none.
-    public mutating func take(_ n: Int = 1, at now: Date) -> Bool {
+    /// them from the allowance, all or none. A sounding taken with one
+    /// request may ask up to `requestsPerSounding` in all once it's answered
+    /// (Apple's "bar"): room is kept in the minute for that, and for what
+    /// the `soundingsOut` may still ask, so the minute's limit holds
+    /// however many are out.
+    public mutating func take(_ n: Int = 1, at now: Date, soundingsOut: Int = 0, requestsPerSounding: Int = 1) -> Bool {
         if let blockedUntil, now < blockedUntil { return false }
         recent.removeAll { now.timeIntervalSince($0) >= 60 }
-        guard spentThisSurvey + n <= perSurvey, recent.count + n <= perMinute else { return false }
+        let owed = Self.stillToAsk(by: soundingsOut + 1, requestsPerSounding: requestsPerSounding)
+        guard spentThisSurvey + n <= perSurvey, recent.count + n + owed <= perMinute else { return false }
         if let perNight, spentThisNight + n > perNight { return false }
         recent += Array(repeating: now, count: n)
         spentThisSurvey += n
@@ -611,6 +698,31 @@ public struct SurveyBudget: Hashable, Sendable {
         perNight.map { spentThisNight >= $0 } ?? false
     }
 
+    /// Whether this survey's allowance is spent: its chart can sound nothing more.
+    public var surveySpent: Bool { spentThisSurvey >= perSurvey }
+
+    /// Requests this survey may still make, within the night's allowance too.
+    public var requestsLeft: Int {
+        let survey = max(0, perSurvey - spentThisSurvey)
+        guard let perNight else { return survey }
+        return min(survey, max(0, perNight - spentThisNight))
+    }
+
+    /// What `soundings` soundings, each taken with one request, may still
+    /// ask once they're answered.
+    static func stillToAsk(by soundings: Int, requestsPerSounding: Int) -> Int {
+        max(0, soundings) * max(0, requestsPerSounding - 1)
+    }
+
+    /// Whether one more sounding of the ring ahead may go, with
+    /// `soundingsOut` already out: only if, with every one of them and this
+    /// one asking all it may, the survey still keeps its last
+    /// `Survey.ringReserve` requests for the ground underfoot and the pick.
+    public func mayRingSound(soundingsOut: Int, requestsPerSounding: Int) -> Bool {
+        requestsLeft - Self.stillToAsk(by: soundingsOut, requestsPerSounding: requestsPerSounding)
+            - requestsPerSounding >= Survey.ringReserve
+    }
+
     /// When a throttled source may be asked again; nil when it isn't held back.
     /// The app schedules one check for then, rather than polling.
     public func resumesAt(after now: Date) -> Date? {
@@ -623,21 +735,31 @@ public struct SurveyBudget: Hashable, Sendable {
     /// survey's or this night's allowance is spent. A survey held back by
     /// the minute's allowance has nothing else to wake it while you stand
     /// still, so the app schedules one check for then, rather than polling.
-    public func nextChance(after now: Date) -> Date? {
+    /// `soundingsOut` and `requestsPerSounding` as for `take`, so the two agree.
+    public func nextChance(after now: Date, soundingsOut: Int = 0, requestsPerSounding: Int = 1) -> Date? {
         if spentThisSurvey + 1 > perSurvey { return nil }
         if let perNight, spentThisNight + 1 > perNight { return nil }
+        // Requests the minute may hold besides this one and what's owed;
+        // none at all only with a minute too small for one sounding.
+        let room = perMinute - 1 - Self.stillToAsk(by: soundingsOut + 1, requestsPerSounding: requestsPerSounding)
+        guard room >= 0 else { return nil }
         var at = now
         if let blockedUntil, blockedUntil > at { at = blockedUntil }
         let live = recent.filter { at.timeIntervalSince($0) < 60 }.sorted()
-        if live.count >= perMinute {
+        if live.count > room {
             // The request that has to age out before one more fits in the minute.
-            at = max(at, live[live.count - perMinute].addingTimeInterval(60))
+            at = max(at, live[live.count - room - 1].addingTimeInterval(60))
         }
         return at
     }
 
-    /// The source said "throttled" (Apple) or 429 (Google): wait, longer each time, to ten minutes.
+    /// The source said "throttled" (Apple) or 429 (Google): wait, longer
+    /// each time, to ten minutes. A throttle while one is already being
+    /// waited out came from a sounding sent before it (Apple's three out at
+    /// once, throttled together): it's part of the same one, and neither
+    /// lengthens this wait nor the next.
     public mutating func throttled(at now: Date) {
+        if let blockedUntil, blockedUntil > now { return }
         blockedUntil = now.addingTimeInterval(backoff)
         backoff = min(600, backoff * 2)
     }
@@ -646,15 +768,28 @@ public struct SurveyBudget: Hashable, Sendable {
     /// error): when to try again. 30 s, doubling to five minutes, until one
     /// succeeds, so a long spell offline asks a dozen times an hour, not
     /// twice a minute. Five, not a throttle's ten: the retry is the only way
-    /// to find the signal back, and someone is waiting on it.
+    /// to find the signal back, and someone is waiting on it. A failure
+    /// while a retry is already set is part of the same attempt (Apple's
+    /// three soundings out at once lose the signal together): it waits for
+    /// that retry and doesn't lengthen the next wait.
     public mutating func failed(at now: Date) -> Date {
+        if let retryAt, retryAt > now { return retryAt }
         let at = now.addingTimeInterval(retryBackoff)
         retryBackoff = min(300, retryBackoff * 2)
+        retryAt = at
         return at
+    }
+
+    /// A survey asked for by hand, or a new key: the wait for a retry is
+    /// set aside, and the next failure waits 30 s again.
+    public mutating func waiveRetry() {
+        retryAt = nil
+        retryBackoff = 30
     }
 
     public mutating func succeeded() {
         backoff = 60
         retryBackoff = 30
+        retryAt = nil
     }
 }

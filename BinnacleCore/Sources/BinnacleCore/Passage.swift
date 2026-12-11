@@ -325,7 +325,7 @@ extension PubSelector {
 }
 
 /// The passage is chosen for a night. The ship never carries over: from the
-/// next night (06:00, the house rules' boundary) the passage is on foot again.
+/// next night (06:00, `ServiceRules.nightEndHour`) the passage is on foot again.
 public enum PassagePolicy {
     /// The passenger order's terms. Raise it when the owner's final text
     /// changes what someone agreed to, and the order is shown again.

@@ -382,10 +382,18 @@ struct BearingPlate: View {
     /// AX5 on the SE, "Open till 11:30 PM" needs 0.52 to fit the column.
     private var smallScale: CGFloat { typeSize.isAccessibilitySize ? 0.5 : 0.8 }
 
+    /// A chevron's column, and the gap between it and the middle column.
+    private static let chevronWidth: CGFloat = 34
+    private static let chevronGap: CGFloat = 4
+
+    /// Whether the chevrons are there to step between pubs. North has none
+    /// to step through; hidden, their columns go to the short state.
+    private var canStep: Bool { !isNorth && count > 1 && target != nil }
+
     var body: some View {
         VStack(spacing: 10) {
             capsRow
-            HStack(spacing: 4) {
+            HStack(spacing: Self.chevronGap) {
                 chevron("chevron.left", label: "Previous pub", action: onPrevious)
                 VStack(spacing: 8) {
                     titleRow
@@ -506,6 +514,8 @@ struct BearingPlate: View {
     /// small row's lines: the same height in every mode and state. A pub's
     /// figures and the heading start at the top of that room; the short
     /// states (a search under way or failed, location off) sit in its middle.
+    /// The room is as wide as the middle column, so the short state isn't
+    /// held to the unseen figure's width.
     private var details: some View {
         ZStack(alignment: .top) {
             VStack(spacing: 4) {
@@ -523,9 +533,16 @@ struct BearingPlate: View {
                 pubDetails(target)
             }
         }
-        // The short states get the room the unseen rows keep, centred in it.
+        .frame(maxWidth: .infinity)
+        // The short states get the room the unseen rows keep, centred in it,
+        // and the chevrons' columns too while they're hidden: the plate's
+        // full inner width. The overlay never changes the room's size.
         .overlay {
-            if !isNorth { shortState }
+            if !isNorth {
+                shortState
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, canStep ? 0 : -(Self.chevronWidth + Self.chevronGap))
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .engraved()
@@ -560,6 +577,8 @@ struct BearingPlate: View {
     }
 
     /// Location off, or no pub yet: one short line in the middle of the room.
+    /// It may take as many lines as the room holds: the small row's, and one
+    /// more in the big figure's place (a big line is taller than a small one).
     @ViewBuilder private var shortState: some View {
         if access == .denied {
             Button("Open Settings") {
@@ -571,7 +590,8 @@ struct BearingPlate: View {
             Text(subtitle)
                 .font(.system(.footnote, design: .serif))
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(smallLines + 1)
+                .minimumScaleFactor(smallScale)
         }
     }
 
@@ -628,12 +648,12 @@ struct BearingPlate: View {
 
     private func chevron(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         // North has no pubs to step through: hidden and disabled.
-        let usable = !isNorth && count > 1 && target != nil
+        let usable = canStep
         return Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .engraved()
-                .frame(width: 34, height: 48)
+                .frame(width: Self.chevronWidth, height: 48)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

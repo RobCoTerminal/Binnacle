@@ -68,7 +68,9 @@ struct PromotionPaper: View {
                 .frame(width: 140, height: 0.6)
                 .colorMultiply(level)
                 .padding(.top, 8)
-            Spacer(minLength: 16)
+            // The foot stands a little apart from the rank: with the paper's
+            // words at the default size this fills it to its proportions.
+            Spacer(minLength: 28)
             HStack(spacing: 14) {
                 WaxSeal(size: 64, light: light)
                     .scaleEffect(sealPressed ? 1 : 1.06)
@@ -89,6 +91,11 @@ struct PromotionPaper: View {
         }
         .frame(width: Self.width)
         .frame(minHeight: Self.minHeight)
+        // As tall as its words, never shorter than its proportions, and never
+        // stretched to the room it's offered: the award sheet shares its
+        // spare room above and below the paper, and a card's paper keeps
+        // inside the card.
+        .fixedSize(horizontal: false, vertical: true)
         .background(PaperSheet(level: level, light: light))
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
