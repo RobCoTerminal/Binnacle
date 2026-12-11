@@ -98,6 +98,18 @@ shoot () {
   pid=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | awk '{print $NF}')
   sleep "$SETTLE"
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
+  # Now and then the shot comes back black (twice in about 700 shots so far,
+  # a 55 KB file each time; the smallest real shot is over 700 KB). Take it
+  # again, twice at most, before calling it.
+  local tries=0
+  while [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ] && [ "$tries" -lt 2 ]; do
+    tries=$((tries + 1))
+    sleep 3
+    xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
+  done
+  if [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ]; then
+    echo "::warning title=Blank screenshot::$OUT/$name.png still looks blank after two retakes"
+  fi
   # A screenshot succeeds whatever is on screen, so check the app is still
   # running: a crash would otherwise leave a home-screen picture and a green run.
   case $pid in
