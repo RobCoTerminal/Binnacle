@@ -725,8 +725,13 @@ struct ArcText: View {
                 let along = -span / 2 + step * Double(i)
                 let theta = placement == .top ? along : 180 - along
                 let turn = placement == .top ? theta : theta - 180
+                // Charter, as in design/instrument.html: its sturdy hairlines stay
+                // wider than the brass shader's cut walls, where New York's thin
+                // ones turned into lit walls and broke letters (R read as K).
+                // Fixed size: the engraving is part of the object, not text that
+                // follows Dynamic Type.
                 Text(String(glyphs[i]))
-                    .font(.system(size: fontSize, weight: .semibold, design: .serif))
+                    .font(.custom("Charter-Bold", fixedSize: fontSize))
                     .foregroundStyle(fill)
                     .shadow(color: lip, radius: 0, x: 0, y: 0.6)
                     .rotationEffect(.degrees(turn))

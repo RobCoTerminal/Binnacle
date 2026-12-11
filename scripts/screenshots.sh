@@ -44,6 +44,10 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 # failed override is a warning, not a failed run.
 status_bar () {
   xcrun simctl status_bar "$UDID" override --time "$1" \
+    --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 && return
+  # simctl has refused "16:00" as a "non-ISO date/time string" while taking
+  # "12:50", so try once more with the same wall-clock time as an ISO string.
+  xcrun simctl status_bar "$UDID" override --time "2026-12-11T$1:00Z" \
     --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 }
 status_bar 21:41 || echo "::warning::status bar override failed"
