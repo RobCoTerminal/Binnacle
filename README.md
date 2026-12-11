@@ -2,7 +2,7 @@
 
 A brass ship's compass for iPhone that points to the nearest well-regarded pub. You walk where the needle points and log the pub when you arrive. Rank and enamel pins come from the places you've been. Drinks are never counted.
 
-Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPhone only, with no third-party dependencies.
+Binnacle is a working name. The app is native SwiftUI for iOS 18 and later, iPhone only, with no third-party dependencies.
 
 ## Status
 
@@ -40,6 +40,7 @@ The shared scheme has two launch arguments, both switched off. Open Product → 
 - `-needle north` and `-passage road` set the board's switches for a launch (the demo counts the passenger order as accepted), `-routes off` shows the straight-line estimates used when no route is to hand, and `-screen switches|passenger|terms` opens the board, the passenger order or the draft terms.
 - `-survey sounding` or `-survey again` holds the demo's survey at 3 of 7: before the first bearing, or with a pub on the plate.
 - `-screen promotion` shows the current rank's promotion, `-screen keepsake` (with `-format post` for the 4:5 card) the keepsake sheet for the last pin earned, and `-screen specimens` every pin, the seal and the insignia. `-export-cards` writes the share cards as PNGs to `Library/Caches/Cards/`.
+- `-type a`, `-type b` or `-type c` sets the menus, the board, the plate and the compass card in one of the type study's three pairings (Charter throughout; Charter with Gill Sans caps; Georgia with Charter caps), and `-type suffix` in the owner's Suffix Serif, to compare with today's type (`-type now`, the default). Suffix Serif is only in builds that carry the licensed fonts (CI's, with the `BINNACLE_FONTS_KEY` secret; `fonts/README.md`); elsewhere `-type suffix` is today's type. CI shoots the compass, Settings, the board and the logbook in each.
 
 ## Where the pubs come from
 
@@ -157,7 +158,7 @@ Run the core tests on macOS or Linux with `swift test --package-path BinnacleCor
 3. Drag the `Binnacle/` folder into the project.
 4. Add `BinnacleCore` as a local package (File → Add Package Dependencies → Add Local).
 5. Set these build settings:
-   - Deployment target iOS 17.0
+   - Deployment target iOS 18.0
    - iPhone only, portrait
    - `INFOPLIST_FILE = Support/Info.plist`
    - `INFOPLIST_KEY_UIUserInterfaceStyle = Dark`

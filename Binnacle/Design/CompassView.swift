@@ -876,7 +876,7 @@ struct CompassCard: View {
                 var g = base
                 g.rotate(by: .degrees(Double(degree)))
                 g.draw(
-                    Text("\(degree)").font(.system(size: r * 0.068, weight: .medium, design: .serif)).foregroundStyle(Palette.ink),
+                    Text("\(degree)").font(TypeRole.cardNumerals(size: r * 0.068).font(bolder: false)).foregroundStyle(Palette.ink),
                     at: CGPoint(x: 0, y: -r * 0.80),
                     anchor: .center
                 )
@@ -917,7 +917,7 @@ struct CompassCard: View {
                 g.rotate(by: .degrees(Double(degree)))
                 g.draw(
                     Text(letter)
-                        .font(.system(size: r * 0.13, weight: .bold, design: .serif))
+                        .font(TypeRole.cardPoints(size: r * 0.13).font(bolder: false))
                         .foregroundStyle(degree == 0 ? Palette.signal : Palette.ink),
                     at: CGPoint(x: 0, y: -r * 0.775),
                     anchor: .center

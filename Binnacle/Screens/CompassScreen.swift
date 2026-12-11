@@ -164,7 +164,7 @@ struct CompassScreen: View {
                         LitRankInsignia(tier: model.rankProgress.current.tier, size: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.rankProgress.current.title)
-                                .font(.system(.subheadline, design: .serif, weight: .semibold))
+                                .typeface(.serif(.subheadline, weight: .semibold))
                                 .foregroundStyle(Palette.ivory)
                             Text("Logbook")
                                 .capsLabel(.caption2)
@@ -482,7 +482,7 @@ struct BearingPlate: View {
                     .minimumScaleFactor(0.5)
             }
         }
-        .font(.system(.title2, design: .serif, weight: .semibold))
+        .typeface(.plateTitle)
         .engraved()
         .multilineTextAlignment(.center)
         .lineLimit(titleLines)
@@ -524,7 +524,7 @@ struct BearingPlate: View {
                     PlateGlyph(icon: .welly)
                     Text(verbatim: Array(repeating: "X", count: smallLines).joined(separator: "\n"))
                 }
-                .font(.system(.footnote, design: .serif))
+                .typeface(.plateSmall)
             }
             .hidden()
             if isNorth {
@@ -572,7 +572,7 @@ struct BearingPlate: View {
                         .smallRow(lines: smallLines, scale: smallScale)
                 }
             }
-            .font(.system(.footnote, design: .serif))
+            .typeface(.plateSmall)
         }
     }
 
@@ -584,11 +584,11 @@ struct BearingPlate: View {
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
-            .font(.system(.subheadline, design: .serif, weight: .semibold))
+            .typeface(.serif(.subheadline, weight: .semibold))
             .underline()
         } else if target == nil {
             Text(subtitle)
-                .font(.system(.footnote, design: .serif))
+                .typeface(.plateSmall)
                 .multilineTextAlignment(.center)
                 .lineLimit(smallLines + 1)
                 .minimumScaleFactor(smallScale)
@@ -617,7 +617,7 @@ struct BearingPlate: View {
                     Text(PassageText.plateNoPub)
                 }
             }
-            .font(.system(.footnote, design: .serif))
+            .typeface(.plateSmall)
         }
     }
 
@@ -673,7 +673,7 @@ private struct BigFigure: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(value)
-                .font(.system(.title3, design: .serif, weight: .semibold))
+                .typeface(.plateFigure)
                 .monospacedDigit()
             Text(unit).capsLabel(.caption2)
         }

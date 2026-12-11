@@ -32,7 +32,7 @@ struct SettingsView: View {
                 } header: {
                     header("Distances")
                 } footer: {
-                    Text(unitsExample)
+                    Text(unitsExample).typeface(.menuFooter)
                 }
 
                 Section {
@@ -64,6 +64,7 @@ struct SettingsView: View {
                         }
                         Text("Apple Maps needs no setup, but it can't see ratings or opening hours. Google Places adds both. It needs your own key, restricted to this app; it's kept in the keychain.")
                     }
+                    .typeface(.menuFooter)
                 }
 
                 Section {
@@ -83,12 +84,12 @@ struct SettingsView: View {
                 } header: {
                     header(PassageText.settingsHeader)
                 } footer: {
-                    Text(passageFooter)
+                    Text(passageFooter).typeface(.menuFooter)
                 }
 
                 Section {
                     Text(logbookNote)
-                        .font(.system(.footnote, design: .serif))
+                        .typeface(.serif(.footnote))
                         .foregroundStyle(Palette.mist)
                         .listRowBackground(rowBackground)
                 } header: {
@@ -99,7 +100,7 @@ struct SettingsView: View {
                     Button("Strike the log", role: .destructive) { confirmStrike = true }
                         .listRowBackground(rowBackground)
                 } footer: {
-                    Text("Clears every entry, rank and pin. The compass keeps its number.")
+                    Text("Clears every entry, rank and pin. The compass keeps its number.").typeface(.menuFooter)
                 }
 
                 Section {
@@ -109,9 +110,11 @@ struct SettingsView: View {
                         .listRowBackground(rowBackground)
                 }
             }
+            .typeface(.menuBody)
             .scrollContentBackground(.hidden)
             .background(LitWool())
             .navigationTitle("Settings")
+            .typesetTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {

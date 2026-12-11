@@ -110,7 +110,7 @@ struct AppleMapsProvider: PubProvider {
             request.naturalLanguageQuery = query
             request.region = region
             request.resultTypes = .pointOfInterest
-            if #available(iOS 18.0, *) { request.regionPriority = .required }
+            request.regionPriority = .required
             do {
                 let response = try await MKLocalSearch(request: request).start()
                 counts.append(response.mapItems.count)

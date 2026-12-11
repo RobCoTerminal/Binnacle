@@ -54,6 +54,7 @@ struct KeepsakeSheet: View {
             }
             .background(LitWool())
             .navigationTitle(KeepsakeCopy.sheetTitle)
+            .typesetTitle(KeepsakeCopy.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {
@@ -112,11 +113,11 @@ struct KeepsakeSheet: View {
     private var namePubRow: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(KeepsakeCopy.namePub, isOn: $namePub)
-                .font(.system(.body, design: .serif))
+                .typeface(.serif(.body))
                 .foregroundStyle(Palette.ivory)
                 .tint(Palette.brass)
             Text(KeepsakeCopy.shareNote)
-                .font(.footnote)
+                .typeface(.menuNote)
                 .foregroundStyle(Palette.seaGrey)
                 .fixedSize(horizontal: false, vertical: true)
         }

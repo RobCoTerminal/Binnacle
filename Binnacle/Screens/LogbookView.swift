@@ -25,6 +25,7 @@ struct LogbookView: View {
             .scrollIndicators(.hidden)
             .background(LitWool())
             .navigationTitle("Logbook")
+            .typesetTitle("Logbook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {
@@ -72,11 +73,11 @@ struct LogbookView: View {
                 LitRankInsignia(tier: progress.current.tier, size: 68)
             }
             Text(progress.current.title)
-                .font(.system(size: rankTitleSize, weight: .semibold, design: .serif))
+                .typeface(.menuHeading(size: rankTitleSize))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Palette.ivory)
             Text(progressLine(progress))
-                .font(.system(.subheadline, design: .serif))
+                .typeface(.serif(.subheadline, italic: true))
                 .italic()
                 .foregroundStyle(Palette.mist)
             RankGauge(fraction: progress.fraction)
@@ -111,7 +112,7 @@ struct LogbookView: View {
     private func stat(_ value: Int, _ singular: String, _ plural: String) -> some View {
         VStack(spacing: 2) {
             Text("\(value)")
-                .font(.system(.title2, design: .serif, weight: .semibold))
+                .typeface(.serif(.title2, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Palette.brassLight)
             Text(value == 1 ? singular : plural)
@@ -145,7 +146,7 @@ struct LogbookView: View {
             SectionTitle("The log")
             if model.logbook.entries.isEmpty {
                 Text("Empty so far. Follow the needle.")
-                    .font(.system(.body, design: .serif))
+                    .typeface(.serif(.body, italic: true))
                     .italic()
                     .foregroundStyle(Palette.seaGrey)
             } else {
@@ -168,7 +169,7 @@ struct LogbookView: View {
                     )
                 }
                 Text("Only evening visits count, and no more than two pubs a night.")
-                    .font(.footnote)
+                    .typeface(.menuNote)
                     .foregroundStyle(Palette.seaGrey)
             }
         }
@@ -206,7 +207,7 @@ private struct PinCell: View {
             }
             .frame(height: 80)
             Text(earned != nil || !definition.isSealed ? definition.title : "Sealed orders")
-                .font(.system(.caption, design: .serif, weight: earned != nil ? .semibold : .regular))
+                .typeface(.serif(.caption, weight: earned != nil ? .semibold : .regular))
                 .foregroundStyle(earned != nil ? Palette.ivory : Palette.seaGrey)
                 .multilineTextAlignment(.center)
                 .lineLimit(2, reservesSpace: true)
@@ -231,10 +232,10 @@ private struct LogRow: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.pubName)
-                    .font(.system(.body, design: .serif, weight: .semibold))
+                    .typeface(.serif(.body, weight: .semibold))
                     .foregroundStyle(counts ? Palette.ivory : Palette.mist.opacity(0.7))
                 Text(subtitle)
-                    .font(.footnote)
+                    .typeface(.menuNote)
                     .foregroundStyle(Palette.seaGrey)
             }
             Spacer()
@@ -278,11 +279,11 @@ struct PinDetailView: View {
             .padding(.top, 34)
 
             Text(revealed ? definition.title : "Sealed orders")
-                .font(.system(size: titleSize, weight: .semibold, design: .serif))
+                .typeface(.menuHeading(size: titleSize))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Palette.ivory)
             Text(revealed ? definition.citation : "Opened only when the pin is earned.")
-                .font(.system(.body, design: .serif))
+                .typeface(.serif(.body, italic: true))
                 .italic()
                 .foregroundStyle(Palette.mist)
                 .multilineTextAlignment(.center)

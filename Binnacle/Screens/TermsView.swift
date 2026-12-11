@@ -15,7 +15,7 @@ struct TermsView: View {
                             .capsLabel(.caption)
                             .foregroundStyle(Palette.signalText)
                         Text(Terms.draftNote)
-                            .font(.footnote)
+                            .typeface(.menuNote)
                             .foregroundStyle(Palette.seaGrey)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -27,14 +27,14 @@ struct TermsView: View {
                         SectionTitle(section.heading)
                             .accessibilityAddTraits(.isHeader)
                         Text(section.text)
-                            .font(.system(.body, design: .serif))
+                            .typeface(.serif(.body))
                             .foregroundStyle(Palette.mist)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 Text(Terms.versionLine)
-                    .font(.footnote)
+                    .typeface(.menuNote)
                     .foregroundStyle(Palette.seaGrey)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -44,6 +44,7 @@ struct TermsView: View {
         }
         .background(LitWool())
         .navigationTitle(PassageText.settingsRow)
+        .typesetTitle(PassageText.settingsRow)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.navyDeep, for: .navigationBar)
     }

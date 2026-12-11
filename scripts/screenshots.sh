@@ -23,6 +23,11 @@
 # the exported PNGs into <out-dir>/cards/ (cards.png itself is only the
 # compass behind them). "promotion", "keepsake" and "specimens" open those
 # screens with -screen.
+# "<screen>-type-<pairing>" (settings-type-a, switches-type-b, logbook-type-suffix...)
+# opens that screen with -screen <screen> -type <pairing>: the type study's
+# pairings a, b and c, or suffix, for comparing with the plain shot of the
+# same screen. "compass-type-<pairing>" is the compass itself (the app opens
+# nothing for -screen compass).
 #
 # LAUNCH_ARGS adds launch arguments to every shot, after -demo and the shot's
 # own (so the shot's own win), split on spaces. For example, the compass and
@@ -124,6 +129,8 @@ copy_cards () {
 for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
   case $shot in
     compass) shoot "$shot" ;;
+    # Before compass-*, which would read compass-type-a's suffix as a sky.
+    *-type-*) shoot "$shot" -screen "${shot%-type-*}" -type "${shot##*-type-}" ;;
     compass-north) shoot "$shot" -needle north ;;
     compass-road) shoot "$shot" -passage road ;;
     compass-estimates) shoot "$shot" -routes off ;;

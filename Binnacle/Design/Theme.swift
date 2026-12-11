@@ -1,4 +1,7 @@
+import CoreText
+import OSLog
 import SwiftUI
+import UIKit
 import BinnacleCore
 
 /// Navy wool, North Sea grey, brass and its verdigris. One accent, used sparingly.
@@ -109,16 +112,426 @@ enum Brass {
 
 // MARK: - Type
 
+/// The faces the app's words are set in. `now` is the type the app ships
+/// with: SF Pro, SF Pro Expanded caps and New York, much of it left to the
+/// system. `a`, `b` and `c` are the type study's three pairings, faces iOS
+/// ships, and `suffix` is the owner's own Suffix Serif, there to compare in
+/// real renders: `-type a|b|c|suffix`, with `-demo` only and never saved.
+/// Without it nothing changes. Each face is set by its PostScript name.
+enum TypePairing: String, CaseIterable, Sendable {
+    /// Today's type.
+    case now
+    /// Charter throughout, the bezel's own face.
+    case a
+    /// Charter, with Gill Sans caps.
+    case b
+    /// Georgia, Carter's Scotch Roman, with Charter caps.
+    case c
+    /// Suffix Serif throughout (Jen Wagner Co.), the owner's licensed family.
+    /// Its files aren't in the repo in the clear: CI decrypts them from
+    /// `fonts/` into `Binnacle/Fonts/` (`fonts/README.md`), and they're
+    /// registered for this launch only (`FontShelf`). A build without them
+    /// keeps today's type. Its figures are proportional old-style, with no
+    /// tabular set, so `.monospacedDigit()` can't hold a live figure (the
+    /// plate's, the board's heading in north mode) still in it.
+    case suffix
+
+    /// This launch's pairing.
+    static let current: TypePairing = LaunchOptions.typePairing ?? .now
+
+    /// The pairing's faces; none for `now`.
+    var faces: TypeFaces? {
+        switch self {
+        case .now:
+            return nil
+        case .a:
+            return Self.charter
+        case .b:
+            var faces = Self.charter
+            faces.caps = "GillSans-SemiBold"
+            faces.capsBold = "GillSans-Bold"
+            faces.capsTracking = 0.16
+            return faces
+        case .c:
+            var faces = Self.charter
+            faces.roman = "Georgia"
+            faces.italic = "Georgia-Italic"
+            faces.bold = "Georgia-Bold"
+            faces.boldItalic = "Georgia-BoldItalic"
+            faces.black = nil   // Georgia has none; Bold Text keeps Georgia-Bold
+            return faces
+        case .suffix:
+            return Self.suffixSerif
+        }
+    }
+
+    private static let charter = TypeFaces(
+        roman: "Charter-Roman",
+        italic: "Charter-Italic",
+        bold: "Charter-Bold",
+        boldItalic: "Charter-BoldItalic",
+        black: "Charter-Black",
+        caps: "Charter-Bold",
+        capsBold: "Charter-Black",
+        capsTracking: 0.14,
+        cardNumerals: "Charter-Roman",
+        cardPoints: "Charter-Bold"
+    )
+
+    /// Suffix Serif's weights as today's type uses SF and New York's:
+    /// Regular for words, Semibold where today is semibold, and Bold Text a
+    /// weight up from each (Medium, Bold). Thin and Light are registered too
+    /// but no role uses them. The names are the fonts' own (name ID 6).
+    private static let suffixSerif = TypeFaces(
+        roman: "SuffixSerif-Regular",
+        italic: "SuffixSerif-Italic",
+        medium: "SuffixSerif-Medium",
+        mediumItalic: "SuffixSerif-MediumItalic",
+        bold: "SuffixSerif-Semibold",
+        boldItalic: "SuffixSerif-SemiboldItalic",
+        black: "SuffixSerif-Bold",
+        blackItalic: "SuffixSerif-BoldItalic",
+        caps: "SuffixSerif-Semibold",
+        capsBold: "SuffixSerif-Bold",
+        capsTracking: 0.14,
+        cardNumerals: "SuffixSerif-Medium",
+        cardPoints: "SuffixSerif-Bold"
+    )
+}
+
+/// One pairing's faces, by PostScript name. In `a`, `b` and `c` every one is
+/// a system font on iOS in Apple's list (developer.apple.com/fonts/system-fonts),
+/// and the names are as `UIFont` gives them on iOS 17.4. The bezel isn't
+/// here: it stays Charter-Bold in every pairing (`CompassView`).
+struct TypeFaces: Sendable {
+    /// Words: menu rows and prose, notes, the board's answer line, the
+    /// plate's small row.
+    var roman: String?
+    /// The standing line and the logbook's italics.
+    var italic: String?
+    /// Bold Text's step up from `roman` and `italic`, where the family has
+    /// a weight between them and `bold`; without it, `bold` and `boldItalic`.
+    var medium: String?
+    var mediumItalic: String?
+    /// Headings, names, button labels, the plate's title and big figure:
+    /// every role today's type sets semibold or heavier.
+    var bold: String?
+    var boldItalic: String?
+    /// Bold Text's step up from `bold` and `boldItalic`, where the family has one.
+    var black: String?
+    var blackItalic: String?
+    /// Caps: section heads, the board's labels, the plate's caps row and
+    /// every other `capsLabel`.
+    var caps: String?
+    /// Bold Text's caps.
+    var capsBold: String?
+    /// The caps' letter-spacing, as a fraction of their size.
+    var capsTracking: CGFloat
+    /// The compass card's numerals, and its N, E, S and W.
+    var cardNumerals: String?
+    var cardPoints: String?
+
+    /// The face for words of a weight and slant. `bolder` is Bold Text,
+    /// which steps each face up one, as it does the system's.
+    func words(bold isBold: Bool, italic isItalic: Bool, bolder: Bool) -> String? {
+        switch (isBold, isItalic) {
+        case (false, false): return bolder ? (medium ?? bold) : roman
+        case (false, true): return bolder ? (mediumItalic ?? boldItalic) : italic
+        case (true, false): return bolder ? (black ?? bold) : bold
+        case (true, true): return bolder ? (blackItalic ?? boldItalic) : boldItalic
+        }
+    }
+
+    func capsFace(bolder: Bool) -> String? { bolder ? (capsBold ?? caps) : caps }
+
+    /// These faces less any name this phone can't find, logged. A role whose
+    /// face is missing keeps today's font, where SwiftUI would quietly set
+    /// SF Pro in its place.
+    func checked() -> TypeFaces {
+        var faces = self
+        let names: [WritableKeyPath<TypeFaces, String?>] = [
+            \.roman, \.italic, \.medium, \.mediumItalic, \.bold, \.boldItalic, \.black, \.blackItalic,
+            \.caps, \.capsBold, \.cardNumerals, \.cardPoints,
+        ]
+        for key in names {
+            guard let name = faces[keyPath: key], UIFont(name: name, size: 12) == nil else { continue }
+            Typography.log.warning("No font named \(name, privacy: .public); its roles keep today's type")
+            faces[keyPath: key] = nil
+        }
+        return faces
+    }
+}
+
+/// Where words sit, by role: today's font for each, and its face in a
+/// pairing. A pairing's face is sized as the system's text style is at the
+/// default text size, and scales with Dynamic Type through
+/// `Font.custom(_:size:relativeTo:)`. Caps (section heads, the board's
+/// labels, the plate's caps row) are `capsLabel`'s, in `TypeFaces.caps`.
+/// Set a role with `.typeface(_:)`.
+enum TypeRole {
+    // The menus: Settings, the terms, the logbook and the keepsake sheet.
+
+    /// A menu's rows, toggles and pickers. Today the system's body, left unset.
+    case menuBody
+    /// A form section's footer. Today the system's, left unset.
+    case menuFooter
+    /// Small print: notes, the log's times, the terms' version line, the
+    /// passenger order's note. Today SF Pro footnote.
+    case menuNote
+    /// A menu's title in the navigation bar. Today the system's (`navigationTitle`).
+    case menuTitle
+    /// A large heading at a size already scaled by `@ScaledMetric`: the
+    /// logbook's rank, a pin's name. Today New York semibold.
+    case menuHeading(size: CGFloat)
+    /// Words New York sets today, at their text style and weight: the
+    /// logbook's lines, Settings' note on the logbook, the terms, the keepsake's switch,
+    /// the rank on the logbook button, the passenger order and the plate's
+    /// Open Settings. Semibold and up take the pairing's bold face.
+    case serif(Font.TextStyle, weight: Font.Weight? = nil, italic: Bool = false)
+    /// Brass and ghost button labels. Today New York headline.
+    case button(bold: Bool)
+
+    // The board.
+
+    /// The answer line under the grabber, with the heading in north mode. Today New York callout.
+    case boardReadout
+    /// The standing line under the switches. Today New York footnote.
+    case standingLine(italic: Bool)
+
+    // The plate.
+
+    /// The pub's name, or the point under the lubber line. Today New York title 2 semibold.
+    case plateTitle
+    /// The distance or the heading. Today New York title 3 semibold.
+    case plateFigure
+    /// The small row and the short states. Today New York footnote.
+    case plateSmall
+
+    // The compass card: fixed sizes, as part of the object.
+
+    case cardNumerals(size: CGFloat)
+    case cardPoints(size: CGFloat)
+
+    /// The font the app sets today; nil where it leaves the system's.
+    var today: Font? {
+        switch self {
+        case .menuBody, .menuFooter, .menuTitle: return nil
+        case .menuNote: return Font.footnote
+        case .menuHeading(let size): return Font.system(size: size, weight: .semibold, design: .serif)
+        case .serif(let style, let weight, _): return Font.system(style, design: .serif, weight: weight)
+        case .button(let bold): return Font.system(.headline, design: .serif, weight: bold ? .semibold : .regular)
+        case .boardReadout: return Font.system(.callout, design: .serif)
+        case .standingLine: return Font.system(.footnote, design: .serif)
+        case .plateTitle: return Font.system(.title2, design: .serif, weight: .semibold)
+        case .plateFigure: return Font.system(.title3, design: .serif, weight: .semibold)
+        case .plateSmall: return Font.system(.footnote, design: .serif)
+        case .cardNumerals(let size): return Font.system(size: size, weight: .medium, design: .serif)
+        case .cardPoints(let size): return Font.system(size: size, weight: .bold, design: .serif)
+        }
+    }
+
+    /// The font in this launch's pairing: today's for `now`, and today's too
+    /// where the pairing's face isn't on the phone. `bolder` is Bold Text.
+    func font(bolder: Bool) -> Font? {
+        guard let faces = Typography.faces, let font = font(in: faces, bolder: bolder) else { return today }
+        return font
+    }
+
+    private func font(in faces: TypeFaces, bolder: Bool) -> Font? {
+        func scaled(_ name: String?, _ style: Font.TextStyle) -> Font? {
+            name.map { Font.custom($0, size: Self.size(of: style), relativeTo: style) }
+        }
+        func words(bold: Bool = false, italic: Bool = false) -> String? {
+            faces.words(bold: bold, italic: italic, bolder: bolder)
+        }
+        switch self {
+        case .menuBody: return scaled(words(), .body)
+        case .menuFooter, .menuNote: return scaled(words(), .footnote)
+        case .menuTitle: return scaled(words(bold: true), .headline)
+        case .menuHeading(let size): return words(bold: true).map { Font.custom($0, fixedSize: size) }
+        case .serif(let style, let weight, let italic): return scaled(words(bold: weight.map(Self.isBold) ?? false, italic: italic), style)
+        case .button(let bold): return scaled(words(bold: bold), .headline)
+        case .boardReadout: return scaled(words(), .callout)
+        case .standingLine(let italic): return scaled(words(italic: italic), .footnote)
+        case .plateTitle: return scaled(words(bold: true), .title2)
+        case .plateFigure: return scaled(words(bold: true), .title3)
+        case .plateSmall: return scaled(words(), .footnote)
+        case .cardNumerals(let size): return faces.cardNumerals.map { Font.custom($0, fixedSize: size) }
+        case .cardPoints(let size): return faces.cardPoints.map { Font.custom($0, fixedSize: size) }
+        }
+    }
+
+    private static func isBold(_ weight: Font.Weight) -> Bool {
+        [Font.Weight.semibold, .bold, .heavy, .black].contains(weight)
+    }
+
+    /// A text style's size at the default text size (Large), from the iOS
+    /// table in Apple's Human Interface Guidelines, Typography.
+    static func size(of style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .headline, .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        default: return 17
+        }
+    }
+}
+
+/// This launch's faces.
+enum Typography {
+    /// The pairing's faces, every name checked on the phone; nil for `now`.
+    /// `suffix` registers the bundled fonts first.
+    static let faces: TypeFaces? = {
+        guard let faces = TypePairing.current.faces else { return nil }
+        if TypePairing.current == .suffix { FontShelf.registerBundled() }
+        return faces.checked()
+    }()
+
+    static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Binnacle", category: "type")
+
+    /// The words UIKit draws itself and SwiftUI's fonts don't reach: the
+    /// segmented pickers (Settings' units, the keepsake's format). 13 pt,
+    /// as UIKit's own, growing a little with the text size, and the chosen
+    /// segment in the bold face, as UIKit sets it a step heavier, also while
+    /// it's held down (a state left unset takes `.normal`'s). Nothing for
+    /// `now`. Call once, before any view is made.
+    @MainActor static func dressUIKit() {
+        guard let faces else { return }
+        let bolder = UIAccessibility.isBoldTextEnabled
+        let metrics = UIFontMetrics(forTextStyle: .footnote)
+        let states: [(UIControl.State, Bool)] = [(.normal, false), (.selected, true), ([.selected, .highlighted], true)]
+        for (state, bold) in states {
+            guard let name = faces.words(bold: bold, italic: false, bolder: bolder),
+                  let font = UIFont(name: name, size: 13) else { continue }
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: metrics.scaledFont(for: font, maximumPointSize: 16)], for: state)
+        }
+    }
+}
+
+/// The licensed fonts a build carries: whatever OpenType files CI decrypted
+/// into `Binnacle/Fonts/` (`fonts/README.md`). The synchronized folder copies
+/// them into the bundle; a build without them (a fork, a local build) has
+/// none, and nothing here fails.
+enum FontShelf {
+    /// Registers every bundled `.otf` for this process only, until it quits,
+    /// so `UIFont(name:size:)` and `Font.custom` find them by PostScript
+    /// name. Nothing is installed on the phone. Logs what it registers.
+    static func registerBundled() {
+        let found: [URL] = (Bundle.main.urls(forResourcesWithExtension: "otf", subdirectory: nil) ?? [])
+            + (Bundle.main.urls(forResourcesWithExtension: "otf", subdirectory: "Fonts") ?? [])
+        var registered = 0
+        for url in found {
+            if CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) {
+                registered += 1
+            } else {
+                Typography.log.warning("Couldn't register \(url.lastPathComponent, privacy: .public)")
+            }
+        }
+        Typography.log.info("Registered \(registered) of \(found.count) bundled fonts")
+    }
+}
+
+/// A role's face on a view and the words in it. Bold Text steps a pairing's
+/// face up, as it steps up the system's.
+private struct Typeface: ViewModifier {
+    let role: TypeRole
+    @Environment(\.legibilityWeight) private var legibility
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let font = role.font(bolder: legibility == .bold) {
+            content.font(font)
+        } else {
+            content
+        }
+    }
+}
+
+/// A menu's inline title in the pairing's heading face, in the title's own
+/// place in the bar (`ToolbarItemPlacement.title`), since UIKit draws the
+/// title and takes no SwiftUI font. Nothing for `now`: `navigationTitle`
+/// and the system's title stand.
+private struct TypesetTitle: ViewModifier {
+    let title: String
+    @Environment(\.legibilityWeight) private var legibility
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let font = TypeRole.menuTitle.font(bolder: legibility == .bold) {
+            content.toolbar {
+                ToolbarItem(placement: .title) {
+                    Text(title)
+                        .font(font)
+                        .lineLimit(1)
+                        // As the system's title: it grows a little, not with the page.
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension Text {
+    /// A role's face on these words, set as `Text.font` sets it, for where
+    /// the words must stay Text: to join other Text, or where Text is the
+    /// type asked for. Today's font for `now`. Bold Text as UIKit reports it
+    /// when the words are made, so a change while the app is open reaches
+    /// them only when they're made again. Disfavoured, so wherever a view
+    /// will do, `View.typeface(_:)` is chosen instead, and its face follows
+    /// the environment's `legibilityWeight` as the system's fonts do.
+    @_disfavoredOverload
+    @MainActor func typeface(_ role: TypeRole) -> Text {
+        guard let font = role.font(bolder: UIAccessibility.isBoldTextEnabled) else { return self }
+        return self.font(font)
+    }
+}
+
+/// Engraved caps: section heads, the board's labels, the plate's caps row
+/// and the rest. Today SF Pro Expanded semibold, 1.4 pt apart; in a pairing,
+/// its caps face, spaced by a fraction of its size.
 struct CapsLabel: ViewModifier {
     var style: Font.TextStyle
 
     func body(content: Content) -> some View {
         content
-            .font(.system(style, weight: .semibold).width(.expanded))
-            .tracking(1.4)
+            .modifier(CapsFace(style: style))
             .textCase(.uppercase)
             // Engraved labels are secondary; past AX1 they crowd out what they label.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// The caps' face and spacing. Inside `CapsLabel`'s AX1 limit, so the
+/// spacing stops growing where the letters do.
+private struct CapsFace: ViewModifier {
+    let style: Font.TextStyle
+    /// The caps' size at the current text size.
+    @ScaledMetric private var size: CGFloat
+    @Environment(\.legibilityWeight) private var legibility
+
+    init(style: Font.TextStyle) {
+        self.style = style
+        _size = ScaledMetric(wrappedValue: TypeRole.size(of: style), relativeTo: style)
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let faces = Typography.faces, let name = faces.capsFace(bolder: legibility == .bold) {
+            content
+                .font(.custom(name, size: TypeRole.size(of: style), relativeTo: style))
+                .tracking(size * faces.capsTracking)
+        } else {
+            content
+                .font(.system(style, weight: .semibold).width(.expanded))
+                .tracking(1.4)
+        }
     }
 }
 
@@ -187,6 +600,10 @@ struct Balanced: Layout {
 extension View {
     func capsLabel(_ style: Font.TextStyle = .caption2) -> some View { modifier(CapsLabel(style: style)) }
     func engraved() -> some View { modifier(Engraved()) }
+    /// A role's face (`TypeRole`) on this view and the words in it.
+    func typeface(_ role: TypeRole) -> some View { modifier(Typeface(role: role)) }
+    /// A menu's title in the pairing's heading face, beside `navigationTitle`. Nothing for `now`.
+    func typesetTitle(_ title: String) -> some View { modifier(TypesetTitle(title: title)) }
 }
 
 // MARK: - Surfaces
@@ -481,7 +898,7 @@ struct BrassButtonStyle: ButtonStyle {
             let darkness = (pressed ? 0.7 : 0.6) * (0.35 + 0.65 * light.shadowStrength)
             let feel = hapticsOn
             configuration.label
-                .font(.system(.headline, design: .serif, weight: .semibold))
+                .typeface(.button(bold: true))
                 // A label that wraps at large sizes stays centred in the capsule.
                 .multilineTextAlignment(.center)
                 .engraved()
@@ -511,7 +928,7 @@ struct BrassButtonStyle: ButtonStyle {
 struct GhostButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.headline, design: .serif, weight: .regular))
+            .typeface(.button(bold: false))
             .multilineTextAlignment(.center)
             .foregroundStyle(Palette.brassLight)
             .padding(.horizontal, 20)

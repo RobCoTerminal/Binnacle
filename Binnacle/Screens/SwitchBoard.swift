@@ -442,7 +442,7 @@ private struct AnswerLine: View {
         // The lubber is read only in north mode, so the pub's answer isn't redrawn with the card.
         let lubber = model.needle == .north ? instrument?.lubber : nil
         Text(BoardText.answer(model, lubber: lubber))
-            .font(.system(.callout, design: .serif))
+            .typeface(.boardReadout)
             .foregroundStyle(Palette.ivory)
             .multilineTextAlignment(.center)
             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
@@ -470,7 +470,7 @@ private struct StandingLine: View {
             Text(BoardText.standing(model))
                 .foregroundStyle(passenger || strong ? Palette.ivory : Palette.seaGrey)
         }
-        .font(.system(.footnote, design: .serif))
+        .typeface(.standingLine(italic: !strong))
         .italic(!strong)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -900,13 +900,13 @@ struct PassengerOrderCard: View {
                 .capsLabel(.caption)
                 .foregroundStyle(Palette.brass)
             Text(PassageText.orderHeadline)
-                .font(.system(.title3, design: .serif, weight: .semibold))
+                .typeface(.serif(.title3, weight: .semibold))
                 .foregroundStyle(Palette.ivory)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headlineFocused)
             Text(PassageText.orderBody)
-                .font(.system(.subheadline, design: .serif))
+                .typeface(.serif(.subheadline))
                 .foregroundStyle(Palette.mist)
                 .multilineTextAlignment(.center)
         }
@@ -922,7 +922,7 @@ struct PassengerOrderCard: View {
         let before = parts.first ?? full
         let after = parts.count > 1 ? parts[1] : ""
         return Text("\(Text(before))\(Text(link).foregroundStyle(Palette.brassLight))\(Text(after))")
-            .font(.footnote)
+            .typeface(.menuNote)
             .foregroundStyle(Palette.seaGrey)
             .multilineTextAlignment(.center)
     }

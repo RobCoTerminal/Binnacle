@@ -75,6 +75,41 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$UDID"
 
+      # The owner's licensed fonts (fonts/README.md), decrypted into
+      # Binnacle/Fonts/ for this build only: the synchronized folder bundles
+      # them and -type suffix registers them. Nothing decrypted is uploaded,
+      # and Binnacle/Fonts/ is in .gitignore. Without the BINNACLE_FONTS_KEY
+      # secret (a fork, or a pull request from one) or if decryption fails,
+      # the build goes ahead without them and -type suffix keeps today's type.
+      - name: Licensed fonts
+        continue-on-error: true
+        env:
+          FONTS_KEY: ${{ secrets.BINNACLE_FONTS_KEY }}
+        run: |
+          if [ -z "$FONTS_KEY" ]; then
+            echo "::notice title=Licensed fonts::No BINNACLE_FONTS_KEY secret, so this build has no Suffix Serif."
+            exit 0
+          fi
+          command -v gpg >/dev/null || brew install gnupg
+          GNUPGHOME=$(mktemp -d "${RUNNER_TEMP:-/tmp}/gnupg.XXXXXX")
+          export GNUPGHOME
+          STATUS=0
+          printf '%s\n' "$FONTS_KEY" | gpg --batch --quiet --import || STATUS=1
+          if [ "$STATUS" = 0 ]; then
+            mkdir -p Binnacle/Fonts
+            for f in fonts/*.otf.gpg; do
+              gpg --batch --quiet --yes --decrypt --output "Binnacle/Fonts/$(basename "$f" .gpg)" "$f" || { STATUS=1; break; }
+            done
+          fi
+          gpgconf --kill gpg-agent 2>/dev/null || true
+          rm -rf "$GNUPGHOME"
+          if [ "$STATUS" != 0 ]; then
+            rm -rf Binnacle/Fonts
+            echo "::warning title=Licensed fonts::The fonts couldn't be decrypted, so this build has no Suffix Serif."
+            exit 1
+          fi
+          ls Binnacle/Fonts
+
       - name: Build app
         run: |
           set +e
@@ -97,6 +132,31 @@ jobs:
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
           SHOTS="compass compass-sounding arrival switches switches-north passenger terms logbook award promotion keepsake settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
+
+      # The type specimen: the compass (its plate, card and logbook button),
+      # Settings, the board and the logbook in the type study's pairings a, b
+      # and c, and in the owner's Suffix Serif when the build has it (-type,
+      # demo only), beside the plain shots of the same screens. A step of its
+      # own, so a crash in code only these shots reach is reported without
+      # stopping the shots, the video and the phone sizes after it. Each
+      # pairing is its own run of the script, so one crashing doesn't take
+      # the others' shots with it.
+      - name: Type specimen screenshots
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          PAIRINGS="a b c"
+          if ls Binnacle/Fonts/*.otf >/dev/null 2>&1; then PAIRINGS="$PAIRINGS suffix"; fi
+          STATUS=0
+          for p in $PAIRINGS; do
+            SHOTS="compass-type-$p settings-type-$p switches-type-$p logbook-type-$p" \
+              bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default large || STATUS=1
+          done
+          for p in $PAIRINGS; do
+            SHOTS="settings-type-$p" \
+              bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large || STATUS=1
+          done
+          exit $STATUS
 
       # About 14 seconds of the demo's tour (knocks on the glass, changes of
       # pub, then the board rising and the needle thrown to north) on the same

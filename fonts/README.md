@@ -4,7 +4,7 @@ The owner's licensed typefaces (Suffix Serif, by Jen Wagner Co.) are kept here e
 
 - `*.otf.gpg`: each font, converted from the owner's WOFF files to OpenType (CFF outlines, unchanged) and encrypted to the key below.
 - `fonts-public-key.asc`: the public half of a key made only for these files. Anyone can encrypt a new font with it; only the private half decrypts.
-- The private half lives only in the repository secret `BINNACLE_FONTS_KEY` (Settings → Secrets and variables → Actions). CI imports it, decrypts the fonts into `Binnacle/Fonts/` before building, and the app registers whatever it finds there. Without the secret (a fork, a local build), the fonts are skipped and the app falls back to its system faces.
+- The private half lives only in the repository secret `BINNACLE_FONTS_KEY` (Settings → Secrets and variables → Actions). CI's "Licensed fonts" step (`.github/workflows/build.yml`) imports it into a throwaway keyring and decrypts the fonts into `Binnacle/Fonts/` before building; the synchronized folder bundles them, and nothing decrypted is uploaded. The app registers them for one launch, only with `-demo -type suffix` (`FontShelf` in `Binnacle/Design/Theme.swift`), so the type specimen can show them; no other screen uses them yet. Without the secret (a fork, a local build) or if decryption fails, the build goes ahead without them and `-type suffix` keeps the system faces.
 
 To add a weight the owner sends (for example Suffix Serif Regular), convert it to OpenType if it's WOFF, then:
 

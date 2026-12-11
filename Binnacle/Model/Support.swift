@@ -93,7 +93,9 @@ enum Preferences {
 /// survey at 3 of 7, before the first bearing or with a pub on the plate; `-format story|post` (with
 /// `-screen keepsake`) opens the keepsake sheet on that format; `-export-cards` (with `-demo`) writes
 /// the demo's share cards as PNGs to `Library/Caches/Cards/`; `-tour` (with `-demo`) knocks the
-/// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video.
+/// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video;
+/// `-type now|a|b|c|suffix` (with `-demo`) sets the menus, the board, the plate and the card in one of
+/// the type study's pairings or the owner's Suffix Serif (`TypePairing`; `now`, the default, is today's type).
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -108,6 +110,8 @@ enum LaunchOptions {
     static var survey: String? { value(after: "-survey") }
     static var format: KeepsakeFormat? { value(after: "-format").flatMap(KeepsakeFormat.init(rawValue:)) }
     static let exportCards = arguments.contains("-export-cards")
+    /// With `-demo` only, never saved.
+    static var typePairing: TypePairing? { isDemo ? value(after: "-type").flatMap(TypePairing.init(rawValue:)) : nil }
 
     private static func value(after flag: String) -> String? {
         guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }

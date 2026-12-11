@@ -1,6 +1,6 @@
 # Binnacle
 
-A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub. Native SwiftUI, iOS 17+, iPhone only, portrait, dark. No third-party dependencies.
+A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub. Native SwiftUI, iOS 18+, iPhone only, portrait, dark. No third-party dependencies.
 
 Read `README.md` for how the app works and `docs/plan.md` for the roadmap. Work through the plan's phases in order, and update the plan and the README's Status section when a phase moves.
 
@@ -14,7 +14,7 @@ xcodebuild -project Binnacle.xcodeproj -scheme Binnacle \
 scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacle.app shots/default
 ```
 
-Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched), `-screen logbook|settings|award|promotion|keepsake|specimens|arrival|onboarding|switches|passenger|terms`, `-sky day|dusk` (the demo's light; night by default), `-needle pub|north` and `-passage foot|road` (the board's switches; demo only, never saved, and `road` counts as accepted), `-routes off` (straight-line estimates instead of the demo's stand-in routes), `-survey sounding|again` (the demo's survey held at 3 of 7, before the first bearing or with a pub on the plate), `-format story|post` (the keepsake sheet's format, with `-screen keepsake`), `-export-cards` (writes the demo's share cards as PNGs to `Library/Caches/Cards/`) and `-tour` (knocks, target changes, the board and the needle on a timer, for the CI video).
+Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched), `-screen logbook|settings|award|promotion|keepsake|specimens|arrival|onboarding|switches|passenger|terms`, `-sky day|dusk` (the demo's light; night by default), `-needle pub|north` and `-passage foot|road` (the board's switches; demo only, never saved, and `road` counts as accepted), `-routes off` (straight-line estimates instead of the demo's stand-in routes), `-survey sounding|again` (the demo's survey held at 3 of 7, before the first bearing or with a pub on the plate), `-format story|post` (the keepsake sheet's format, with `-screen keepsake`), `-type now|a|b|c|suffix` (the type study's pairings, or the owner's Suffix Serif, for the menus, the board, the plate and the card; demo only, never saved, and `now`, the default, is today's type; `suffix` needs a build with the licensed fonts, `fonts/README.md`; `TypePairing` in `Binnacle/Design/Theme.swift`), `-export-cards` (writes the demo's share cards as PNGs to `Library/Caches/Cards/`) and `-tour` (knocks, target changes, the board and the needle on a timer, for the CI video).
 
 ## Building without Xcode
 

@@ -9,6 +9,8 @@ struct BinnacleApp: App {
 
     init() {
         Preferences.register()
+        // The demo's `-type` pairing, for what UIKit draws; nothing without it.
+        Typography.dressUIKit()
         _model = State(initialValue: AppModel())
         _instrument = State(initialValue: InstrumentDriver())
     }
