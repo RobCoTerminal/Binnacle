@@ -39,7 +39,8 @@ mkdir -p "$OUT"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 # The clock matches the demo's sky: 21:41 for its night, 12:50 for -sky day
-# and 16:00 for -sky dusk. Every flag goes in each call, so nothing depends on
+# and 16:01 for -sky dusk (simctl has refused every form of 16:00 it was
+# given, and only those times end in :00). Every flag goes in each call, so nothing depends on
 # whether simctl's overrides add up. The status bar is only cosmetic, so a
 # failed override is a warning, not a failed run.
 status_bar () {
@@ -72,7 +73,7 @@ shoot () {
   done
   case $sky in
     day) status_bar 12:50 || echo "::warning::status bar clock 12:50 failed for $name" ;;
-    dusk) status_bar 16:00 || echo "::warning::status bar clock 16:00 failed for $name" ;;
+    dusk) status_bar 16:01 || echo "::warning::status bar clock 16:01 failed for $name" ;;
     *) status_bar 21:41 || echo "::warning::status bar clock 21:41 failed for $name" ;;
   esac
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
