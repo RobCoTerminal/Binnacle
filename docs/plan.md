@@ -7,17 +7,15 @@ The app builds, and the core rules are tested. This plan covers the rest, in ord
 Updated 11 December 2026. Read this first, and update it before ending a session.
 
 - **Repo.** https://github.com/RobCoTerminal/Binnacle is public, and `main` is the only branch. More than one Claude session has pushed to it, so always fetch before you push.
-- **Last good build.** CI run 48675098511 (commit `be9ae56`) passed in Xcode 26.3 with the iOS 26.2 SDK, with no compiler warnings. That was before the live instrument.
+- **Last good build.** CI run 48700865761 (commit `4f73ed6`, the live instrument) passed in Xcode 26.3 with the iOS 26.2 SDK. The app builds in the Swift 6 language mode with no compiler warnings, so phase 1 is done. Its screenshots confirmed the SE and Pro Max layouts and the status line wrapping at the largest text size. `Materials.metal` compiled with Apple's compiler for the first time.
 - **Since then.**
-  - `4d1ffb9` added the physical instrument to `BinnacleCore`: the card's physics, the real sun and moon, the binnacle lamp and wear (`docs/instrument.md`). The core has 81 tests, all passing on Linux.
-  - The next push puts it in the app: `InstrumentDriver` and `MotionSensor` run it from a display link and Core Motion, `CompassView` draws its pose with Metal glass, and the plate, wool and buttons take the same light. The app moves to the Swift 6 language mode. CI adds day and dusk shots, iPhone SE and Pro Max shots and a demo video, and drops the separate strict-concurrency build. The status line now wraps at the largest text size.
-  - Before that push, the whole app was type-checked in Swift 6 mode on Linux against stand-ins for Apple's frameworks, and reviewed. Nothing had compiled `Materials.metal` with Apple's compiler yet, and the display link's `@objc` target hadn't been checked either; the CI run is the first real test of both.
-  - A browser prototype of the compass (private, owner only) is used to judge the look before porting it to Metal. The ring and centre cap are being redone as lathe-turned brass, at the owner's request.
+  - The turned brass is ported from the browser prototype into the app, and waits for its first CI run. The bezel is lathe-turned brass, the centre cap is a turned crown, and the pointer and the lubber mark on the bezel are brass facets, all lit per pixel by `Binnacle/Design/Brass.metal` from one environment built from the pose. `docs/metal-spec.md` is the model, with its acceptance criteria (C1–C11) and the device checks still open (D1–D4; D5, the engraving's bilinear taps, is settled by the SDK's `SwiftUI_Metal.h`). `BinnacleCore` gained `BrassLight.swift`, which packs the pose for the shaders; the core has 88 tests, all passing on Linux. The prototype is in the repo as `design/instrument.html`.
+  - Before the push, the shader was compiled as C++ through a stand-in for Metal on Linux, and the whole app was type-checked in Swift 6 mode against stand-ins for Apple's frameworks. No Apple compiler has seen `Brass.metal` yet, so the next CI run is its first real compile.
+  - The last review of the brass passed every check but one: in sun and lamplight a heavily worn ring read lighter, not darker. Its tested fix is applied in both ports before the first push, with a wear-direction check in C8, and the parity check, the prototype's shots and the C11 sweep were re-run (spec section 11). A second review left two simplifications on record: the brass is exposed brighter than the card away from cardLight 1 (spec section 13, waiting on a decision about the look), and the pointer's facets don't rock with the card (spec section 5).
 - **Next, in order:**
-  1. Confirm the CI run for the live instrument: a clean build, then the screenshots and the video.
-  2. Port the turned-brass ring and the heavy centre cap from the prototype to `Materials.metal` and `CompassView`.
-  3. Phase 2: the other accessibility settings (Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency).
-  4. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
+  1. Push the brass and follow the CI run. If the Metal compiler complains, fix only what it reports, without changing the maths (D4). Then judge the screenshots and the video against the spec's C1–C10, and do D1 (colour space) and D2 (the pointer's facets swap sides in the video).
+  2. Phase 2: the other accessibility settings (Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency).
+  3. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
   - Batch these into as few pushes as possible, because each CI run takes 20–30 minutes.
 - **Waiting on the owner:**
   - the app name ("Binnacle" is a working name) and a bundle identifier;
@@ -44,13 +42,11 @@ Updated 11 December 2026. Read this first, and update it before ending a session
 
 Goal: the app builds with zero errors and zero warnings, using the current Xcode.
 
-**Status.**
+**Status.** Done.
 
 - Done: the CI build passes in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. The hand-written project file is accepted, so no rebuild of it was needed.
 - Done: the strict-concurrency build (`SWIFT_STRICT_CONCURRENCY=complete`) was clean, with zero Swift warnings.
-- Done in code: the app is in the Swift 6 language mode (`SWIFT_VERSION = 6.0`), so CI no longer runs a separate strict build.
-
-Remaining step: confirm a clean CI build in Swift 6 mode.
+- Done: the app is in the Swift 6 language mode (`SWIFT_VERSION = 6.0`), so CI no longer runs a separate strict build. CI run 48700865761 built it cleanly, with no compiler warnings.
 
 ## Phase 2: look and feel in the Simulator
 
@@ -60,12 +56,12 @@ Goal: every screen matches the mock-up, on every iPhone size, at every text size
 
 - The first CI screenshots (iPhone 17 Pro, default and accessibility extra-large text) matched the mock-up closely. System buttons took Liquid Glass cleanly.
 - Fixed from those screenshots, and confirmed in run 48675098511: the distance unit hyphenating, large-text layouts (plate, logbook stats, pin grid, award screen), and the Settings headers.
-- Fixed in code, to confirm in the next run's screenshots: the compass screen's status line truncating at the accessibility extra-large size.
+- Fixed, and confirmed in run 48700865761: the compass screen's status line truncating at the accessibility extra-large size.
 - Added to CI: a few screenshots on an iPhone SE and a Pro Max, and day and dusk light on the iPhone 17 Pro.
 
 Remaining steps:
 
-- **Sizes.** Check the SE and Pro Max screenshots. On the SE, the compass must fit with the bearing plate and the button below it.
+- **Sizes.** Done in run 48700865761: on the SE the compass fits with the bearing plate, and the Pro Max shots look right. Check them again after the brass lands.
 - **The mock-up.** Compare the compass screen against `design/preview-compass.png`. Lettering, ring weights and shadows are where Canvas on iOS differs from the browser mock-up.
 - **Liquid Glass.** Let system chrome take it and keep our own surfaces opaque. Apple has said the opt-out flag is temporary, so don't build around it.
 - **Accessibility settings.**

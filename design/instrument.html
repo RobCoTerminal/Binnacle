@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Binnacle instrument</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Charis+SIL:wght@400;700&display=swap">
+<style>
+:root { --navyDeep:#070D16; --navy:#111C2E; --navyLift:#1A273C; --sea:#8A949E; --mist:#D1D5D9; --ivory:#ECE3CE;
+  --brassLight:#EAD59D; --brass:#B89458; --brassDark:#71542E; --brassDeep:#3D2B16; --hair:rgba(184,148,88,.38);
+  --serif: Charter, "Bitstream Charter", "Charis SIL", Georgia, serif; --sans: -apple-system, system-ui, Inter, "Segoe UI", sans-serif; }
+html, body { margin:0; background:var(--navyDeep); color:var(--ivory); overflow-x:clip; }
+body { min-height:100svh; display:flex; flex-direction:column; font:15px/1.4 var(--sans); -webkit-text-size-adjust:100%; }
+.wool { position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.017) 0 .5px, transparent .5px 2.12px),
+    radial-gradient(720px circle at var(--vx,50%) var(--vy,36%), var(--navyLift) 0, var(--navy) 360px, var(--navyDeep) 720px); }
+.wool .room { position:absolute; inset:0; background:var(--room, transparent); }
+header { padding:14px 20px 0; position:relative; z-index:2; }
+h1 { margin:0; font:700 22px/1.2 var(--serif); color:var(--ivory); letter-spacing:.01em; }
+header p { margin:4px 0 0; color:var(--sea); font-size:13.5px; max-width:62ch; }
+main { flex:1; display:grid; grid-template-columns:1fr; }
+.stagecol { display:flex; flex-direction:column; min-width:0; overflow-x:clip; }
+.stage { position:relative; height:min(100vw, 64svh); touch-action:none; cursor:grab; outline:none; border-radius:24px; }
+.stage.dragging { cursor:grabbing; }
+.stage:focus-visible { box-shadow: inset 0 0 0 2px var(--brassLight); }
+.stage canvas { position:absolute; pointer-events:none; }
+.status { margin:2px 0 0; text-align:center; font:600 11px/1.4 var(--sans); letter-spacing:.16em; text-transform:uppercase; color:var(--sea); position:relative; z-index:2; }
+.status.on { color:var(--brassLight); }
+.readout { margin:6px auto 10px; padding:0 16px; max-width:760px; text-align:center; font:12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; color:var(--sea); position:relative; z-index:2; font-variant-numeric:tabular-nums; }
+.readout b { color:var(--mist); font-weight:500; }
+.controls { display:flex; flex-direction:column; gap:12px; padding:6px 18px 28px; position:relative; z-index:2; }
+fieldset { margin:0; border:1px solid var(--hair); border-radius:14px; padding:8px 14px 10px; background:rgba(7,13,22,.42); }
+legend { padding:0 6px; font:600 11px/1 var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--sea); }
+.row { display:flex; align-items:center; gap:12px; min-height:44px; flex-wrap:wrap; }
+.row > span { color:var(--mist); }
+output { font-variant-numeric:tabular-nums; min-width:3.2em; text-align:right; color:var(--brassLight); }
+.note { margin:2px 0 0; font-size:12.5px; color:var(--sea); }
+.seg { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:4px 0 6px; }
+.seg input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
+.seg label { min-height:44px; display:grid; place-items:center; border:1px solid var(--hair); border-radius:10px; color:var(--mist); font-size:13.5px; cursor:pointer; }
+.seg input:checked + label { background:rgba(184,148,88,.2); border-color:var(--brass); color:var(--brassLight); }
+.seg input:focus-visible + label { outline:2px solid var(--brassLight); outline-offset:2px; }
+.check { display:inline-flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; color:var(--mist); margin-right:14px; }
+.check input { width:22px; height:22px; accent-color:var(--brass); margin:0; }
+input[type=range] { flex:1; min-width:140px; height:44px; margin:0; appearance:none; -webkit-appearance:none; background:transparent; }
+input[type=range]::-webkit-slider-runnable-track { height:2px; border-radius:1px; background:linear-gradient(90deg, var(--brassDark), var(--brass)); }
+input[type=range]::-moz-range-track { height:2px; border-radius:1px; background:linear-gradient(90deg, var(--brassDark), var(--brass)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; margin-top:-12px; border-radius:50%; border:1px solid var(--brassDeep);
+  background:radial-gradient(circle at 35% 30%, var(--brassLight), var(--brass) 55%, var(--brassDark)); box-shadow:0 2px 4px rgba(0,0,0,.5); }
+input[type=range]::-moz-range-thumb { width:24px; height:24px; border-radius:50%; border:1px solid var(--brassDeep);
+  background:radial-gradient(circle at 35% 30%, var(--brassLight), var(--brass) 55%, var(--brassDark)); }
+input[type=datetime-local] { min-height:44px; box-sizing:border-box; background:rgba(17,28,46,.85); color:var(--ivory); border:1px solid var(--hair); border-radius:10px; padding:0 10px; font:inherit; }
+button.brass { min-height:44px; padding:0 18px; border-radius:22px; border:1px solid var(--brass); background:rgba(184,148,88,.14); color:var(--brassLight); font:inherit; cursor:pointer; }
+button.brass:active { transform:translateY(1px); }
+:focus-visible { outline:2px solid var(--brassLight); outline-offset:2px; }
+@media (min-width: 600px) {
+  body { height:100svh; overflow:hidden; }
+  main { grid-template-columns:minmax(0,1fr) clamp(280px, 30vw, 350px); min-height:0; }
+  .stagecol { min-height:0; }
+  .stage { flex:1; height:auto; min-height:0; }
+  .controls { overflow-y:auto; padding-top:14px; }
+}
+@media (min-width: 600px) and (max-height: 560px) {
+  body { height:auto; overflow:visible; overflow-x:clip; }
+  .stage { flex:none; height:88svh; }
+  .controls { overflow:visible; }
+}
+</style>
+</head>
+<body>
+<div class="wool" aria-hidden="true"><div class="room"></div></div>
+<header>
+  <h1>Binnacle instrument</h1>
+  <p>The app's compass, run by its own physics and real sky. Drag to tilt the phone, tap the glass to knock it.</p>
+</header>
+<main>
+  <section class="stagecol" aria-label="Compass">
+    <div class="stage" id="stage" tabindex="0" role="application" aria-roledescription="compass" aria-describedby="readout"
+      aria-label="Compass. Arrow keys tilt the phone the way a drag does; Enter knocks the glass.">
+      <canvas id="view" aria-hidden="true"></canvas><canvas id="rim" aria-hidden="true"></canvas>
+    </div>
+    <p class="status" id="status">&nbsp;</p>
+    <p class="readout" id="readout"></p>
+  </section>
+  <section class="controls" aria-label="Controls">
+    <fieldset>
+      <legend>Sky over Leith</legend>
+      <div class="seg" role="radiogroup" aria-label="Sky">
+        <input type="radio" name="sky" id="sky-night" value="night" checked><label for="sky-night">Night</label>
+        <input type="radio" name="sky" id="sky-dusk" value="dusk"><label for="sky-dusk">Dusk</label>
+        <input type="radio" name="sky" id="sky-day" value="day"><label for="sky-day">Day</label>
+        <input type="radio" name="sky" id="sky-studio" value="studio"><label for="sky-studio">Studio</label>
+      </div>
+      <div class="row"><label for="when">Any moment (UTC)</label><input type="datetime-local" id="when" step="60" value="2026-12-23T21:41"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Heading</legend>
+      <div class="row"><input type="range" id="heading" min="0" max="359" step="1" value="34" aria-label="Heading in degrees"><output id="heading-out" for="heading">034°</output></div>
+      <label class="check"><input type="checkbox" id="walk"> Walk (sway like the app's demo)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Bearing to the pub</legend>
+      <div class="row"><input type="range" id="bearing" min="0" max="359" step="1" value="52" aria-label="Bearing to the pub in degrees"><output id="bearing-out" for="bearing">052°</output></div>
+      <p class="note">On course when the heading is within 7° of it (off again past 11°).</p>
+    </fieldset>
+    <fieldset>
+      <legend>Grip and wear</legend>
+      <label class="check"><input type="checkbox" id="flat"> Lying flat</label>
+      <label class="check"><input type="checkbox" id="calm"> Calm (Reduce Motion)</label>
+      <div class="row"><span>Patina</span><input type="range" id="patina" min="0" max="1" step="0.01" value="0.35" aria-label="Patina"><output id="patina-out" for="patina">0.35</output></div>
+      <p class="note">The bubble appears above 0.12.</p>
+      <div class="row"><button class="brass" id="knock" type="button">Knock the glass</button></div>
+    </fieldset>
+  </section>
+</main>
+<!-- The brass: docs/metal-spec.md, Appendix A (the same maths and constants as Brass.metal), then the prototype's
+     three-pass main of Section 9.3. Keep it verbatim: change the spec and Brass.metal with it, in the same commit. -->
+<script id="brass-fs" type="x-shader/x-fragment">
+precision highp float;
+// ===== Binnacle turned brass: reference GLSL (WebGL 1 / GLSL ES 1.00) =====
+// Units: lengths in R (the glass radius). Device frame: x right, y up, z out of the glass.
+// Every value that lights a pixel comes from Lit (the pose), the constants below, and geometry.
+
+#define PI 3.14159265
+const vec3 F0_AIR   = vec3(0.910, 0.778, 0.423);   // 70/30 brass (C260), measured n,k (Querry 1985) -> D65, linear Rec.709
+const vec3 F0_LIQ   = vec3(0.888, 0.728, 0.329);   // the same metal under the compass liquid, n = 1.40
+const vec3 AGE_1    = vec3(0.879, 0.771, 0.662);   // oxide film, F0 relative to bright brass: light / handled  (0.80,0.60,0.28) in air
+const vec3 AGE_2    = vec3(0.659, 0.540, 0.473);   // medium                                                    (0.60,0.42,0.20)
+const vec3 AGE_3    = vec3(0.280, 0.210, 0.180);   // heavy, in recesses                                        (0.25,0.16,0.08)
+const vec3 ALB_TARN = vec3(0.040, 0.025, 0.012);   // tarnish film's own diffuse
+const vec3 ALB_VERD = vec3(0.180, 0.420, 0.330);   // verdigris: pale, chalky basic copper chloride, matte dielectric
+const vec3 ALB_PUTTY= vec3(0.045, 0.025, 0.016);   // bedding putty at the glass
+const vec3 ALB_WAX  = vec3(0.012, 0.011, 0.010);   // black wax in the engraving
+const vec3 COAT_TINT= vec3(0.95, 0.88, 0.70);      // aged nitrocellulose lacquer (estimate)
+const float COAT_F0 = 0.04;                        // n = 1.5
+const float COAT_A  = 0.03;
+const vec3 NAVY     = vec3(0.0056, 0.0116, 0.0273); // #111C2E, the wool
+const vec3 GARNET   = vec3(0.188, 0.003, 0.0097);   // #780A19
+const vec3 LAMP_DIR = vec3(-0.5499, 0.6198, 0.5599);
+const vec3 LAMP_COL = vec3(1.0, 0.71, 0.42);
+const float LAMP_DIST = 2.4;                       // R, from the centre of the glass seat
+const float LAMP_TH = 0.09;                        // lamp's angular radius (rad)
+const float N_LIQ = 1.40;
+const float SNELL_Z = 0.69985;                     // sqrt(1 - 1/N_LIQ^2): edge of Snell's window
+const float VIEW_COS = 0.9285;                     // the viewer's head and shoulders: 21.8 deg round the eye
+const float RIM = 1.16279;                         // r / R
+const float CARD_Z = -0.05;                        // card plane below the glass seat (Tuning.cardDepth)
+
+struct Lit { vec3 L; vec3 V; vec3 U; vec3 K; vec3 A; float lamp; float soft; float expo; vec3 card; float patina; float seed; float px; };
+
+// ---------- small helpers ----------
+float hash11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 x) {                             // value noise on a unit lattice
+  vec2 i = floor(x), f = x - i, u = f * f * (3.0 - 2.0 * f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float vnoiseP(vec2 x, float per) {                 // value noise, periodic in y with an integer period per (round a ring)
+  vec2 i = floor(x), f = x - i, u = f * f * (3.0 - 2.0 * f);
+  float y0 = mod(i.y, per), y1 = mod(i.y + 1.0, per);
+  float a = hash12(vec2(i.x, y0)), b = hash12(vec2(i.x + 1.0, y0)), c = hash12(vec2(i.x, y1)), d = hash12(vec2(i.x + 1.0, y1));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float edge(float x, float w) { w = max(w, 1e-4); return 0.8 * smoothstep(-w, w, x) + 0.2 * smoothstep(-4.0 * w, 4.0 * w, x); }   // edge0 < edge1 always
+float band(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) - smoothstep(b - w, b + w, x); }
+vec3 refrIn(vec3 d) { vec2 s = d.xy / N_LIQ; return vec3(s, sqrt(max(1.0 - dot(s, s), 0.0))); }
+vec3 ageK(float a) {                                // 0 bright .. 1 heavy tarnish, piecewise linear through the table
+  float x = clamp(a, 0.0, 1.0) * 3.0;
+  return x < 1.0 ? mix(vec3(1.0), AGE_1, x) : x < 2.0 ? mix(AGE_1, AGE_2, x - 1.0) : mix(AGE_2, AGE_3, x - 2.0);
+}
+
+// First-order half-width of the reflected lobe measured along world axis u (spec Section 3.2).
+float lobeWidth(vec3 n, vec3 t, vec3 b, vec3 v, vec3 u, float at, float ab) {
+  float nv = dot(n, v), nu = dot(n, u);
+  float gt = dot(t, v) * nu + nv * dot(t, u), gb = dot(b, v) * nu + nv * dot(b, u);
+  return max(2.0 * length(vec2(at * gt, ab * gb)), 0.003);
+}
+
+// ---------- the environment: only pose values ----------
+vec3 skyGround(vec3 r, Lit k, float wU) {
+  float mu = dot(r, k.U), m = max(mu, 0.0);
+  float g = mix(0.6 * (3.0 - 2.0 * m), 0.428571 * (1.0 + 2.0 * m), k.soft);   // clear (bright horizon) .. overcast (bright zenith); both integrate to ambient
+  vec3 sky = k.A * g;
+  vec3 eg = k.A + k.K * max(dot(k.L, k.U), 0.0);                            // light falling on the ground
+  vec3 gnd = 0.12 * eg * mix(0.5, 1.0, smoothstep(0.0, 0.5, -mu));          // albedo 0.12, darkest just under the horizon
+  return mix(gnd, sky, edge(mu, wU));
+}
+vec3 skyView(vec3 r, Lit k, float wU, float wV) {                         // the world, with you in it
+  vec3 e = skyGround(r, k, wU);
+  vec3 viewer = 0.08 * (k.A + 0.25 * k.K);
+  return mix(e, viewer, edge(dot(r, k.V) - VIEW_COS, wV));
+}
+vec3 envAir(vec3 r, Lit k, float wU, float wZ, float wV, vec3 near) {
+  return mix(near, skyView(r, k, wU, wV), edge(r.z, wZ));                   // below the instrument's plane: what lies beside the part
+}
+vec3 envLiquid(vec3 r, Lit k, float wU, float wZ, float wV, vec3 near) {
+  float s2 = dot(r.xy, r.xy) * N_LIQ * N_LIQ, s2c = min(s2, 0.9999);
+  vec3 ro = vec3(r.xy * (N_LIQ * sqrt(s2c / max(s2, 1e-8))), sqrt(1.0 - s2c));  // out through the glass (Snell)
+  float mag = N_LIQ * max(r.z, 0.0) / max(ro.z, 0.05);                     // angles widen toward the window's edge
+  float c = 1.0 - ro.z, c5 = c * c * c * c * c;
+  vec3 seen = skyView(ro, k, wU * mag, wV * mag) * (0.95 * (1.0 - c5));
+  float wT = max(0.05, wZ);                                                // the step is no sharper than the lobe
+  vec3 tir = k.card * mix(0.06, 0.8, smoothstep(0.53 - wT, 0.53 + wT, r.z));   // beyond the window, total reflection at the glass:
+  vec3 e = mix(tir, seen, edge(r.z - SNELL_Z, wZ));                         // steep rays come back onto the lit card, flat ones the dark wall
+  return mix(near, e, edge(r.z, wZ));                                       // below the card's plane: the card
+}
+
+// ---------- BRDF ----------
+vec3 ggx(vec3 n, vec3 t, vec3 b, vec3 l, vec3 v, float at, float ab, vec3 F0) {   // D*Vis*F*NoL
+  float NoL = dot(n, l);
+  if (NoL <= 0.0) return vec3(0.0);
+  float NoV = max(dot(n, v), 1e-4);
+  vec3 h = l + v; float hh = dot(h, h);
+  if (hh < 1e-8) return vec3(0.0);
+  h *= inversesqrt(hh);
+  float a2 = at * ab;
+  vec3 d = vec3(ab * dot(t, h), at * dot(b, h), a2 * max(dot(n, h), 0.0));
+  float w2 = a2 / dot(d, d);
+  float D = a2 * w2 * w2 / PI;
+  float lv = NoL * length(vec3(at * dot(t, v), ab * dot(b, v), NoV));
+  float ll = NoV * length(vec3(at * dot(t, l), ab * dot(b, l), NoL));
+  float c = 1.0 - clamp(dot(v, h), 0.0, 1.0), c2 = c * c;
+  return D * (0.5 / (lv + ll)) * (F0 + (1.0 - F0) * (c2 * c2 * c)) * NoL;
+}
+vec3 envBRDF(vec3 F0, float rough, float NoV) {                            // Karis 2014
+  vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+  vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+  return F0 * AB.x + AB.y;
+}
+
+vec3 repPoint(vec3 r, vec3 Lc, float sinT) {                         // Karis 2013: the point of a sphere light nearest the reflected ray
+  vec3 c2r = dot(Lc, r) * r - Lc; float cl = length(c2r);
+  return normalize(Lc + c2r * clamp(sinT / max(cl, 1e-5), 0.0, 1.0));
+}
+// ---------- one surface point ----------
+struct Surf {
+  vec3 P;      // position, R (z: height above the glass seat)
+  vec3 n;      // shading normal (with grooves, flutes, engraving)
+  vec3 n0;     // the lacquer's normal (the profile, without grooves)
+  vec3 ne;     // the normal the environment is mirrored in: the shading normal without the engraving's sub-pixel walls
+  float crisp; // 1 polished: sphere lights by representative point (Karis 2013); 0 turned: widened alpha
+  vec3 t;      // along the grooves (circumferential), orthogonal to n
+  vec3 er;     // outward radial direction (for near-field choice)
+  float at, ab;// GGX alphas along / across the grooves
+  float cav;   // 0 open .. 1 deep recess (occlusion and interreflection)
+  float tarn;  // 0..1 tarnish film
+  float verd;  // 0..1 verdigris cover
+  float coat;  // 0..1 lacquer
+  float metal; // 1 brass, 0 a dielectric fill (putty, wax)
+  vec3 alb;    // the fill's albedo
+};
+
+vec3 shade(Surf s, Lit k, float liquid, vec3 nearIn, vec3 nearOut) {
+  vec3 V = liquid > 0.5 ? refrIn(k.V) : k.V;
+  vec3 Lk = liquid > 0.5 ? refrIn(k.L) : k.L;
+  float vis = smoothstep(-0.05, 0.15, k.L.z);                    // no key light from behind the glass
+  vec3 F0 = (liquid > 0.5 ? F0_LIQ : F0_AIR);
+  F0 *= ageK(s.tarn);
+  float rough = 0.10 * s.tarn * s.tarn * s.tarn * s.tarn;         // a thin film stays specular; only heavy oxide hazes
+  float at = min(sqrt(s.at * s.at + rough * rough), 1.0), ab = min(sqrt(s.ab * s.ab + rough * rough), 1.0);   // slopes add in variance
+  vec3 n = s.n, t = s.t, b = cross(n, t);
+  float NoV = max(dot(n, V), 1e-4);
+  vec3 ne = s.ne, te = normalize(t - dot(t, ne) * ne), be = cross(ne, te);
+  vec3 r = reflect(-V, ne), rn = reflect(-V, n);
+  vec3 near = mix(nearIn, nearOut, smoothstep(-0.3, 0.3, dot(r.xy, s.er.xy)));
+  float wU = lobeWidth(ne, te, be, V, k.U, at, ab), wZ = lobeWidth(ne, te, be, V, vec3(0.0, 0.0, 1.0), at, ab), wV = lobeWidth(ne, te, be, V, k.V, at, ab);
+  vec3 Le = liquid > 0.5 ? envLiquid(r, k, wU, wZ, wV, near) : envAir(r, k, wU, wZ, wV, near);
+  Le *= (1.0 - 0.6 * s.cav) * mix(vec3(1.0), F0, s.cav);           // occlusion; the second bounce is F0 deeper
+  vec3 spec = Le * envBRDF(F0, sqrt(sqrt(at * ab)), NoV);
+  float sh = 1.0 - 0.5 * s.cav;
+  float th = 0.005 + 0.667 * max(k.soft - 0.1, 0.0);             // key's angular radius: a clear sun is a small disc
+  float akt = min(at + th / 3.0, 1.0), akb = min(ab + th / 3.0, 1.0);   // crisp 0: alpha widened (Karis eq. 10); 1: the disc by its representative point
+  vec3 lk = normalize(mix(Lk, repPoint(rn, Lk, sin(th)), s.crisp));
+  spec += PI * k.K * vis * sh * mix(1.0, at * ab / (akt * akb), s.crisp) * ggx(n, t, b, lk, V, mix(akt, at, s.crisp), mix(akb, ab, s.crisp), F0);
+  vec3 Lp = LAMP_DIR * LAMP_DIST, ld = Lp - s.P; float dd = dot(ld, ld); ld *= inversesqrt(dd);
+  vec3 El = k.lamp * LAMP_COL * (dot(Lp, Lp) / dd);              // inverse square, 1 x lampColor at the centre
+  vec3 lm = liquid > 0.5 ? refrIn(ld) : ld;
+  float alt = min(at + LAMP_TH / 3.0, 1.0), alb = min(ab + LAMP_TH / 3.0, 1.0);
+  vec3 lq = normalize(mix(lm, repPoint(rn, lm, sin(LAMP_TH)), s.crisp));
+  spec += PI * El * sh * mix(1.0, at * ab / (alt * alb), s.crisp) * ggx(n, t, b, lq, V, mix(alt, at, s.crisp), mix(alb, ab, s.crisp), F0);
+  vec3 Ed = (k.A * (0.5 + 0.5 * n.z) + k.K * vis * max(dot(n, Lk), 0.0) + El * max(dot(n, lm), 0.0)) * (1.0 - 0.6 * s.cav);
+  vec3 col = s.metal * (1.0 - s.verd) * spec + Ed * (s.alb + s.metal * s.tarn * ALB_TARN);
+  col = mix(col, Ed * ALB_VERD + 0.04 * k.A, s.verd);
+  if (s.coat > 0.0) {                                              // lacquer: a clear 4% layer on the profile normal
+    vec3 n0 = s.n0, t0 = normalize(s.t - dot(s.t, n0) * n0), b0 = cross(n0, t0);
+    float NoV0 = max(dot(n0, V), 1e-4), c = 1.0 - NoV0, c5 = c * c * c * c * c;
+    float Fc = COAT_F0 + (1.0 - COAT_F0) * c5;
+    vec3 r0 = reflect(-V, n0);
+    float w0U = lobeWidth(n0, t0, b0, V, k.U, COAT_A, COAT_A), w0Z = lobeWidth(n0, t0, b0, V, vec3(0.0, 0.0, 1.0), COAT_A, COAT_A), w0V = lobeWidth(n0, t0, b0, V, k.V, COAT_A, COAT_A);
+    vec3 near0 = mix(nearIn, nearOut, smoothstep(-0.3, 0.3, dot(r0.xy, s.er.xy)));
+    vec3 L0 = liquid > 0.5 ? envLiquid(r0, k, w0U, w0Z, w0V, near0) : envAir(r0, k, w0U, w0Z, w0V, near0);
+    vec3 cs = L0 * (1.0 - 0.6 * s.cav) * envBRDF(vec3(COAT_F0), 0.173, NoV0);
+    cs += PI * k.K * vis * sh * ggx(n0, t0, b0, Lk, V, min(COAT_A + th / 3.0, 1.0), min(COAT_A + th / 3.0, 1.0), vec3(COAT_F0));
+    cs += PI * El * sh * ggx(n0, t0, b0, lm, V, COAT_A + LAMP_TH / 3.0, COAT_A + LAMP_TH / 3.0, vec3(COAT_F0));
+    col = col * mix(vec3(1.0), COAT_TINT * (1.0 - Fc) * (1.0 - Fc), s.coat) + s.coat * cs;
+  }
+  return col;
+}
+
+// ---------- tone map and encode ----------
+vec3 toneMap(vec3 c) {
+  float m = max(max(c.r, c.g), c.b);
+  if (m <= 1e-6) return vec3(0.0);
+  float mt = m < 0.7 ? m : 0.7 + 0.3 * (1.0 - exp(-(m - 0.7) / 0.3));
+  return mix(c * (mt / m), vec3(mt), 0.5 * smoothstep(1.0, 6.0, m));
+}
+vec3 srgbEncode(vec3 x) {
+  x = clamp(x, 0.0, 1.0);
+  vec3 hi = 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, lo = 12.92 * x;
+  return mix(hi, lo, vec3(lessThan(x, vec3(0.0031308))));
+}
+vec4 finish(vec3 lin, float alpha, Lit k) { return vec4(srgbEncode(toneMap(lin * k.expo)) * alpha, alpha); }
+
+// ---------- the bezel ----------
+float bezelH(float rho) {
+  float x = clamp(rho, 1.0, RIM);
+  float c = 0.8214 * max(x - 1.006, 0.0);                        // throat chamfer, 39.4 deg, facing in
+  float f = 0.026 - 0.0658 * (x - 1.040);                        // turned face, falling 3.8 deg outward
+  float kk = 0.003, hh = max(kk - abs(c - f), 0.0) / kk;
+  float h = min(c, f) - hh * hh * kk * 0.25;                      // rounded inner edge (polynomial smooth-min); the rule lines are in bezel()
+  float y = min(x - 1.131, 0.0318);
+  float roll = -0.002 + sqrt(max(0.001024 - y * y, 0.0));         // step up 0.010, quarter-round roll r 0.032
+  return x < 1.131 ? h : roll;
+}
+
+// mask: engraving coverage at this pixel; gx, gy: its gradient per device pixel (device axes, y up)
+vec4 bezel(vec2 p, float mask, vec2 grad, Lit k) {
+  float d = length(p), px = k.px;
+  float alpha = clamp((RIM - d) / px + 0.5, 0.0, 1.0) * clamp((d - 1.0) / px + 0.5, 0.0, 1.0);
+  if (alpha <= 0.0) return vec4(0.0);
+  vec3 er = vec3(p / max(d, 1e-5), 0.0), et = vec3(-er.y, er.x, 0.0);
+  float fp = px * (abs(er.x) + abs(er.y));                       // the pixel's radial footprint
+  float hm = bezelH(d - fp), hq = bezelH(d - 0.5 * fp), h0 = bezelH(d), hr = bezelH(d + 0.5 * fp), hp = bezelH(d + fp);
+  float s = 0.5 * (hp - hm) / fp;
+  float q0 = 2.0 * (hq - hm) / fp - s, q1 = 2.0 * (h0 - hq) / fp - s, q2 = 2.0 * (hr - h0) / fp - s, q3 = 2.0 * (hp - hr) / fp - s;
+  float varP = 0.25 * (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3);
+  vec3 n0 = normalize(vec3(-s * er.xy, 1.0));
+  vec3 bt = normalize(vec3(er.xy, s));                            // along the profile, outward
+  // zones
+  float w = fp;
+  float zSeam = 1.0 - smoothstep(1.006 - w, 1.006 + w, d);
+  float zThroat = band(d, 1.006, 1.034, w), zCrest = band(d, 1.034, 1.042, w), zFace = band(d, 1.042, 1.131, w);
+  float zRoll = smoothstep(1.131 - w, 1.131 + w, d);
+  // turned grooves on the face: sub-pixel tool marks rendered as a band-limited ripple of the normal
+  const float P = 0.0075, AMP = 0.045;
+  float u = d / P, gi = floor(u), fu = fp / P;
+  float kf = (fu < 1e-3 ? 1.0 : clamp(sin(PI * fu) / (PI * fu), 0.0, 1.0)) * (1.0 - smoothstep(0.3, 0.6, fu));
+  float fj = u - gi, jit = mix(hash11(gi + 71.37), hash11(gi + 72.37), fj * fj * (3.0 - 2.0 * fj));   // tool tilt, continuous across grooves
+  float gs = AMP * (0.45 + 0.55 * hash11(gi)) * sin(2.0 * PI * fj) + 0.015 * (2.0 * jit - 1.0);
+  float varG = zFace * (1.0 - kf * kf) * (0.3 * AMP * AMP + 0.0003);
+  vec3 n = normalize(n0 - zFace * kf * gs * bt);
+  vec3 nEnv = n;
+  // two rule lines, cut V, 45-degree walls: narrower than the slope taps, so they enter only as slope variance and recess
+  float rw = max(0.0025, fp), rule = (0.0025 / rw) * (max(1.0 - abs(d - 1.118) / rw, 0.0) + max(1.0 - abs(d - 1.125) / rw, 0.0));   // area kept when widened to a pixel
+  varP += 0.5 * rule;
+  // engraving: a V-cut, walls at 30 deg at the cut's outer edge (none below about 2x), black wax filling the rest
+  float gl = length(grad);
+  float wall = zFace * smoothstep(0.04, 0.25, gl) * (1.0 - smoothstep(0.3, 0.55, mask)) * (1.0 - smoothstep(0.0033, 0.0038, px));
+  vec2 gd = grad / max(gl, 1e-5);
+  n = normalize(n + wall * 0.577 * vec3(gd, 0.0));
+  float floorE = zFace * smoothstep(0.3, 0.6, mask);
+  vec3 t = normalize(et - dot(et, n) * n);
+  // roughness per zone
+  float at = zThroat * 0.03 + zCrest * 0.03 + zFace * 0.015 + zRoll * 0.03 + zSeam * 0.5;
+  float ab = zThroat * 0.08 + zCrest * 0.06 + zFace * 0.16 + zRoll * 0.06 + zSeam * 0.5;
+  at = mix(at, 0.2, wall); ab = mix(ab, 0.2, wall);
+  ab = sqrt(ab * ab + 2.0 * (varP + varG));
+  // recesses and high points
+  float recess = max(max(zSeam, zThroat * (1.0 - smoothstep(1.006, 1.018, d))), max(rule, max(floorE, 0.6 * band(d, 1.127, 1.131, w))));
+  recess = max(recess, 0.5 * wall);
+  float high = max(zCrest, zRoll * (1.0 - smoothstep(1.131, 1.145, d)));
+  float cav = 0.7 * recess;
+  // wiping follows the turning: the film's unevenness is long round the ring and short across it (noise periodic in angle)
+  float ang = atan(abs(p.y), p.x) * (p.y < 0.0 ? -1.0 : 1.0) / (2.0 * PI) + 0.5;   // atan(p.y, p.x), safe at p.y = -0 (SwiftShader returns 0 there)
+  float nz = 0.65 * mix(0.5, vnoiseP(vec2(d * 70.0 + k.seed, ang * 40.0), 40.0), 1.0 - smoothstep(0.2, 0.45, 70.0 * px))
+           + 0.35 * mix(0.5, vnoiseP(vec2(d * 160.0 + 3.1 * k.seed, ang * 96.0 + 7.0), 96.0), 1.0 - smoothstep(0.2, 0.45, 160.0 * px));
+  float damp = 0.8 + 0.4 * (1.0 - smoothstep(-0.5, 0.5, er.y));  // damp sits low on the metal
+  float tarn = clamp(k.patina * ((1.0 - 0.8 * high) * (0.8 + 0.4 * nz) + 0.9 * recess) * damp, 0.0, 1.0);
+  // verdigris: granular crusts in a few wet places in the recesses, mostly on the low side, only when old
+  float site = smoothstep(0.55, 0.8, damp * vnoise(p * 5.0 + 11.0 + k.seed));
+  float grain = vnoise(p * 120.0 + 5.3 * k.seed); grain = mix(0.5, grain, 1.0 - smoothstep(0.25, 0.5, 120.0 * px));   // 4-px clumps at 3x
+  // where water stands: the seam, the throat's foot, and the meniscus in the step's corner, about as wide as the step is tall (0.010 R)
+  float wet = max(max(zSeam, zThroat * (1.0 - smoothstep(1.006, 1.018, d))), 0.6 * smoothstep(1.121, 1.131, d) * (1.0 - zRoll));
+  float verd = smoothstep(0.55, 0.9, k.patina) * max(wet - floorE - wall, 0.0) * site * smoothstep(0.4, 0.7, grain) * (1.0 - 0.5 * zSeam);
+  tarn = max(tarn, 0.9 * smoothstep(0.0, 0.3, verd));            // a cuprite-brown margin round each crust
+  cav = max(cav, 0.5 * verd);
+  Surf sf;
+  sf.P = vec3(p, h0); sf.n = n; sf.n0 = n0; sf.ne = nEnv; sf.crisp = 1.0 - zFace; sf.t = t; sf.er = er;
+  sf.at = at; sf.ab = ab; sf.cav = cav; sf.tarn = tarn; sf.verd = verd;
+  sf.coat = 0.85 * (1.0 - high) * (1.0 - 0.7 * k.patina) * (1.0 - zSeam);
+  sf.coat = max(sf.coat, floorE);                                 // the wax's own 4 % gloss, on the profile normal
+  sf.metal = 1.0 - max(zSeam, floorE);
+  sf.alb = zSeam * ALB_PUTTY + floorE * ALB_WAX;
+  vec3 wool = NAVY * (k.A + k.K * max(k.L.z, 0.0) + k.lamp * LAMP_COL * LAMP_DIR.z);
+  vec3 bowl = 0.25 * k.card + 0.3 * k.A;
+  vec3 c = shade(sf, k, 0.0, bowl, wool);
+  return finish(c, alpha, k);
+}
+
+// ---------- the crown (immersed, rides on the card) ----------
+float crownH(float rho) {
+  float x = clamp(rho, 0.0, 0.165);
+  float jewel = 0.075762 + sqrt(max(0.00050464 - x * x, 0.0));
+  float sink = 0.092991 - (0.027 - x);
+  float dome = -0.0267 + sqrt(max(0.015055 - x * x, 0.0));
+  float cv = x - 0.099;
+  float cove = 0.0539 - sqrt(max(0.00002809 - cv * cv, 0.0));
+  float bd = x - 0.114;
+  float bead = 0.0515 + sqrt(max(0.0001 - bd * bd, 0.0));
+  float skirt = 0.0515 - 0.809 * (x - 0.131);
+  return x < 0.020 ? jewel : x < 0.027 ? sink : x < 0.094 ? dome : x < 0.104 ? cove : x < 0.124 ? bead : x < 0.131 ? 0.0515
+       : x < 0.155 ? skirt : 0.032084 - (x - 0.155);              // the skirt ends in a polished 45-degree foot chamfer
+}
+float knurl(float u) { return -(1.0 - abs(2.0 * fract(u + 0.5) - 1.0)); }   // straight knurl: one V per unit, sharp ridges at half-units, flanks of slope +-2
+
+// p: crown-local position (R), card = (knurl phase, tilt x, tilt y) in radians
+vec4 crown(vec2 p, vec3 card, Lit k) {
+  float px = k.px, dc = length(p);                               // dc: on the card, where the foot stands
+  float alpha = clamp((0.165 - dc) / px + 0.5, 0.0, 1.0);         // a round foot
+  // contact shadow on the card round the foot: it blocks only the ambient, so the key light fills it on its own side
+  vec3 Lr = refrIn(k.L);
+  float kd = dot(k.K, vec3(0.2126, 0.7152, 0.0722)) * smoothstep(-0.05, 0.15, k.L.z) * max(Lr.z, 0.0);
+  float share = kd / (kd + dot(k.A, vec3(0.2126, 0.7152, 0.0722)) + 1e-3);
+  float facing = max(dot(p / max(dc, 1e-5), normalize(Lr.xy + 1e-4)), 0.0);
+  float ao = 0.5 * (1.0 - smoothstep(0.165, 0.176, dc)) * (1.0 - 0.75 * share * facing) * (1.0 - alpha);
+  if (alpha <= 0.0) return vec4(0.0, 0.0, 0.0, ao);
+  // height parallax: the eye's ray meets the crown at q, not over p (two fixed-point steps), by the card's own rule
+  // (Pose.cardShift: a point D below the glass shows displaced by D * V.xy / V.z), so a part h above the card shows
+  // h * V.xy / V.z less displaced than the card. The outline stays on the card; with the phone tilted the dome slides
+  // against the foot and the foot's wall shows on your side.
+  vec2 sv = k.V.xy / max(k.V.z, 0.2), q = p;
+  for (int i = 0; i < 2; i++) q = p + crownH(length(q)) * sv;
+  float d = length(q);
+  const float NF = 48.0;
+  float th = atan(q.y, q.x), u = (th + card.x) * NF / (2.0 * PI);   // card-frame angle: the card turns clockwise by card.x
+  vec3 er = vec3(q / max(d, 1e-5), 0.0), et = vec3(-er.y, er.x, 0.0);
+  float fp = px * (abs(er.x) + abs(er.y)), ft = px * (abs(et.x) + abs(et.y));
+  float hm = crownH(d - fp), hq = crownH(d - 0.5 * fp), h0 = crownH(d), hr = crownH(d + 0.5 * fp), hp = crownH(d + fp);
+  float s = 0.5 * (hp - hm) / fp;                                  // the 2-px box slope; its variance from four half-pixel slopes
+  float q0 = 2.0 * (hq - hm) / fp - s, q1 = 2.0 * (h0 - hq) / fp - s, q2 = 2.0 * (hr - h0) / fp - s, q3 = 2.0 * (hp - hr) / fp - s;
+  float varB = 0.25 * (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3);
+  // straight knurl in a band of the skirt: tangential slope, box-filtered over the pixel (exact for a constant slope)
+  float depth = 0.0055 * band(d, 0.135, 0.155, fp);              // 48 cut teeth, 30-degree flanks, clear of the land's arris
+  float kU = NF / (2.0 * PI * max(d, 1e-3)), fw = ft * kU;         // footprint in knurl periods
+  float fm = knurl(u - 0.5 * fw), f0 = knurl(u), fpl = knurl(u + 0.5 * fw);
+  float fsl = depth * (fpl - fm) / fw * kU;
+  float t1 = depth * 2.0 * (f0 - fm) / fw * kU, t2 = depth * 2.0 * (fpl - f0) / fw * kU;
+  float varT = 0.25 * (t2 - t1) * (t2 - t1);
+  float zWall = smoothstep(0.165, 0.165 + fp, d);                 // the foot's upright wall, seen only from your side
+  vec3 nl = normalize(mix(vec3(-s * er.xy, 1.0) - fsl * et, vec3(er.xy, 0.1), zWall));
+  vec3 n0l = normalize(mix(vec3(-s * er.xy, 1.0), vec3(er.xy, 0.1), zWall));
+  // the card's rock tilts the crown with it
+  float ca = cos(card.y), sa = sin(card.y), cb = cos(card.z), sb = sin(card.z);
+  vec3 n = vec3(nl.x, ca * nl.y - sa * nl.z, sa * nl.y + ca * nl.z); n = vec3(cb * n.x + sb * n.z, n.y, -sb * n.x + cb * n.z);
+  vec3 n0 = vec3(n0l.x, ca * n0l.y - sa * n0l.z, sa * n0l.y + ca * n0l.z); n0 = vec3(cb * n0.x + sb * n0.z, n0.y, -sb * n0.x + cb * n0.z);
+  vec3 t = normalize(et - dot(et, n) * n);
+  float w = fp;
+  float zJewel = 1.0 - smoothstep(0.020 - w, 0.020 + w, d);
+  float zSink = band(d, 0.020, 0.027, w), zDome = band(d, 0.027, 0.094, w), zCove = band(d, 0.094, 0.104, w);
+  float zBead = band(d, 0.104, 0.124, w), zLand = band(d, 0.124, 0.131, w), zSkirt = band(d, 0.131, 0.135, w);
+  float zKnurl = band(d, 0.135, 0.155, w), zFoot = smoothstep(0.155 - w, 0.155 + w, d);
+  float at = zSink * 0.03 + zDome * 0.025 + zCove * 0.05 + zBead * 0.03 + zLand * 0.035 + zSkirt * 0.035 + zKnurl * 0.06 + zFoot * 0.03 + zJewel * 0.02;
+  float ab = zSink * 0.03 + zDome * 0.025 + zCove * 0.15 + zBead * 0.05 + zLand * 0.25 + zSkirt * 0.25 + zKnurl * 0.12 + zFoot * 0.05 + zJewel * 0.02;
+  at = sqrt(at * at + 2.0 * varT); ab = sqrt(ab * ab + 2.0 * varB);
+  float valley = zKnurl * 0.3 * f0 * f0;                         // occlusion only at the root of the V
+  float recess = max(zCove, max(0.7 * zSink, max(valley, 0.6 * zFoot * smoothstep(0.161, 0.165, d))));
+  float cr = cos(card.x), sr = sin(card.x);
+  float nz = vnoise(vec2(cr * q.x - sr * q.y, sr * q.x + cr * q.y) * 60.0 + 1.7 * k.seed);   // card frame: fixed to the card
+  nz = mix(0.5, nz, 1.0 - smoothstep(0.2, 0.45, 60.0 * px));
+  float tarn = clamp(k.patina * (0.6 + 0.25 * nz + 0.3 * recess), 0.0, 1.0);   // under the liquid and never handled: even, mottled
+  Surf sf;
+  sf.P = vec3(q, CARD_Z + h0); sf.n = n; sf.n0 = n0; sf.ne = n; sf.crisp = 1.0 - zLand - zSkirt; sf.t = t; sf.er = er;
+  sf.at = at; sf.ab = ab; sf.cav = 0.75 * recess; sf.tarn = tarn; sf.verd = 0.0;   // sealed in the bowl: no water, no chloride
+  sf.coat = 0.0; sf.metal = 1.0; sf.alb = vec3(0.0);
+  vec3 c = shade(sf, k, 1.0, 0.3 * k.card, k.card);
+  if (zJewel > 0.0) {                                             // garnet: a dielectric mirror over a red body lit from inside
+    vec3 V = refrIn(k.V), Lk = refrIn(k.L);
+    float NoV = max(dot(n, V), 1e-4);
+    vec3 r = reflect(-V, n), b = cross(n, t);
+    float wZ = lobeWidth(n, t, b, V, vec3(0.0, 0.0, 1.0), 0.02, 0.02), wU = lobeWidth(n, t, b, V, k.U, 0.02, 0.02), wV = lobeWidth(n, t, b, V, k.V, 0.02, 0.02);
+    float vis = smoothstep(-0.05, 0.15, k.L.z);
+    vec3 Lp = LAMP_DIR * LAMP_DIST, ld = normalize(Lp - sf.P); vec3 El = k.lamp * LAMP_COL * (dot(Lp, Lp) / dot(Lp - sf.P, Lp - sf.P));
+    vec2 away = -normalize(Lk.xy + 1e-4);
+    float glow = smoothstep(-0.6, 0.9, dot(q / 0.020, away));
+    vec3 Ein = k.A + k.K * vis * max(Lk.z, 0.0) + El * max(refrIn(ld).z, 0.0);
+    vec3 cj = GARNET * Ein * (0.35 + 1.1 * glow);
+    cj += envLiquid(r, k, wU, wZ, wV, k.card) * envBRDF(vec3(0.077), 0.14, NoV);
+    float thk = 0.005 + 0.667 * max(k.soft - 0.1, 0.0);
+    cj += PI * k.K * vis * ggx(n, t, b, Lk, V, 0.012 + thk / 3.0, 0.012 + thk / 3.0, vec3(0.077));
+    cj += PI * El * ggx(n, t, b, refrIn(ld), V, 0.012 + LAMP_TH / 3.0, 0.012 + LAMP_TH / 3.0, vec3(0.077));
+    c = mix(c, cj, zJewel);
+  }
+  vec4 o = finish(c, alpha, k);
+  return o + vec4(0.0, 0.0, 0.0, ao * (1.0 - alpha));
+}
+
+// ---------- flat facets: pointer blade, pointer eye ring, lubber mark ----------
+// p: device position (R) of this pixel in the compass; nrm: the facet's normal (device);
+// ring: (cx, cy, mid, halfWidth) in R, device -- halfWidth 0 for a flat facet; zl: (height above the seat, liquid 0/1)
+vec4 facet(vec2 p, vec3 nrm, vec4 ring, vec2 zl, Lit k) {
+  vec3 n = normalize(nrm);
+  if (ring.w > 0.0) {
+    vec2 q = p - ring.xy; float dq = length(q);
+    float x = clamp((dq - ring.z) / ring.w, -0.95, 0.95);
+    vec2 rq = q / max(dq, 1e-5);
+    n = normalize(vec3(rq * (x / sqrt(1.0 - x * x)), 1.0));       // half-round section
+  }
+  vec3 t0 = abs(n.z) < 0.999 ? normalize(cross(vec3(0.0, 0.0, 1.0), n)) : vec3(1.0, 0.0, 0.0);
+  Surf sf;
+  sf.P = vec3(p, zl.x); sf.n = n; sf.n0 = n; sf.ne = n; sf.crisp = 0.0; sf.t = t0; sf.er = vec3(normalize(p + 1e-5), 0.0);
+  sf.at = 0.05; sf.ab = 0.05; sf.cav = 0.0; sf.tarn = 0.8 * k.patina; sf.verd = 0.0;
+  sf.coat = zl.y > 0.5 ? 0.0 : 0.6 * (1.0 - 0.7 * k.patina); sf.metal = 1.0; sf.alb = vec3(0.0);
+  vec3 wool = NAVY * (k.A + k.K * max(k.L.z, 0.0) + k.lamp * LAMP_COL * LAMP_DIR.z);
+  vec3 c = zl.y > 0.5 ? shade(sf, k, 1.0, k.card, k.card) : shade(sf, k, 0.0, wool, wool);
+  return finish(c, 1.0, k);
+}
+uniform float uLit[24];
+uniform vec2 uSize;        // this canvas, device px
+uniform float uScale;      // device px per point (S)
+uniform float uRpt;        // R, points
+uniform vec2 uCentre;      // the compass centre in this canvas, points from the top left
+uniform float uPass;       // 0 bezel + lubber mark, 1 crown, 2 pointer
+uniform vec3 uCardP;       // card turn, rock x, rock y (rad)
+uniform float uPtr;        // the pointer's turn on screen, rad clockwise
+uniform vec3 uCardLight;   // for the navy inlay
+uniform sampler2D uMask;   // engraving, white on black, on this canvas's pixel grid (pass 0)
+Lit unpackLit() {
+  Lit k;
+  k.L = normalize(vec3(uLit[0], uLit[1], uLit[2])); k.V = normalize(vec3(uLit[3], uLit[4], uLit[5])); k.U = normalize(vec3(uLit[6], uLit[7], uLit[8]));
+  k.K = vec3(uLit[9], uLit[10], uLit[11]); k.A = vec3(uLit[12], uLit[13], uLit[14]);
+  k.lamp = uLit[15]; k.soft = clamp(uLit[16], 0.0, 1.0); k.expo = uLit[17];
+  k.card = vec3(uLit[18], uLit[19], uLit[20]); k.patina = uLit[21]; k.seed = uLit[22]; k.px = uLit[23];
+  return k;
+}
+float segDist(vec2 p, vec2 a, vec2 b) { vec2 e = b - a; return (e.x * (p.y - a.y) - e.y * (p.x - a.x)) / length(e); }
+float triCov(vec2 p, vec2 a, vec2 b, vec2 c, float px) { return clamp(min(segDist(p, a, b), min(segDist(p, b, c), segDist(p, c, a))) / px + 0.5, 0.0, 1.0); }
+float quadCov(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d, float px) {
+  return clamp(min(min(segDist(p, a, b), segDist(p, b, c)), min(segDist(p, c, d), segDist(p, d, a))) / px + 0.5, 0.0, 1.0);
+}
+vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x + s * v.y, -s * v.x + c * v.y); }   // clockwise on screen
+vec4 over(vec4 dst, vec4 src) { return src + (1.0 - src.a) * dst; }                                            // premultiplied
+void main() {
+  Lit k = unpackLit();
+  vec2 pos = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);              // device px from the top left
+  vec2 p = vec2(pos.x / uScale - uCentre.x, uCentre.y - pos.y / uScale) / uRpt;
+  float px = k.px;
+  vec4 col = vec4(0.0);
+  if (uPass < 0.5) {
+    float d = length(p);
+    if (d > 0.99 && d < RIM + 0.01) {
+      vec2 uv = pos / uSize, e = 1.5 / uSize;                          // bilinear taps 1.5 px out: each averages two pixels
+      float m = texture2D(uMask, uv).g;
+      vec2 g = (1.0 / 3.0) * vec2(texture2D(uMask, uv + vec2(e.x, 0.0)).g - texture2D(uMask, uv - vec2(e.x, 0.0)).g,
+                                  texture2D(uMask, uv - vec2(0.0, e.y)).g - texture2D(uMask, uv + vec2(0.0, e.y)).g);
+      col = bezel(p, m, g, k);
+    }
+    vec2 TL = vec2(-0.0436, 1.096), TR = vec2(0.0436, 1.096), BB = vec2(0.0, 1.032), C = vec2(0.0, 1.0747);
+    float s18 = 0.309, c18 = 0.951;
+    float ct = triCov(p, TR, TL, C, px), cl = triCov(p, TL, BB, C, px), cr = triCov(p, BB, TR, C, px);
+    if (ct > 0.0) col = over(col, facet(p, vec3(0.0, s18, c18), vec4(0.0), vec2(0.03, 0.0), k) * ct);
+    if (cl > 0.0) col = over(col, facet(p, vec3(-0.827 * s18, -0.563 * s18, c18), vec4(0.0), vec2(0.03, 0.0), k) * cl);
+    if (cr > 0.0) col = over(col, facet(p, vec3(0.827 * s18, -0.563 * s18, c18), vec4(0.0), vec2(0.03, 0.0), k) * cr);
+  } else if (uPass < 1.5) {
+    col = crown(p, uCardP, k);
+  } else {
+    vec2 pl = rot(p, -uPtr);                                              // pointer frame
+    float s15 = 0.2588, c15 = 0.9659;
+    float cL = quadCov(pl, vec2(0.0, 0.8649), vec2(-0.0651, 0.1488), vec2(-0.0391, -0.1395), vec2(0.0, -0.1395), px);
+    float cR = quadCov(pl, vec2(0.0, 0.8649), vec2(0.0, -0.1395), vec2(0.0391, -0.1395), vec2(0.0651, 0.1488), px);
+    if (cL > 0.0) col = over(col, facet(p, vec3(rot(vec2(-s15, 0.0), uPtr), c15), vec4(0.0), vec2(CARD_Z + 0.02, 1.0), k) * cL);
+    if (cR > 0.0) col = over(col, facet(p, vec3(rot(vec2(s15, 0.0), uPtr), c15), vec4(0.0), vec2(CARD_Z + 0.02, 1.0), k) * cR);
+    float ci = quadCov(pl, vec2(0.0, 0.744), vec2(-0.0242, 0.3162), vec2(0.0, 0.2511), vec2(0.0242, 0.3162), px);
+    col = over(col, vec4(vec3(0.0667, 0.1098, 0.1804) * uCardLight, 1.0) * ci);
+    vec2 rc = vec2(0.0, -0.1953); float dr = length(pl - rc);
+    float ce = clamp((0.0698 - dr) / px + 0.5, 0.0, 1.0) * clamp((dr - 0.0353) / px + 0.5, 0.0, 1.0);
+    if (ce > 0.0) col = over(col, facet(p, vec3(0.0, 0.0, 1.0), vec4(rot(rc, uPtr), 0.05255, 0.01725), vec2(CARD_Z + 0.02, 1.0), k) * ce);
+  }
+  gl_FragColor = col;
+}
+</script>
+<script>
+'use strict';
+// ===== BinnacleCore, ported from Vector, Attitude, Sky, Lighting and Instrument.swift =====
+const RAD = Math.PI / 180, TAU = Math.PI * 2;
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+function smoothstep(e0, e1, x) { if (e1 === e0) return x < e0 ? 0 : 1; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+const V2 = (x, y) => ({ x, y }), V3 = (x, y, z) => ({ x, y, z }), RGB = (r, g, b) => ({ r, g, b });
+const v2 = {
+  add: (a, b) => V2(a.x + b.x, a.y + b.y), sub: (a, b) => V2(a.x - b.x, a.y - b.y), mul: (a, k) => V2(a.x * k, a.y * k),
+  dot: (a, b) => a.x * b.x + a.y * b.y, len: a => Math.sqrt(a.x * a.x + a.y * a.y),
+  clamped(a, limit) { const l = v2.len(a); return l > limit && l > 0 ? v2.mul(a, limit / l) : a; },
+  norm(a) { const l = v2.len(a); return l > 1e-12 ? v2.mul(a, 1 / l) : V2(0, 0); },
+};
+const v3 = {
+  add: (a, b) => V3(a.x + b.x, a.y + b.y, a.z + b.z), sub: (a, b) => V3(a.x - b.x, a.y - b.y, a.z - b.z),
+  mul: (a, k) => V3(a.x * k, a.y * k, a.z * k), dot: (a, b) => a.x * b.x + a.y * b.y + a.z * b.z,
+  cross: (a, b) => V3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x),
+  len: a => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z), xy: a => V2(a.x, a.y),
+  norm(a) { const l = v3.len(a); return l > 1e-12 ? v3.mul(a, 1 / l) : V3(0, 0, 0); },
+};
+const rgb = {
+  add: (a, b) => RGB(a.r + b.r, a.g + b.g, a.b + b.b), mul: (c, k) => RGB(c.r * k, c.g * k, c.b * k),
+  mix(a, b, t) { t = clamp(t, 0, 1); return RGB(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t); },
+  luma: c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b,
+  clamped: (c, lo, hi) => RGB(clamp(c.r, lo, hi), clamp(c.g, lo, hi), clamp(c.b, lo, hi)),
+};
+function normDeg(d) { if (!Number.isFinite(d)) return 0; const r = d % 360, w = r < 0 ? r + 360 : r; return w >= 360 ? 0 : w; }
+function signedDelta(a, b) { const d = normDeg(b - a); return d >= 180 ? d - 360 : d; }
+class AngleUnwrapper {
+  constructor() { this.value = null; }
+  feed(deg) { if (this.value == null) return (this.value = normDeg(deg)); return (this.value = this.value + signedDelta(this.value, deg)); }
+  reset() { this.value = null; }
+}
+
+class DeviceAttitude {
+  constructor(gravity, heading) {
+    let up = v3.norm(v3.mul(gravity, -1));
+    if (v3.len(up) < 0.5) up = V3(0, 0, 1);
+    const flatten = v => v3.sub(v, v3.mul(up, v3.dot(v, up)));
+    let forward = v3.add(flatten(V3(0, 1, 0)), flatten(V3(0, 0, -1)));
+    if (v3.len(forward) < 1e-6) forward = flatten(V3(0, 1, 0));
+    if (v3.len(forward) < 1e-6) forward = v3.cross(flatten(V3(1, 0, 0)), up);
+    forward = v3.norm(forward);
+    const right = v3.cross(forward, up), r = heading * Math.PI / 180;
+    this.up = up;
+    this.north = v3.sub(v3.mul(forward, Math.cos(r)), v3.mul(right, Math.sin(r)));
+    this.east = v3.add(v3.mul(forward, Math.sin(r)), v3.mul(right, Math.cos(r)));
+  }
+  static flat(heading) { return new DeviceAttitude(V3(0, 0, -1), heading); }
+  toDevice(w) { return v3.add(v3.add(v3.mul(this.east, w.x), v3.mul(this.north, w.y)), v3.mul(this.up, w.z)); }
+  toWorld(d) { return V3(v3.dot(d, this.east), v3.dot(d, this.north), v3.dot(d, this.up)); }
+  get tilt() { return Math.acos(clamp(this.up.z, -1, 1)) * 180 / Math.PI; }
+}
+
+const Sky = (() => {
+  const rad = Math.PI / 180, obliquity = 23.4397 * rad;
+  const days = date => date.getTime() / 1000 / 86400 - 0.5 + 2440588 - 2451545;
+  const rightAscension = (l, b) => Math.atan2(Math.sin(l) * Math.cos(obliquity) - Math.tan(b) * Math.sin(obliquity), Math.cos(l));
+  const declination = (l, b) => Math.asin(Math.sin(b) * Math.cos(obliquity) + Math.cos(b) * Math.sin(obliquity) * Math.sin(l));
+  const siderealTime = (d, lw) => rad * (280.16 + 360.9856235 * d) - lw;
+  function sunCoords(d) {
+    const m = rad * (357.5291 + 0.98560028 * d);
+    const centre = rad * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m));
+    const l = m + centre + rad * 102.9372 + Math.PI;
+    return { ra: rightAscension(l, 0), dec: declination(l, 0), dist: 149598000 };
+  }
+  function moonCoords(d) {
+    const L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.229350 * d);
+    const l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F);
+    return { ra: rightAscension(l, b), dec: declination(l, b), dist: 385001 - 20905 * Math.cos(M) };
+  }
+  function horizontal(e, d, c) {
+    const lw = rad * -c.longitude, phi = rad * c.latitude, H = siderealTime(d, lw) - e.ra;
+    const altitude = Math.asin(Math.sin(phi) * Math.sin(e.dec) + Math.cos(phi) * Math.cos(e.dec) * Math.cos(H));
+    const fromSouth = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(e.dec) * Math.cos(phi));
+    return { azimuth: normDeg(fromSouth / rad + 180), altitude: altitude / rad };
+  }
+  return {
+    direction(p) { const az = p.azimuth * Math.PI / 180, alt = p.altitude * Math.PI / 180; return V3(Math.cos(alt) * Math.sin(az), Math.cos(alt) * Math.cos(az), Math.sin(alt)); },
+    sun(date, c) { const d = days(date); return horizontal(sunCoords(d), d, c); },
+    moon(date, c) { const d = days(date); return horizontal(moonCoords(d), d, c); },
+    moonIllumination(date) {
+      const d = days(date), s = sunCoords(d), m = moonCoords(d);
+      const cosPhi = Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra);
+      const phi = Math.acos(clamp(cosPhi, -1, 1));
+      const inc = Math.atan2(s.dist * Math.sin(phi), m.dist - s.dist * Math.cos(phi));
+      return (1 + Math.cos(inc)) / 2;
+    },
+  };
+})();
+
+const makeLighting = o => ({ ...o, key: v3.norm(o.key) });
+const LAMP_DIR = v3.norm(V3(-0.55, 0.62, 0.56)), LAMP_COLOR = RGB(1.0, 0.71, 0.42);
+const Lighting = {
+  studio: makeLighting({ key: V3(-0.45, 0.55, 0.70), keyColor: RGB(1.0, 0.95, 0.87), keyIntensity: 0.85, softness: 0.35,
+    ambient: RGB(0.30, 0.31, 0.34), lamp: 0, phase: 'day', sunAltitude: 45 }),
+  sky(date, c) {
+    const sun = Sky.sun(date, c), h = sun.altitude, sources = [];
+    const sunStrength = smoothstep(-1.5, 2, h) * (0.45 + 0.55 * smoothstep(2, 15, h));
+    const low = rgb.mix(RGB(1.0, 0.56, 0.30), RGB(1.0, 0.80, 0.56), smoothstep(0, 6, h));
+    sources.push([Sky.direction(sun), rgb.mix(low, RGB(1.0, 0.96, 0.90), smoothstep(6, 22, h)), sunStrength, 0.05]);
+    const glow = smoothstep(-10, -3, h) * (1 - smoothstep(-0.5, 6, h)) * 0.30;
+    sources.push([Sky.direction({ azimuth: sun.azimuth, altitude: 16 }), RGB(0.64, 0.62, 0.88), glow, 0.8]);
+    const moon = Sky.moon(date, c), lit = Sky.moonIllumination(date);
+    const moonStrength = (1 - smoothstep(-8, 0, h)) * smoothstep(-1, 8, moon.altitude) * (0.06 + 0.30 * lit);
+    sources.push([Sky.direction(moon), RGB(0.76, 0.83, 0.98), moonStrength, 0.1]);
+    sources.push([V3(0, 0, 1), RGB(0.56, 0.63, 0.82), 0.07, 1]);
+    let direction = V3(0, 0, 0), color = RGB(0, 0, 0), softness = 0, total = 0;
+    for (const [d, col, s, so] of sources) { direction = v3.add(direction, v3.mul(d, s)); color = rgb.add(color, rgb.mul(col, s)); softness += so * s; total += s; }
+    const key = v3.len(direction) > 1e-6 ? v3.norm(direction) : V3(0, 0, 1);
+    const dayness = smoothstep(-6, 10, h);
+    const phase = h >= 12 ? 'day' : (h >= -1 ? 'lowSun' : (h >= -6 ? 'twilight' : 'night'));
+    return makeLighting({ key, keyColor: rgb.mul(color, 1 / total), keyIntensity: Math.min(1, total), softness: softness / total,
+      ambient: rgb.mix(RGB(0.09, 0.11, 0.16), RGB(0.32, 0.34, 0.38), dayness), lamp: 1 - smoothstep(-6, 3, h), phase, sunAltitude: h });
+  },
+  mixed(a, b, t) {
+    t = clamp(t, 0, 1);
+    const lerp = (x, y) => x + (y - x) * t;
+    let blended = v3.add(v3.mul(a.key, 1 - t), v3.mul(b.key, t));
+    if (v3.len(blended) < 1e-6) blended = V3(0, 0, 1);
+    return makeLighting({ key: blended, keyColor: rgb.mix(a.keyColor, b.keyColor, t), keyIntensity: lerp(a.keyIntensity, b.keyIntensity),
+      softness: lerp(a.softness, b.softness), ambient: rgb.mix(a.ambient, b.ambient, t), lamp: lerp(a.lamp, b.lamp),
+      phase: t < 0.5 ? a.phase : b.phase, sunAltitude: lerp(a.sunAltitude, b.sunAltitude) });
+  },
+};
+
+const standardTuning = () => ({ cardFrequency: 3.4, cardDamping: 0.55, bowlCoupling: 0.35, pointerFrequency: 6.0, pointerDamping: 0.75,
+  tiltFrequency: 7.0, tiltDamping: 0.32, tiltCoupling: 0.5, maxTilt: 8.0, domeRatio: 1.8, bubbleFrequency: 7.0, bubbleDamping: 1.15,
+  bubbleRadius: 0.0, restSettle: 2.5, cardDepth: 0.05, floorDepth: 0.10 });
+const calmTuning = () => Object.assign(standardTuning(), { cardDamping: 1, bowlCoupling: 0, pointerDamping: 1, tiltCoupling: 0, maxTilt: 0,
+  bubbleDamping: 1.6, cardDepth: 0, floorDepth: 0 });
+
+// Pose helpers (Instrument.Pose's computed properties).
+const lightAngle = p => -Math.atan2(p.light.y, p.light.x) * 180 / Math.PI;
+const shadowOf = (p, height) => v2.clamped(v2.mul(v3.xy(p.light), -height / Math.max(p.light.z, 0.3)), 2.5 * height);
+function visiblyDifferent(a, o) {
+  const far = (x, y, e) => Math.abs(x - y) > e, far2 = (p, q, e) => v2.len(v2.sub(p, q)) > e;
+  const farC = (p, q, e) => far(p.r, q.r, e) || far(p.g, q.g, e) || far(p.b, q.b, e);
+  if ((a.pointer == null) !== (o.pointer == null)) return true;
+  if (a.pointer != null && o.pointer != null && far(a.pointer, o.pointer, 0.01)) return true;
+  return far(a.card, o.card, 0.01) || far2(a.cardTilt, o.cardTilt, 0.01)
+    || far2(a.cardShift, o.cardShift, 0.0005) || far2(a.floorShift, o.floorShift, 0.0005)
+    || far2(a.bubble, o.bubble, 0.0005) || far(a.bubbleRadius, o.bubbleRadius, 0.0005)
+    || v3.len(v3.sub(a.light, o.light)) > 0.0005 || v3.len(v3.sub(a.eye, o.eye)) > 0.0005 || v3.len(v3.sub(a.up, o.up)) > 0.0005
+    || far2(a.glint, o.glint, 0.0005) || far(a.glintStrength, o.glintStrength, 0.003) || far(a.glintSize, o.glintSize, 0.0005)
+    || far(a.rimAngle, o.rimAngle, 0.05) || far(a.rimCatch, o.rimCatch, 0.003)
+    || far(a.sheenAngle, o.sheenAngle, 0.05) || far(a.sheenContrast, o.sheenContrast, 0.003)
+    || farC(a.cardLight, o.cardLight, 0.003) || farC(a.brassLight, o.brassLight, 0.003)
+    || farC(a.keyColor, o.keyColor, 0.003) || farC(a.ambient, o.ambient, 0.003)
+    || far(a.keyIntensity, o.keyIntensity, 0.003) || far(a.softness, o.softness, 0.003)
+    || far(a.lamp, o.lamp, 0.003) || far(a.shadowStrength, o.shadowStrength, 0.003);
+}
+
+function compose({ card, pointer, attitude, eyeShift, lighting, bubble, bubbleRadius, tilt = V2(0, 0), depths = [0, 0], domeRatio = 1.8 }) {
+  const light = v3.norm(attitude.toDevice(lighting.key));
+  const eye = v3.norm(V3(eyeShift.x, eyeShift.y, 1));
+  const half = v3.norm(v3.add(light, eye));
+  const curvature = 1 / Math.max(domeRatio, 0.1);
+  let glint = V2(0, 0), glintStrength = 0, reach = 2.0;
+  if (half.z > 0.05) {
+    glint = v2.mul(v3.xy(half), 1 / (half.z * curvature));
+    reach = v2.len(glint);
+    const onGlass = 1 - smoothstep(0.9, 1.15, reach), grazing = 1 - Math.max(0, v3.dot(half, eye));
+    glintStrength = lighting.keyIntensity * smoothstep(0, 0.2, light.z) * onGlass * (1 - 0.6 * lighting.softness) * (0.6 + 0.4 * Math.min(1, grazing * 4));
+    glint = v2.clamped(glint, 1.2);
+  }
+  const rimAngle = -Math.atan2(half.y, half.x) * 180 / Math.PI;
+  const rimCatch = lighting.keyIntensity * smoothstep(-0.05, 0.15, light.z) * smoothstep(0.75, 1.25, reach)
+    * smoothstep(0.02, 0.2, v2.len(v3.xy(half))) * (1 - 0.5 * lighting.softness);
+  const along = v3.xy(half);
+  const facing = Math.max(0, light.z);
+  const key = rgb.mul(lighting.keyColor, lighting.keyIntensity * facing);
+  const lamp = rgb.mul(LAMP_COLOR, lighting.lamp * Math.max(0, LAMP_DIR.z));
+  const brassKey = rgb.mul(lighting.keyColor, lighting.keyIntensity * (0.35 + 0.65 * facing));
+  const shadowStrength = lighting.keyIntensity * facing / (lighting.keyIntensity * facing + rgb.luma(lighting.ambient) + 0.05);
+  return {
+    card, pointer, cardTilt: tilt, cardShift: v2.mul(eyeShift, depths[0]), floorShift: v2.mul(eyeShift, depths[1]),
+    bubble, bubbleRadius, light, eye, up: attitude.up, keyColor: lighting.keyColor, keyIntensity: lighting.keyIntensity,
+    softness: lighting.softness, ambient: lighting.ambient, lamp: lighting.lamp,
+    glint, glintStrength: clamp(glintStrength, 0, 1), glintSize: 0.07 + 0.45 * lighting.softness,
+    rimAngle, rimCatch: clamp(rimCatch, 0, 1),
+    sheenAngle: -Math.atan2(along.y, along.x) * 180 / Math.PI, sheenContrast: smoothstep(0.03, 0.55, v2.len(along)),
+    cardLight: rgb.clamped(rgb.add(rgb.add(lighting.ambient, key), lamp), 0.62, 1.15),
+    brassLight: rgb.clamped(rgb.add(rgb.add(rgb.mul(lighting.ambient, 0.9), brassKey), rgb.mul(lamp, 0.25)), 0.5, 1.15),
+    shadowStrength: clamp(shadowStrength, 0, 1),
+  };
+}
+const stillPose = (card, pointer, lighting = Lighting.studio) => compose({ card, pointer: pointer == null ? null : card + pointer,
+  attitude: DeviceAttitude.flat(0), eyeShift: V2(0, 0), lighting, bubble: V2(0, 0), bubbleRadius: 0 });
+
+class Instrument {
+  constructor(tuning = standardTuning(), startingSwing = 0) {
+    this.tuning = tuning; this.cardAngle = startingSwing; this.cardRate = 0;
+    this.pointerAngle = null; this.pointerRate = 0; this.pointerTarget = null; this.bearingUnwrapper = new AngleUnwrapper();
+    this.tilt = V2(0, 0); this.tiltRate = V2(0, 0);
+    this.bubble = null; this.bubbleRate = V2(0, 0); this.bubbleTarget = V2(0, 0);
+    this.headingUnwrapper = new AngleUnwrapper(); this.lastHeading = null; this.lastUp = null; this.restingUp = null;
+    this.bowlRate = 0; this.lastEyeShift = V2(0, 0);
+  }
+  static bubbleRadius(patina) { if (!(patina >= 0.12)) return 0; return 0.016 + 0.022 * smoothstep(0.12, 0.9, patina); }
+
+  step(input, rawDT) {
+    const dt = Number.isFinite(rawDT) ? clamp(rawDT, 0, 0.1) : 0;
+    const t = input.calm ? calmTuning() : { ...this.tuning };
+    t.bubbleRadius = this.tuning.bubbleRadius;
+    const rad = Math.PI / 180;
+    const heading = this.headingUnwrapper.feed(input.heading);
+    const attitude = new DeviceAttitude(input.gravity ?? V3(0, 0, -1), input.heading);
+    const up = attitude.up;
+    // How fast the bowl is turning about the vertical, clockwise seen from above.
+    let turn = 0;
+    if (input.rotationRate) turn = -v3.dot(input.rotationRate, up) / rad;
+    else if (this.lastHeading != null && dt > 0) turn = (heading - this.lastHeading) / dt;
+    this.lastHeading = heading;
+    if (dt > 0) this.bowlRate += (turn - this.bowlRate) * (1 - Math.exp(-dt / 0.06));
+    // How fast the bowl is tipping, about the screen's own axes.
+    let tipping = V2(0, 0);
+    if (input.rotationRate) tipping = v2.mul(v3.xy(input.rotationRate), 1 / rad);
+    else if (this.lastUp && dt > 0) tipping = v2.mul(v3.xy(v3.mul(v3.cross(this.lastUp, up), -1 / dt)), 1 / rad);
+    this.lastUp = up;
+    if (input.bearing != null) {
+      const target = this.bearingUnwrapper.feed(input.bearing);
+      this.pointerTarget = target;
+      if (this.pointerAngle == null) { this.pointerAngle = target; this.pointerRate = 0; }
+    } else { this.pointerAngle = null; this.pointerTarget = null; this.pointerRate = 0; this.bearingUnwrapper.reset(); }
+    const rim = Math.max(0, 0.95 - t.bubbleRadius);
+    this.bubbleTarget = v2.clamped(v2.mul(v3.xy(up), t.domeRatio), rim);
+    if (this.bubble == null) this.bubble = this.bubbleTarget;
+    if (dt > 0) {
+      const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+      for (let i = 0; i < steps; i++) this.integrate(h, t, rad, tipping, rim);
+    }
+    let rest;
+    if (this.restingUp && dt > 0) rest = v3.norm(v3.add(this.restingUp, v3.mul(v3.sub(up, this.restingUp), 1 - Math.exp(-dt / Math.max(t.restSettle, 0.01)))));
+    else rest = this.restingUp ?? up;
+    // Only a real gravity reading may become the remembered grip (as the core): a frame before the first
+    // sample would otherwise seed it with a flat phone, and the view would slide once the real tilt arrives.
+    this.restingUp = input.gravity == null ? null : rest;
+    const eyeShift = input.calm ? V2(0, 0) : v2.clamped(v2.mul(v3.xy(v3.sub(up, rest)), 1 / Math.max(up.z, 0.4)), 0.35);
+    this.lastEyeShift = eyeShift;
+    const lit = input.calm ? new DeviceAttitude(v3.mul(rest, -1), input.heading) : attitude;
+    const screenCard = this.cardAngle - heading;
+    return compose({ card: screenCard, pointer: this.pointerAngle == null ? null : screenCard + this.pointerAngle, attitude: lit, eyeShift,
+      lighting: input.lighting, bubble: this.bubble ?? this.bubbleTarget, bubbleRadius: t.bubbleRadius, tilt: this.tilt,
+      depths: [t.cardDepth, t.floorDepth], domeRatio: t.domeRatio });
+  }
+
+  knock(point) {
+    const p = v2.clamped(point, 1);
+    this.cardRate += 10 * p.x + 5;
+    this.tiltRate = v2.add(this.tiltRate, v2.mul(V2(-p.y, p.x), 55));
+    let away = v2.norm(v2.sub(this.bubble ?? this.bubbleTarget, p));
+    if (v2.len(away) === 0) away = V2(0, -1);
+    this.bubbleRate = v2.add(this.bubbleRate, v2.mul(away, 0.6));
+  }
+
+  get isAtRest() {
+    const rad = Math.PI / 180;
+    const pointerSettled = this.pointerAngle == null || this.pointerTarget == null
+      || (Math.abs(this.pointerAngle - this.pointerTarget) < 0.05 && Math.abs(this.pointerRate) < 0.2);
+    const bubbleSettled = v2.len(v2.sub(this.bubble ?? this.bubbleTarget, this.bubbleTarget)) < 0.002 && v2.len(this.bubbleRate) < 0.005;
+    return Math.abs(this.cardRate) < 0.2 && Math.abs(Math.sin(this.cardAngle * rad)) < 0.002 && Math.cos(this.cardAngle * rad) > 0
+      && pointerSettled && v2.len(this.tilt) < 0.05 && v2.len(this.tiltRate) < 0.3 && bubbleSettled
+      && Math.abs(this.bowlRate) < 0.5 && v2.len(this.lastEyeShift) < 0.002;
+  }
+
+  integrate(h, t, rad, tipping, rim) {
+    // The card: magnet torque as the sine of the error, liquid drag partly relative to the bowl.
+    const w0 = t.cardFrequency;
+    const alpha = -w0 * w0 * Math.sin(this.cardAngle * rad) - 2 * t.cardDamping * w0 * (this.cardRate - t.bowlCoupling * this.bowlRate) * rad;
+    this.cardRate += alpha / rad * h;
+    this.cardAngle += this.cardRate * h;
+    if (this.pointerTarget != null && this.pointerAngle != null) {
+      const wp = t.pointerFrequency;
+      const acc = -wp * wp * (this.pointerAngle - this.pointerTarget) - 2 * t.pointerDamping * wp * this.pointerRate;
+      this.pointerRate += acc * h;
+      this.pointerAngle = this.pointerAngle + this.pointerRate * h;
+    }
+    if (t.maxTilt > 0) {
+      const wt = t.tiltFrequency;
+      const acc = v2.sub(v2.mul(this.tilt, -wt * wt), v2.mul(v2.add(this.tiltRate, v2.mul(tipping, t.tiltCoupling)), 2 * t.tiltDamping * wt));
+      this.tiltRate = v2.add(this.tiltRate, v2.mul(acc, h));
+      this.tilt = v2.add(this.tilt, v2.mul(this.tiltRate, h));
+      if (v2.len(this.tilt) > t.maxTilt) {
+        const n = v2.norm(this.tilt); this.tilt = v2.mul(n, t.maxTilt);
+        const outward = v2.dot(this.tiltRate, n); if (outward > 0) this.tiltRate = v2.sub(this.tiltRate, v2.mul(n, outward));
+      }
+    } else { this.tilt = V2(0, 0); this.tiltRate = V2(0, 0); }
+    if (this.bubble != null) {
+      const wb = t.bubbleFrequency;
+      const acc = v2.sub(v2.mul(v2.sub(this.bubble, this.bubbleTarget), -wb * wb), v2.mul(this.bubbleRate, 2 * t.bubbleDamping * wb));
+      this.bubbleRate = v2.add(this.bubbleRate, v2.mul(acc, h));
+      let b = v2.add(this.bubble, v2.mul(this.bubbleRate, h));
+      if (v2.len(b) > rim) {
+        const n = v2.norm(b); b = v2.mul(n, rim);
+        const outward = v2.dot(this.bubbleRate, n); if (outward > 0) this.bubbleRate = v2.sub(this.bubbleRate, v2.mul(n, outward));
+      }
+      this.bubble = b;
+    }
+  }
+}
+
+// ===== Drawing: the look of design/mock.html, lit by the pose as in the app's rendering spec =====
+const P = { navy: '#111C2E', navyDeep: '#070D16', ivory: '#ECE3CE', ivoryShade: '#D6C9AE', ink: '#1A1917', rose: '#3B362E', roseLight: '#6A6256',
+  brassLight: '#EAD59D', brass: '#B89458', brassDark: '#71542E', brassDeep: '#3D2B16', verdigris: '#529581', verdigrisLight: '#80B7A3', signal: '#B23B2E' };
+const SERIF = 'Charter, "Bitstream Charter", "Charis SIL", Georgia, serif';
+const hex3 = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgba = (h, a) => `rgba(${hex3(h).join(',')},${a})`;
+const mixHex = (a, b, t) => { const A = hex3(a), B = hex3(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+const cssRGB = (c, a = 1) => { const k = x => Math.round(clamp(x, 0, 1) * 255); return `rgba(${k(c.r)},${k(c.g)},${k(c.b)},${a})`; };
+const circ = (g, x, y, r) => { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); };
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+const M = (1n << 64n) - 1n;
+class Seeded {
+  constructor(seed) { this.s = (BigInt(seed) + 0x9E3779B97F4A7C15n) & M; }
+  next() { this.s = (this.s + 0x9E3779B97F4A7C15n) & M; let z = this.s; z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & M; z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & M; return z ^ (z >> 31n); }
+  unit() { return Number(this.next() >> 11n) / 2 ** 53; }
+}
+
+let S = 1, G = null;                      // backing scale and geometry (CSS px)
+const sprites = { discs: new Map() };
+
+// A canvas whose centre is the origin, in CSS px.
+function pad(w, h) { const c = mk(w * S, h * S), g = c.getContext('2d'); g.setTransform(S, 0, 0, S, c.width / 2, c.height / 2); return { c, g, w, h }; }
+// Blur via an offscreen shape's shadow: works where ctx.filter doesn't (older Safari).
+function shadowDraw(g, blur, color, fn) {
+  const m = g.getTransform(), OFF = 30000;
+  g.save(); g.shadowColor = color; g.shadowBlur = 2 * blur * Math.hypot(m.a, m.b); g.shadowOffsetX = OFF;
+  g.setTransform(m.a, m.b, m.c, m.d, m.e - OFF, m.f); fn(g); g.restore();
+}
+function blurredShape(w, h, blur, fn) {
+  const p = Math.ceil(blur * 3) + 2, s = pad(w + 2 * p, h + 2 * p);
+  shadowDraw(s.g, blur, '#000', g => { g.fillStyle = '#000'; g.strokeStyle = '#000'; fn(g); });
+  return s;
+}
+function disc(radius, blur) {
+  const key = `${radius.toFixed(1)}|${(Math.round(blur * 4) / 4).toFixed(2)}`;
+  let s = sprites.discs.get(key);
+  if (!s) { if (sprites.discs.size > 24) sprites.discs.clear(); s = blurredShape(2 * radius, 2 * radius, Math.round(blur * 4) / 4, g => { circ(g, 0, 0, radius); g.fill(); }); sprites.discs.set(key, s); }
+  return s;
+}
+const stamp = (g, s, x, y, alpha = 1) => { g.globalAlpha = alpha; g.drawImage(s.c, x - s.w / 2, y - s.h / 2, s.w, s.h); g.globalAlpha = 1; };
+
+function drawCard(ctx, r) {
+  const face = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  face.addColorStop(0, P.ivory); face.addColorStop(0.5, P.ivory); face.addColorStop(1, P.ivoryShade);
+  ctx.fillStyle = face; circ(ctx, 0, 0, r); ctx.fill();
+  ctx.strokeStyle = P.ink;
+  ctx.lineWidth = r * 0.008; circ(ctx, 0, 0, r * 0.975); ctx.stroke();
+  ctx.lineWidth = r * 0.005; circ(ctx, 0, 0, r * 0.875); ctx.stroke();
+  ctx.strokeStyle = rgba(P.ink, 0.5); ctx.lineWidth = r * 0.004; circ(ctx, 0, 0, r * 0.69); ctx.stroke();
+  for (let deg = 0; deg < 360; deg += 2) {
+    const a = deg * RAD, len = deg % 30 === 0 ? 0.09 : (deg % 10 === 0 ? 0.065 : 0.035), outer = r * 0.975, inner = r * (0.975 - len);
+    ctx.strokeStyle = P.ink; ctx.lineWidth = r * (deg % 30 === 0 ? 0.011 : deg % 10 === 0 ? 0.007 : 0.004);
+    ctx.beginPath(); ctx.moveTo(Math.sin(a) * inner, -Math.cos(a) * inner); ctx.lineTo(Math.sin(a) * outer, -Math.cos(a) * outer); ctx.stroke();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let deg = 30; deg < 360; deg += 30) {
+    if (deg % 90 === 0) continue;
+    ctx.save(); ctx.rotate(deg * RAD); ctx.font = `500 ${r * 0.068}px ${SERIF}`; ctx.fillStyle = P.ink; ctx.fillText(String(deg), 0, -r * 0.80); ctx.restore();
+  }
+  const point = (deg, length, width, dark) => {
+    ctx.save(); ctx.rotate(deg * RAD);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -length); ctx.lineTo(-width, -width); ctx.closePath(); ctx.fillStyle = dark; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -length); ctx.lineTo(width, -width); ctx.closePath(); ctx.fillStyle = P.ivory; ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(0.5, r * 0.004); ctx.stroke(); ctx.restore();
+  };
+  for (let i = 1; i < 16; i += 2) point(i * 22.5, r * 0.34, r * 0.04, P.roseLight);
+  for (let i = 0; i < 4; i++) point(45 + i * 90, r * 0.46, r * 0.065, P.roseLight);
+  for (let i = 0; i < 4; i++) point(i * 90, r * 0.60, r * 0.085, i === 0 ? P.signal : P.rose);
+  [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']].forEach(([deg, l]) => {
+    ctx.save(); ctx.rotate(deg * RAD); ctx.font = `700 ${r * 0.13}px ${SERIF}`; ctx.fillStyle = deg === 0 ? P.signal : P.ink; ctx.fillText(l, 0, -r * 0.775); ctx.restore();
+  });
+  ctx.fillStyle = P.ivory; circ(ctx, 0, 0, r * 0.05); ctx.fill(); ctx.strokeStyle = P.ink; ctx.lineWidth = r * 0.006; ctx.stroke();
+}
+
+const POINTER_LEFT = [[0, -0.93], [-0.07, -0.16], [-0.042, 0.15], [0, 0.15]], POINTER_RIGHT = POINTER_LEFT.map(([x, y]) => [-x, y]);
+const poly = (g, r, pts) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * r, y * r) : g.moveTo(x * r, y * r)); g.closePath(); };
+const eyeRing = (g, r) => { g.beginPath(); g.arc(0, 0.21 * r, 0.075 * r, 0, TAU); g.arc(0, 0.21 * r, 0.038 * r, 0, TAU, true); };
+// bevel −1 lights the left facet, +1 the right (the sine of the angle from the pointer's axis to the light).
+function drawPointer(g, r, bevel) {
+  const hair = Math.max(0.7, r * 0.007);
+  eyeRing(g, r);
+  const eg = g.createLinearGradient(-0.075 * r, 0.135 * r, 0.075 * r, 0.285 * r); eg.addColorStop(0, P.brassLight); eg.addColorStop(1, P.brassDark);
+  g.fillStyle = eg; g.fill(); g.strokeStyle = P.brassDeep; g.lineWidth = hair; g.stroke();
+  for (const [pts, k, sgn] of [[POINTER_LEFT, (1 - bevel) / 2, -1], [POINTER_RIGHT, (1 + bevel) / 2, 1]]) {
+    poly(g, r, pts);
+    const lg = g.createLinearGradient(sgn * 0.07 * r, 0, 0, 0); lg.addColorStop(0, mixHex(P.brassDark, P.brassLight, k)); lg.addColorStop(1, P.brass);
+    g.fillStyle = lg; g.fill(); g.stroke();
+  }
+  poly(g, r, [[0, -0.80], [-0.026, -0.34], [0, -0.27], [0.026, -0.34]]); g.fillStyle = P.navy; g.fill();
+}
+
+// The bezel's lettering, round the ring on 0.93 r (as the app's ArcText). 'engraved' is the painted fallback's
+// look; 'mask' is white glyphs only, the coverage the brass shader reads the cut from (spec Section 8).
+function arcText(g, r, text, top, style) {
+  const fs = Math.max(5, r * 0.05), glyphs = [...text], step = (fs * 0.86 / (r * 0.93)) * 180 / Math.PI, span = step * (glyphs.length - 1);
+  glyphs.forEach((ch, i) => {
+    const along = -span / 2 + step * i, theta = top ? along : 180 - along, turn = top ? theta : theta - 180, t = theta * RAD;
+    g.save(); g.translate(r * 0.93 * Math.sin(t), -r * 0.93 * Math.cos(t)); g.rotate(turn * RAD);
+    g.font = `600 ${fs}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (style === 'mask') { g.fillStyle = '#fff'; g.fillText(ch, 0, 0); }
+    else { g.fillStyle = rgba(P.brassLight, 0.7); g.fillText(ch, 0, 0.6); g.fillStyle = rgba(P.brassDeep, 0.82); g.fillText(ch, 0, 0); }
+    g.restore();
+  });
+}
+const BEZEL_TOP = serial => 'BINNACLE  ·  No. ' + String(serial).padStart(4, '0'), BEZEL_BOTTOM = 'TRUE BEARING TO THE NEAREST PINT';
+const SERIAL = 417;
+const useBrass = () => !!(brass && !brass.lost);
+
+function buildStatic() {
+  const { r, R, u } = G, patina = state.patina, serial = SERIAL;
+  sprites.discs.clear(); sprites.pointer = null; sprites.pointerShadow = null; sprites.crownShadow = null; outerDrawn = null;
+  if (useBrass()) {
+    // The bezel pass (spec 9.3): a square about 2r across on the view canvas's own pixel grid, so the turning
+    // grooves and the letters' walls land 1:1 on device pixels. The engraving mask shares that grid.
+    const ox = G.cx * S - r * S, oy = G.cy * S - r * S, ix = Math.floor(ox), iy = Math.floor(oy);
+    const side = Math.ceil(2 * r * S) + 2, fx = ox - ix, fy = oy - iy;
+    const mask = mk(side, side), mg = mask.getContext('2d');
+    mg.fillStyle = '#000'; mg.fillRect(0, 0, side, side);
+    mg.setTransform(S, 0, 0, S, r * S + fx, r * S + fy);
+    arcText(mg, r, BEZEL_TOP(serial), true, 'mask'); arcText(mg, r, BEZEL_BOTTOM, false, 'mask');
+    brass.setMask(mask);
+    sprites.bezelPass = { side, ix, iy, centre: V2((r * S + fx) / S, (r * S + fy) / S) };
+    // The pointer pass (1.6 r square) and the crown pass (0.40 R square), centred on the pivot.
+    sprites.pointerPass = Math.ceil(1.6 * r * S); sprites.crownPass = Math.ceil(0.4 * R * S);
+    brass.reserve(Math.max(side, sprites.pointerPass, sprites.crownPass));
+    sprites.spun = null; sprites.bezel = null;
+  } else buildPaintedBezel(r, patina, serial);
+  // The bowl: navy to black, with a soft dark ring where it meets the wall.
+  const bowl = pad(2 * R, 2 * R), bg = bowl.g.createRadialGradient(0, 0, 0, 0, 0, R);
+  bg.addColorStop(0, P.navy); bg.addColorStop(0.5, P.navyDeep); bg.addColorStop(1, '#000');
+  bowl.g.fillStyle = bg; circ(bowl.g, 0, 0, R); bowl.g.fill();
+  bowl.g.save(); circ(bowl.g, 0, 0, R); bowl.g.clip();
+  shadowDraw(bowl.g, 5 * u, 'rgba(0,0,0,0.75)', gg => { gg.lineWidth = 7 * u; circ(gg, 0, 0, R - 3.5 * u); gg.stroke(); });
+  bowl.g.restore();
+  sprites.bowl = bowl;
+  const card = pad(1.6 * r, 1.6 * r); drawCard(card.g, 0.8 * r); sprites.card = card;
+  // Offscreen layers: the card assembly, everything under the glass, and the wall's crescent shadow.
+  sprites.A = pad(1.68 * r, 1.68 * r); sprites.U = pad(2 * R + 4, 2 * R + 4); sprites.L = pad(2 * R + 4, 2 * R + 4);
+}
+
+// The painted bezel, for browsers without WebGL: spun lobes, lathe rings, the engraving and painted patina.
+function buildPaintedBezel(r, patina, serial) {
+  // Spun brass: bright lobes at 0° and 180°, turned by the pose's sheenAngle.
+  const spun = pad(2 * r, 2 * r), sc = [P.brassLight, P.brass, P.brassDark, P.brass, P.brassLight, P.brass, P.brassDark, P.brass, P.brassLight];
+  if (spun.g.createConicGradient) {
+    const cg = spun.g.createConicGradient(0, 0, 0); sc.forEach((c, i) => cg.addColorStop(i / 8, c)); spun.g.fillStyle = cg; circ(spun.g, 0, 0, r); spun.g.fill();
+  } else for (let a = 0; a < 360; a++) {
+    const f = a / 45, i = Math.floor(f); spun.g.fillStyle = mixHex(sc[i], sc[i + 1], f - i);
+    spun.g.beginPath(); spun.g.moveTo(0, 0); spun.g.arc(0, 0, r, a * RAD, (a + 1.5) * RAD); spun.g.fill();
+  }
+  sprites.spun = spun;
+  // Lathe rings, engraving and patina: static.
+  const bz = pad(2 * r, 2 * r), g = bz.g;
+  let flip = false;
+  g.lineWidth = 0.5;
+  for (let rho = r * 0.86; rho < r; rho += 1.1) { g.strokeStyle = flip ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)'; circ(g, 0, 0, rho); g.stroke(); flip = !flip; }
+  arcText(g, r, BEZEL_TOP(serial), true, 'engraved');
+  arcText(g, r, BEZEL_BOTTOM, false, 'engraved');
+  if (patina > 0.01) {
+    g.save(); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.arc(0, 0, r * 0.86, 0, TAU, true); g.clip();
+    const rng = new Seeded(serial), tones = { [P.verdigris]: pad(2 * r, 2 * r), [P.verdigrisLight]: pad(2 * r, 2 * r) };
+    const spot = (tg, theta, rho, rad, a) => { tg.globalAlpha = a; tg.beginPath(); tg.ellipse(Math.cos(theta) * rho * r, Math.sin(theta) * rho * r, rad, rad * 0.7, 0, 0, TAU); tg.fill(); };
+    for (let i = 0; i < Math.floor(16 * patina); i++) {
+      const theta = Math.PI * (0.15 + 0.7 * rng.unit()), rho = 0.87 + 0.12 * rng.unit();
+      spot(tones[P.verdigris].g, theta, rho, r * (0.05 + 0.06 * rng.unit()), 0.14 * patina);
+    }
+    for (let i = 0; i < Math.floor(340 * patina); i++) {
+      const theta = rng.unit() * TAU;
+      const rho = rng.unit() < 0.55 ? 0.86 + 0.05 * Math.pow(rng.unit(), 1.6) : 1 - 0.06 * Math.pow(rng.unit(), 1.6);
+      const tone = rng.unit() < 0.6 ? P.verdigris : P.verdigrisLight, alpha = (0.25 + 0.45 * rng.unit()) * (0.55 + 0.45 * patina);
+      spot(tones[tone].g, theta, rho, r * (0.008 + 0.035 * Math.pow(rng.unit(), 2)), alpha);
+    }
+    for (const [tone, s] of Object.entries(tones)) shadowDraw(g, r * 0.012, tone, gg => gg.drawImage(s.c, -r, -r, 2 * r, 2 * r));
+    g.fillStyle = rgba(P.brassDeep, 0.35);
+    for (let i = 0; i < Math.floor(160 * patina); i++) {
+      const theta = rng.unit() * TAU, rho = 0.86 + 0.14 * rng.unit(), rad = r * 0.004 + 0.3;
+      g.beginPath(); g.ellipse(Math.cos(theta) * rho * r, Math.sin(theta) * rho * r, rad, rad * 0.7, 0, 0, TAU); g.fill();
+    }
+    g.restore();
+  }
+  sprites.bezel = bz;
+}
+
+function pointerSprite(bevel) {
+  if (!sprites.pointer || sprites.pointer.bevel !== bevel) { const s = pad(1.6 * G.r, 1.6 * G.r); drawPointer(s.g, 0.8 * G.r, bevel); s.bevel = bevel; sprites.pointer = s; }
+  return sprites.pointer;
+}
+function pointerShadow(blur) {
+  blur = Math.round(blur * 4) / 4;
+  if (!sprites.pointerShadow || sprites.pointerShadow.blur !== blur) {
+    const r = 0.8 * G.r, s = blurredShape(1.6 * G.r, 1.6 * G.r, blur, g => { poly(g, r, [...POINTER_LEFT, ...POINTER_RIGHT.slice().reverse()]); g.fill(); eyeRing(g, r); g.fill('evenodd'); });
+    s.blur = blur; sprites.pointerShadow = s;
+  }
+  return sprites.pointerShadow;
+}
+
+// The binnacle lamp's warm pool, from ten o'clock, and a gentle darkening on the far side.
+function lampPool(g, p, R) {
+  const lx = LAMP_DIR.x * 0.75 * R, ly = -LAMP_DIR.y * 0.75 * R;
+  let gr = g.createRadialGradient(lx, ly, 0, lx, ly, 1.1 * R);
+  gr.addColorStop(0, cssRGB(LAMP_COLOR, 0.28 * p.lamp)); gr.addColorStop(1, cssRGB(LAMP_COLOR, 0));
+  g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(-R, -R, 2 * R, 2 * R);
+  gr = g.createRadialGradient(lx, ly, 0, lx, ly, 2 * R);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, `rgba(0,0,0,${0.16 * p.lamp})`);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = gr; g.fillRect(-R, -R, 2 * R, 2 * R); g.globalCompositeOperation = 'source-over';
+}
+
+// The crown's shadow on the card (spec 9.2): its skirt (0.165 R, from 0.021 r up) and its bead (0.124 R, from
+// 0.053 r up), each moved by the pose's shadow for its own height. A solid turned part casts their convex hull,
+// not their union: discs swept from one to the other in one path. Crisp and dense in sun, blurred by softness.
+function crownShadow(p) {
+  const { r, R } = G, q = x => Math.round(x * 4) / 4;
+  const a = shadowOf(p, 0.021), b = shadowOf(p, 0.053), blur = q(R * (0.003 + 0.015 * p.softness));
+  const ax = q(a.x * r), ay = q(-a.y * r), bx = q(b.x * r), by = q(-b.y * r), key = [ax, ay, bx, by, blur].join('|');
+  if (!sprites.crownShadow || sprites.crownShadow.key !== key) {
+    const reach = 0.165 * R + 2.5 * 0.053 * r + 2;
+    const s = blurredShape(2 * reach, 2 * reach, blur, g => {
+      g.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, rr = R * (0.165 - 0.041 * t);
+        g.moveTo(x + rr, y); g.arc(x, y, rr, 0, TAU);
+      }
+      g.fill();                                   // nonzero: one shape, one shadow
+    });
+    s.key = key; sprites.crownShadow = s;
+  }
+  return sprites.crownShadow;
+}
+
+// The card assembly with the brass shaders (spec 9.3): only the card takes cardLight and the lamp's pool,
+// because the brass computes its own lamp. Then the pointer's shadow, the brass pointer (pass 2), the
+// crown's shadow and the crown (pass 1). Nothing after the brass multiplies the assembly.
+function drawBrassAssembly(g, p, lit) {
+  const { r, R } = G, cr = 0.8 * r, ss = p.shadowStrength, soft = p.softness;
+  g.save(); circ(g, 0, 0, cr); g.clip();
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = cssRGB(p.cardLight); g.fillRect(-cr, -cr, 2 * cr, 2 * cr);
+  g.globalCompositeOperation = 'source-over';
+  if (p.lamp > 0.001) lampPool(g, p, R);
+  g.restore();
+  const card = V3(p.card * RAD, p.cardTilt.x * RAD, p.cardTilt.y * RAD);
+  if (p.pointer != null) {
+    const ps = shadowOf(p, 0.018), sh = pointerShadow(r * (0.012 + 0.02 * soft));
+    g.save(); g.translate(ps.x * r, -ps.y * r); g.rotate(p.pointer * RAD); g.globalAlpha = 0.45 * (0.3 + 0.7 * ss);
+    g.drawImage(sh.c, -sh.w / 2, -sh.h / 2, sh.w, sh.h); g.restore();
+    const n = sprites.pointerPass, h = n / (2 * S);
+    brass.render(2, n, V2(h, h), lit, card, p.pointer * RAD, p.cardLight);
+    brass.blit(g, n, -h, -h, 2 * h);
+  }
+  stamp(g, crownShadow(p), 0, 0, 0.6 * (0.3 + 0.7 * ss));
+  const n = sprites.crownPass, h = n / (2 * S);
+  brass.render(1, n, V2(h, h), lit, card, 0, p.cardLight);
+  brass.blit(g, n, -h, -h, 2 * h);
+}
+
+// The card, pointer and cap (layer 3c of the spec): the brass shaders when there are any (lit is the packed
+// pose), else the painted parts, all multiplied by cardLight.
+function drawCardAssembly(p, lit) {
+  const { r, u } = G, cr = 0.8 * r, { c, g } = sprites.A, ss = p.shadowStrength, soft = p.softness;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(S, 0, 0, S, c.width / 2, c.height / 2);
+  g.save(); g.rotate(p.card * RAD); g.drawImage(sprites.card.c, -cr, -cr, 2 * cr, 2 * cr); g.restore();
+  if (lit) { drawBrassAssembly(g, p, lit); return; }
+  const lxy = V2(p.light.x, -p.light.y), ll = v2.len(lxy);
+  if (p.pointer != null) {
+    const ps = shadowOf(p, 0.018), sh = pointerShadow(r * (0.012 + 0.02 * soft));
+    g.save(); g.translate(ps.x * r, -ps.y * r); g.rotate(p.pointer * RAD); g.globalAlpha = 0.45 * (0.3 + 0.7 * ss);
+    g.drawImage(sh.c, -sh.w / 2, -sh.h / 2, sh.w, sh.h); g.restore();
+    const th = p.pointer * RAD, axis = V2(Math.sin(th), -Math.cos(th));
+    const bevel = ll < 1e-3 ? 0 : Math.round(clamp((axis.x * lxy.y - axis.y * lxy.x) / ll, -1, 1) * 20) / 20;
+    g.save(); g.rotate(th); g.drawImage(pointerSprite(bevel).c, -cr, -cr, 2 * cr, 2 * cr); g.restore();
+  }
+  const capR = 0.13 * r, cs = shadowOf(p, 0.03);
+  stamp(g, disc(capR, r * (0.012 + 0.02 * soft)), cs.x * r, -cs.y * r, 0.5 * (0.3 + 0.7 * ss));
+  const gx = 0.44 * p.light.x * capR, gy = -0.44 * p.light.y * capR;      // highlight toward the light
+  const cg = g.createRadialGradient(gx, gy, 0, gx, gy, capR * 1.5);
+  cg.addColorStop(0, P.brassLight); cg.addColorStop(0.5, P.brass); cg.addColorStop(1, P.brassDark);
+  g.fillStyle = cg; circ(g, 0, 0, capR); g.fill();
+  g.strokeStyle = rgba(P.brassDeep, 0.7); g.lineWidth = 0.8 * u; circ(g, 0, 0, capR - 0.4 * u); g.stroke();
+  const hx = p.light.x * 5.5 * u, hy = -p.light.y * 5.5 * u, hg = g.createRadialGradient(hx, hy, 0, hx, hy, 3 * u);
+  hg.addColorStop(0, 'rgba(255,255,255,0.55)'); hg.addColorStop(0.55, 'rgba(255,255,255,0.4)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = hg; circ(g, hx, hy, 3 * u); g.fill();
+  g.save(); circ(g, 0, 0, cr); g.clip(); g.globalCompositeOperation = 'multiply'; g.fillStyle = cssRGB(p.cardLight); g.fillRect(-cr, -cr, 2 * cr, 2 * cr); g.restore();
+}
+
+// Places the card assembly with its parallax shift and its rock on the pivot (perspective, in strips).
+function placeCard(g, shift, tilt) {
+  const A = sprites.A.c, half = sprites.U.c.width / 2, Ra = A.width / (2 * S);
+  if (v2.len(tilt) < 0.02) { g.drawImage(A, shift.x - Ra, shift.y - Ra, 2 * Ra, 2 * Ra); return; }
+  // Positive x tips the top edge toward you; positive y tips the right edge away. Perspective as SwiftUI's 0.5 on the card's frame.
+  const tx = tilt.x * RAD, ty = tilt.y * RAD, D = 1.6 * G.d, cx = Math.cos(tx), sx = Math.sin(tx), cy = Math.cos(ty), sy = Math.sin(ty);
+  const proj = (x, y) => { const y1 = y * cx, z1 = -y * sx, x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy, k = D / (D - z2); return [x2 * k + shift.x, y1 * k + shift.y]; };
+  const N = 40, step = A.height / N;
+  for (let i = 0; i < N; i++) {
+    const s0 = i * step, sh = Math.min(step + 1, A.height - s0), y0 = s0 / S - Ra, y1 = (s0 + sh) / S - Ra;
+    const a = proj(-Ra, y0), b = proj(Ra, y0), c = proj(-Ra, y1);
+    g.setTransform((b[0] - a[0]) * S, (b[1] - a[1]) * S, (c[0] - a[0]) * S, (c[1] - a[1]) * S, half + a[0] * S, half + a[1] * S);
+    g.drawImage(A, 0, s0, A.width, sh, 0, 0, 1, 1);
+  }
+  g.setTransform(S, 0, 0, S, half, half);
+}
+
+// Everything under the glass (layer 3 a–f), into sprites.U.
+function drawUnder(p, lit) {
+  const { r, R, u } = G, { c, g } = sprites.U, half = c.width / 2, ss = p.shadowStrength, soft = p.softness;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(S, 0, 0, S, half, half);
+  g.save(); circ(g, 0, 0, R + 0.5); g.clip();
+  g.fillStyle = '#000'; g.fillRect(-R - 2, -R - 2, 2 * R + 4, 2 * R + 4);
+  const fs = V2(p.floorShift.x * R, -p.floorShift.y * R);
+  g.drawImage(sprites.bowl.c, fs.x - R, fs.y - R, 2 * R, 2 * R);
+  const cs = shadowOf(p, 0.04);
+  stamp(g, disc(0.8 * r, r * (0.015 + 0.03 * soft)), cs.x * r + fs.x, -cs.y * r + fs.y, 0.4 * (0.3 + 0.7 * ss));
+  // With the brass shaders the lamp's pool lights the card inside the card assembly, under the brass;
+  // here it lights only the bowl's floor round the card, so it is laid before the card.
+  if (lit && p.lamp > 0.001) lampPool(g, p, R);
+  drawCardAssembly(p, lit);
+  const shift = V2(p.cardShift.x * R, -p.cardShift.y * R);
+  placeCard(g, shift, p.cardTilt);
+  // The bezel wall's crescent shadow on the light's side.
+  const L = sprites.L, w = shadowOf(p, 0.06);
+  if (0.32 * ss > 0.004) {
+  L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.clearRect(0, 0, L.c.width, L.c.height); L.g.setTransform(S, 0, 0, S, half, half);
+  L.g.fillStyle = '#000'; circ(L.g, 0, 0, R + 1); L.g.fill();
+  L.g.globalCompositeOperation = 'destination-out'; stamp(L.g, disc(R, r * (0.01 + 0.05 * soft)), w.x * r, -w.y * r); L.g.globalCompositeOperation = 'source-over';
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.32 * ss; g.drawImage(L.c, 0, 0); g.globalAlpha = 1; g.setTransform(S, 0, 0, S, half, half);
+  }
+  // The binnacle lamp's warm pool (painted parts only: the brass shaders light the brass with the lamp themselves).
+  if (!lit && p.lamp > 0.001) lampPool(g, p, R);
+  // The lubber line, at card level.
+  const lw = Math.max(2, r * 0.02), lh = r * 0.16;
+  g.save(); g.translate(shift.x, shift.y);
+  if (state.onCourse) { g.shadowColor = rgba(P.brassLight, 0.95); g.shadowBlur = 14 * u * S; }
+  g.fillStyle = state.onCourse ? P.brassLight : P.signal; g.beginPath(); g.roundRect(-lw / 2, -r * 0.79 - lh / 2, lw, lh, lw / 2); g.fill(); g.restore();
+  // The bubble: a clear lens with a bright rim, a dark refraction edge away from the light and a pin-point toward it.
+  if (p.bubbleRadius > 0) {
+    const br = p.bubbleRadius * R, bx = p.bubble.x * R, by = -p.bubble.y * R;
+    const l = v2.norm(V2(p.light.x, -p.light.y)), away = Math.atan2(-l.y, -l.x);
+    g.fillStyle = 'rgba(255,255,255,0.07)'; circ(g, bx, by, br); g.fill();
+    if (v2.len(l) > 0) { g.strokeStyle = 'rgba(0,0,0,0.38)'; g.lineWidth = Math.max(0.8, br * 0.3); g.beginPath(); g.arc(bx, by, br * 0.8, away - 1.1, away + 1.1); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = Math.max(0.7, br * 0.16); circ(g, bx, by, br - g.lineWidth / 2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.9)'; circ(g, bx + l.x * br * 0.45, by + l.y * br * 0.45, Math.max(0.6, br * 0.2)); g.fill();
+  }
+  g.restore();
+}
+
+// The crystal and the lens: a port of Binnacle/Design/Materials.metal, run once over the under-glass layer.
+function makeCrystal() {
+  const c = document.createElement('canvas');
+  let gl = null; try { gl = c.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }); } catch (e) { gl = null; }
+  if (!gl) return null;
+  const fsrc = `precision highp float;
+uniform sampler2D uUnder; uniform vec2 uSize; uniform float uRadius, uCurv, uKeyI, uSoft, uClarity, uLens, uDisp;
+uniform vec3 uLight, uEye, uUp, uKey, uSky, uGround;
+void main() {
+  vec2 pos = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y), center = uSize * 0.5, p = pos - center;
+  float dist = length(p), rho = min(dist / uRadius, 0.9999), cover = 1.0 - smoothstep(uRadius - 1.0, uRadius, dist);
+  if (cover <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  // lens: only the glass's thick edge, beyond the card, magnifies a little; blue bent more than red
+  float m = uLens * pow(smoothstep(0.86, 1.0, rho), 2.0);
+  vec2 base = center + p * (1.0 - m), spread = p * (m * uDisp);
+  vec4 c = texture2D(uUnder, base / uSize);
+  vec3 under = vec3(texture2D(uUnder, (base + spread) / uSize).r, c.g, texture2D(uUnder, (base - spread) / uSize).b);
+  // crystal: a spherical dome reflecting sky and ground (Fresnel) with the key light's highlight
+  vec2 d = vec2(p.x, -p.y) / uRadius; float r2 = min(dot(d, d), 0.9999), k = uCurv;
+  vec3 n = normalize(vec3(d * k, sqrt(max(1.0 - r2 * k * k, 1e-4)))), v = normalize(uEye);
+  float nv = max(dot(n, v), 0.0), fresnel = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+  vec3 r = reflect(-v, n); float upness = dot(r, normalize(uUp)), horizon = smoothstep(-0.05, 0.05, upness);
+  vec3 env = mix(uGround, uSky * (0.8 + 0.2 * smoothstep(0.0, 0.7, upness)), horizon);
+  vec3 l = normalize(uLight), h = normalize(l + v); float s = clamp(uSoft, 0.0, 1.0);
+  vec3 reflected = env * fresnel * uClarity;
+  float thick = pow(smoothstep(0.78, 1.0, rho), 3.0) * 0.20 * uClarity;
+  float edge = smoothstep(0.955, 0.982, rho) * (1.0 - smoothstep(0.982, 1.0, rho));
+  reflected += uSky * edge * 0.35 * uClarity;
+  float alpha = clamp(fresnel * uClarity + thick, 0.0, 1.0);
+  // The glint: the sun or moon itself as a tight, very bright core, plus a faint broad halo that grows
+  // with a softer sky. Tone-mapped (1 - e^-x), so it covers what's under it fully only at its centre.
+  float nh = max(dot(n, h), 0.0), lit = uKeyI * smoothstep(-0.05, 0.15, l.z);
+  float core = pow(nh, mix(4000.0, 300.0, smoothstep(0.0, 0.9, s))) * lit * mix(4.0, 0.8, s);
+  float halo = pow(nh, 60.0) * lit * 0.08 * (0.3 + 0.7 * s);
+  float t = 1.0 - exp(-(core + halo));
+  // Laid over the glass as the key light's colour with coverage t (premultiplied: rgb uKey * t, alpha t).
+  vec3 seen = min(reflected + (1.0 - alpha) * under, vec3(1.0));
+  gl_FragColor = vec4((uKey * t + (1.0 - t) * seen) * cover, cover);
+}`;
+  const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  try {
+    gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }'));
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, fsrc)); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) { console.warn('Crystal shader unavailable, using the flat glass:', e.message); return null; }
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const U = {}; for (const n of ['uSize', 'uRadius', 'uCurv', 'uKeyI', 'uSoft', 'uClarity', 'uLens', 'uDisp', 'uLight', 'uEye', 'uUp', 'uKey', 'uSky', 'uGround']) U[n] = gl.getUniformLocation(prog, n);
+  const crystal = { canvas: c, lost: false };
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); crystal.lost = true; });
+  const c01 = x => clamp(x, 0, 1), col = (n, v) => gl.uniform3f(U[n], c01(v.r), c01(v.g), c01(v.b)), vec = (n, v) => gl.uniform3f(U[n], v.x, v.y, v.z);
+  crystal.render = (src, p, radiusPx, clarity, lens) => {
+    if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
+    gl.viewport(0, 0, c.width, c.height);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.uniform2f(U.uSize, c.width, c.height); gl.uniform1f(U.uRadius, radiusPx); gl.uniform1f(U.uCurv, 1 / standardTuning().domeRatio);
+    vec('uLight', p.light); vec('uEye', p.eye); vec('uUp', p.up); col('uKey', p.keyColor);
+    gl.uniform1f(U.uKeyI, p.keyIntensity); gl.uniform1f(U.uSoft, p.softness);
+    col('uSky', rgb.add(rgb.mul(p.ambient, 1.35), rgb.mul(p.keyColor, 0.18 * p.keyIntensity))); col('uGround', rgb.mul(p.ambient, 0.2));
+    gl.uniform1f(U.uClarity, clarity); gl.uniform1f(U.uLens, lens); gl.uniform1f(U.uDisp, 0.04);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  return crystal;
+}
+
+// ===== The brass: turned brass lit per pixel by the pose (docs/metal-spec.md; the GLSL is in #brass-fs) =====
+// The pose as the brass shaders read it, packed exactly as the app's Instrument.Pose.brassLight (spec 9.1, 9.3).
+const IVORY = [0xEC, 0xE3, 0xCE].map(x => x / 255);
+const lin = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+const luma = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+function brassLight(p, patina, serial, pixel) {          // pixel = 1 / (S * R in points)
+  const K = rgb.mul(p.keyColor, p.keyIntensity);
+  const Ecard = rgb.add(rgb.add(p.ambient, rgb.mul(p.keyColor, p.keyIntensity * Math.max(0, p.light.z))),
+                        rgb.mul(LAMP_COLOR, p.lamp * Math.max(0, LAMP_DIR.z)));
+  const expo = luma(p.cardLight) / Math.max(luma(Ecard), 0.05);
+  const card = [p.cardLight.r, p.cardLight.g, p.cardLight.b].map((l, i) => lin(Math.min(1, IVORY[i] * l)));
+  const seed = ((Math.max(0, serial) * 0.6180339887) % 1) * 64;
+  return [p.light.x, p.light.y, p.light.z, p.eye.x, p.eye.y, p.eye.z, p.up.x, p.up.y, p.up.z,
+    K.r, K.g, K.b, p.ambient.r, p.ambient.g, p.ambient.b, p.lamp, p.softness, expo, card[0], card[1], card[2], patina, seed, pixel];
+}
+
+// One WebGL 1 program for the three brass passes (spec 9.3): 0 the bezel and the lubber mark, 1 the crown,
+// 2 the pointer. One canvas, reserved at the largest pass; each pass renders into its bottom-left square and
+// is copied at once into a 2D layer with drawImage (premultiplied, sRGB-encoded, as the browser composites).
+function makeBrass() {
+  const c = document.createElement('canvas');
+  let gl = null; try { gl = c.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }); } catch (e) { gl = null; }
+  if (!gl) return null;
+  const src = document.getElementById('brass-fs').textContent;
+  const shader = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const prog = gl.createProgram();
+  try {
+    gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }'));
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, src)); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) { console.warn('Brass shader unavailable, using the painted brass:', e.message); return null; }
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const maskTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  const U = {}; for (const n of ['uLit', 'uSize', 'uScale', 'uRpt', 'uCentre', 'uPass', 'uCardP', 'uPtr', 'uCardLight', 'uMask']) U[n] = gl.getUniformLocation(prog, n);
+  gl.uniform1i(U.uMask, 0);
+  const brass = { canvas: c, lost: false };
+  c.addEventListener('webglcontextlost', e => { e.preventDefault(); brass.lost = true; staticDirty = true; });
+  // The engraving mask, white on black on the bezel pass's own pixel grid (read at the pixel and, bilinearly, ±1.5 px).
+  brass.setMask = m => { gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m); };
+  brass.reserve = side => { if (c.width !== side || c.height !== side) { c.width = side; c.height = side; } };
+  // pass, side (device px), the compass centre in this square (points from its top left), the packed pose,
+  // the card's turn and rock (rad), the pointer's turn (rad, clockwise on screen), cardLight (for the inlay).
+  brass.render = (pass, side, centre, lit, card, ptr, cardLight) => {
+    gl.viewport(0, 0, side, side);
+    gl.uniform1fv(U.uLit, new Float32Array(lit));
+    gl.uniform2f(U.uSize, side, side); gl.uniform1f(U.uScale, S); gl.uniform1f(U.uRpt, G.R);
+    gl.uniform2f(U.uCentre, centre.x, centre.y); gl.uniform1f(U.uPass, pass);
+    gl.uniform3f(U.uCardP, card.x, card.y, card.z); gl.uniform1f(U.uPtr, ptr);
+    gl.uniform3f(U.uCardLight, Math.min(1, cardLight.r), Math.min(1, cardLight.g), Math.min(1, cardLight.b));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  // Copies the last pass (its bottom-left side x side square) into a 2D context, at x, y, size in its units.
+  brass.blit = (g, side, x, y, size) => g.drawImage(c, 0, c.height - side, side, side, x, y, size, size);
+  return brass;
+}
+
+// Three stacked layers, composited by the browser: brass (2D), the crystal (WebGL) and the rim catch (2D).
+const view = document.getElementById('view'), ctx = view.getContext('2d'), stage = document.getElementById('stage');
+const rimView = document.getElementById('rim'), rctx = rimView.getContext('2d');
+const crystal = makeCrystal();
+if (crystal) { crystal.canvas.setAttribute('aria-hidden', 'true'); stage.insertBefore(crystal.canvas, rimView); }
+const brass = makeBrass();                 // null without WebGL: the painted brass stays as the fallback
+const media = q => window.matchMedia && matchMedia(q).matches;
+
+// The brass layer only changes with the light, so a swinging card repaints just the glass.
+// With the brass shaders it also redraws when any packed pose value moves by more than 1e-3.
+let outerDrawn = null, outerLit = null;
+const litChanged = (a, o) => !o || a.some((x, i) => Math.abs(x - o[i]) > 1e-3);
+const outerChanged = (a, o) => !o || v3.len(v3.sub(a.light, o.light)) > 0.0005 || Math.abs(a.sheenAngle - o.sheenAngle) > 0.05
+  || Math.abs(a.sheenContrast - o.sheenContrast) > 0.003 || Math.abs(a.softness - o.softness) > 0.003 || Math.abs(a.shadowStrength - o.shadowStrength) > 0.003
+  || Math.abs(a.brassLight.r - o.brassLight.r) > 0.003 || Math.abs(a.brassLight.g - o.brassLight.g) > 0.003 || Math.abs(a.brassLight.b - o.brassLight.b) > 0.003;
+
+function draw(p) {
+  const { r, R, cx, cy, u } = G;
+  const flatGlass = !crystal || crystal.lost;
+  const lit = useBrass() ? brassLight(p, state.patina, SERIAL, 1 / (S * R)) : null;
+  if (flatGlass || outerChanged(p, outerDrawn) || (lit && litChanged(lit, outerLit))) { drawOuter(p, lit); outerDrawn = p; outerLit = lit; }
+  drawUnder(p, lit);
+  const U = sprites.U.c, Uh = U.width / (2 * S);
+  if (!flatGlass) {
+    const clear = media('(prefers-reduced-transparency: reduce)'), contrast = media('(prefers-contrast: more)');
+    crystal.render(U, p, R * S, clear ? 0.35 : 1, clear || contrast ? 0 : 0.018);
+    Object.assign(crystal.canvas.style, { left: G.W / 2 - Uh + 'px', top: G.H / 2 - Uh + 'px', width: 2 * Uh + 'px', height: 2 * Uh + 'px', display: '' });
+  } else {
+    if (crystal) crystal.canvas.style.display = 'none';
+    ctx.setTransform(S, 0, 0, S, cx * S, cy * S);
+    ctx.save(); circ(ctx, 0, 0, R); ctx.clip(); ctx.drawImage(U, -Uh, -Uh, 2 * Uh, 2 * Uh);
+    const gg = ctx.createRadialGradient(-0.4 * R, -0.56 * R, 0, -0.4 * R, -0.56 * R, 1.24 * R);
+    gg.addColorStop(0, 'rgba(255,255,255,0.14)'); gg.addColorStop(0.5, 'rgba(255,255,255,0.03)'); gg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gg; ctx.fillRect(-R, -R, 2 * R, 2 * R);
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 1.6 * u; ctx.beginPath(); ctx.arc(0, 0, R - 6 * u, 0.56 * TAU, 0.74 * TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = u; ctx.beginPath(); ctx.arc(0, 0, R - 9 * u, 0.06 * TAU, 0.15 * TAU); ctx.stroke();
+    const gx = p.glint.x * R, gy = -p.glint.y * R, gs = p.glintSize * R, gl = ctx.createRadialGradient(gx, gy, 0, gx, gy, gs);
+    gl.addColorStop(0, `rgba(255,255,255,${p.glintStrength})`); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.fillRect(-R, -R, 2 * R, 2 * R); ctx.restore();
+  }
+  // The rim catch, above the crystal: a low light lighting the glass's edge on its own side.
+  rctx.setTransform(1, 0, 0, 1, 0, 0); rctx.clearRect(0, 0, rimView.width, rimView.height);
+  if (p.rimCatch > 0.003) {
+    rctx.setTransform(S, 0, 0, S, cx * S, cy * S);
+    const a = p.rimAngle * RAD, span = 50 * RAD, tint = rgb.mix(RGB(1, 1, 1), p.keyColor, 0.5);
+    rctx.lineCap = 'round';
+    for (const [lwid, alpha] of [[r * 0.035, 0.3], [r * 0.012, 1]]) {
+      let stroke = cssRGB(tint, 0.55 * p.rimCatch * alpha);
+      if (rctx.createConicGradient) {
+        stroke = rctx.createConicGradient(a - span / 2, 0, 0); const f = span / TAU;
+        stroke.addColorStop(0, cssRGB(tint, 0)); stroke.addColorStop(f / 2, cssRGB(tint, 0.55 * p.rimCatch * alpha)); stroke.addColorStop(f, cssRGB(tint, 0)); stroke.addColorStop(1, cssRGB(tint, 0));
+      }
+      rctx.strokeStyle = stroke; rctx.lineWidth = lwid; rctx.beginPath(); rctx.arc(0, 0, R - r * 0.012, a - span / 2, a + span / 2); rctx.stroke();
+    }
+  }
+}
+
+// Layers 1, 2 and 4: the instrument's shadow on the wool, and the bezel: turned brass from the brass shader's
+// pass 0 (with the lubber mark), or without WebGL the painted bezel multiplied by brassLight.
+function drawOuter(p, lit) {
+  const { r, d, cx, cy, u } = G, ss = p.shadowStrength, soft = p.softness, facing = Math.max(0, p.light.z);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, view.width, view.height);
+  ctx.setTransform(S, 0, 0, S, cx * S, cy * S);
+  // 1. The instrument's shadow on the wool.
+  const ds = shadowOf(p, 0.10);
+  stamp(ctx, disc(0.48 * d, r * (0.05 + 0.06 * soft)), ds.x * r, -ds.y * r, 0.6 * (0.35 + 0.65 * ss));
+  if (lit) {
+    // 2. The turned bezel and the lubber mark, one pass on the view's own pixel grid (spec 9.3).
+    const k = sprites.bezelPass;
+    brass.render(0, k.side, k.centre, lit, V3(0, 0, 0), 0, p.cardLight);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); brass.blit(ctx, k.side, k.ix, k.iy, k.side);
+    return;
+  }
+  // 2. The bezel, multiplied by brassLight.
+  const la = lightAngle(p) * RAD, dx = Math.cos(la) * r * Math.SQRT2, dy = Math.sin(la) * r * Math.SQRT2;
+  ctx.save(); circ(ctx, 0, 0, r); ctx.clip();
+  ctx.fillStyle = P.brass; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+  ctx.save(); ctx.rotate(p.sheenAngle * RAD); ctx.globalAlpha = 0.25 + 0.75 * p.sheenContrast; ctx.drawImage(sprites.spun.c, -r, -r, 2 * r, 2 * r); ctx.restore();
+  ctx.fillStyle = rgba(P.brassLight, 0.22 * (1 - p.sheenContrast) * facing); ctx.fillRect(-r, -r, 2 * r, 2 * r);
+  const lg = ctx.createLinearGradient(dx, dy, -dx, -dy);
+  lg.addColorStop(0, 'rgba(255,255,255,0.24)'); lg.addColorStop(0.5, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.globalAlpha = 1 - 0.5 * facing; ctx.fillStyle = lg; ctx.fillRect(-r, -r, 2 * r, 2 * r); ctx.globalAlpha = 1;
+  ctx.drawImage(sprites.bezel.c, -r, -r, 2 * r, 2 * r);
+  const rimGrad = (a, b) => { const gr = ctx.createLinearGradient(dx, dy, -dx, -dy); gr.addColorStop(0, a); gr.addColorStop(1, b); return gr; };
+  let w = Math.max(1, r * 0.012); ctx.strokeStyle = rimGrad(P.brassLight, P.brassDeep); ctx.lineWidth = w; circ(ctx, 0, 0, r - w / 2); ctx.stroke();
+  w = Math.max(1, r * 0.014); ctx.strokeStyle = rimGrad(P.brassDeep, P.brassLight); ctx.lineWidth = w; circ(ctx, 0, 0, r * 0.867); ctx.stroke();
+  const tw = r * 0.075, th = r * 0.055, ty = -r * 0.915 - th / 2;     // the brass triangle mark
+  const tri = ctx.createLinearGradient(-tw / 2, ty, tw / 2, ty + th); tri.addColorStop(0, P.brassLight); tri.addColorStop(0.5, P.brass); tri.addColorStop(1, P.brassDark);
+  ctx.beginPath(); ctx.moveTo(-tw / 2, ty); ctx.lineTo(tw / 2, ty); ctx.lineTo(0, ty + th); ctx.closePath();
+  ctx.fillStyle = tri; ctx.fill(); ctx.strokeStyle = rgba(P.brassDeep, 0.7); ctx.lineWidth = 0.6 * u; ctx.stroke();
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = cssRGB(p.brassLight); ctx.fillRect(-r, -r, 2 * r, 2 * r);
+  ctx.restore();
+}
+
+// ===== The driver: input, sky, eye adaptation and the frame loop =====
+const LEITH = { latitude: 55.97590, longitude: -3.17030 };
+const SKIES = { night: '2026-12-23T21:41', dusk: '2026-12-11T16:00', day: '2026-09-22T11:50' };
+const $ = id => document.getElementById(id);
+const state = { sky: 'night', moment: new Date(SKIES.night + ':00Z'), heading: 34, bearing: 52, walk: false, flat: false,
+  calm: media('(prefers-reduced-motion: reduce)'), patina: 0.35, onCourse: false };
+const hand = { pitch: 38, roll: 0, vp: 0, vr: 0, holdUntil: 0 };
+let inst = new Instrument(standardTuning(), 24);
+inst.tuning.bubbleRadius = Instrument.bubbleRadius(state.patina);
+let target = Lighting.sky(state.moment, LEITH), adapted = null, pose = null, drawn = null, needsDraw = true, staticDirty = true;
+let last = null, lastText = 0, lastRoom = 0, room = null, inputHeading = 34, attitudeNow = DeviceAttitude.flat(0);
+const brightness = l => l.keyIntensity * rgb.luma(l.keyColor) * 0.6 + rgb.luma(l.ambient) + l.lamp * 0.25;
+
+function setSky() {
+  target = state.sky === 'studio' ? Lighting.studio : Lighting.sky(state.moment, LEITH);
+}
+
+function layout() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  S = Math.min(window.devicePixelRatio || 1, 3);   // up to 3x: the brass is band-limited to the device pixel
+  const d = Math.floor(Math.min(W, H) * 0.93), m = Math.ceil(d * 0.24);
+  for (const c of [view, rimView]) {
+    Object.assign(c.style, { left: -m + 'px', top: -m + 'px', width: W + 2 * m + 'px', height: H + 2 * m + 'px' });
+    c.width = Math.round((W + 2 * m) * S); c.height = Math.round((H + 2 * m) * S);
+  }
+  G = { W, H, d, r: d / 2, R: 0.86 * d / 2, cx: W / 2 + m, cy: H / 2 + m, m, u: d / 338 };
+  staticDirty = true;
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = last == null ? 0 : (now - last) / 1000; last = now;
+  const t = now / 1000, hdt = Math.min(dt, 0.05);
+  // The hand: follows a drag, then springs back slowly to the reading tilt (or flat).
+  if (!drag.active && now > hand.holdUntil && hdt > 0) {
+    const w = 1.6, rest = state.flat ? 0 : 38;
+    hand.vp += (-w * w * (hand.pitch - rest) - 2 * w * hand.vp) * hdt; hand.pitch += hand.vp * hdt;
+    hand.vr += (-w * w * hand.roll - 2 * w * hand.vr) * hdt; hand.roll += hand.vr * hdt;
+  }
+  let pitch = hand.pitch, roll = hand.roll, heading = state.heading;
+  if (state.walk) {
+    heading += 16 * Math.sin(t * 0.45) + 3 * Math.sin(t * 1.9);              // Demo.heading, around the slider
+    if (!state.flat) { pitch += 4 * Math.sin(0.37 * t) + 1.2 * Math.sin(1.3 * t); roll += 3 * Math.sin(0.29 * t + 1) + 0.8 * Math.sin(1.7 * t); }
+  }
+  const pr = pitch * RAD, rr = roll * RAD;
+  const gravity = V3(Math.sin(rr), -Math.sin(pr) * Math.cos(rr), -Math.cos(pr) * Math.cos(rr));   // as Demo.gravity
+  // Light changes like eyes adapt: 1 s darkening, 0.5 s brightening.
+  if (!adapted) adapted = target;
+  else if (dt > 0) adapted = Lighting.mixed(adapted, target, 1 - Math.exp(-dt / (brightness(target) < brightness(adapted) ? 1.0 : 0.5)));
+  pose = inst.step({ heading, gravity, rotationRate: null, bearing: state.bearing, lighting: adapted, calm: state.calm }, dt);
+  inputHeading = heading; attitudeNow = new DeviceAttitude(gravity, heading);
+  const off = Math.abs(signedDelta(heading, state.bearing)), was = state.onCourse;
+  state.onCourse = was ? off < 11 : off < 7;
+  if (was !== state.onCourse) needsDraw = true;
+  if (!G) layout();
+  if (G && staticDirty) { buildStatic(); staticDirty = false; needsDraw = true; }
+  if (G && (needsDraw || !drawn || visiblyDifferent(pose, drawn))) { draw(pose); drawn = pose; needsDraw = false; }
+  // The wool: a slower copy of the same light, at most ten times a second.
+  const k = 1 - Math.exp(-Math.max(dt, 0) / 1.0);
+  room = room ? { x: room.x + (pose.light.x - room.x) * k, y: room.y + (pose.light.y - room.y) * k, a: room.a + (rgb.luma(pose.ambient) - room.a) * k }
+    : { x: pose.light.x, y: pose.light.y, a: rgb.luma(pose.ambient) };
+  if (now - lastRoom > 100) {
+    lastRoom = now; const st = document.documentElement.style, lift = (room.a - 0.22) * 0.25;
+    st.setProperty('--vx', (50 + 6 * room.x).toFixed(2) + '%'); st.setProperty('--vy', (36 - 6 * room.y).toFixed(2) + '%');
+    st.setProperty('--room', lift >= 0 ? `rgba(255,255,255,${lift.toFixed(4)})` : `rgba(0,0,0,${(-lift).toFixed(4)})`);
+  }
+  if (now - lastText > 250) { lastText = now; readout(); }
+}
+
+function readout() {
+  const f3 = x => String(Math.round(normDeg(x)) % 360).padStart(3, '0'), f1 = x => (x >= 0 ? '' : '−') + Math.abs(x).toFixed(1);
+  const off = signedDelta(inputHeading, state.bearing), st = $('status');
+  st.textContent = state.onCourse ? 'On course' : `Pub ${Math.abs(off).toFixed(0)}° to ${off > 0 ? 'starboard' : 'port'}`;
+  st.classList.toggle('on', state.onCourse);
+  let sky;
+  if (state.sky === 'studio') sky = 'studio light, fixed in the world at the upper left';
+  else {
+    const sun = Sky.sun(state.moment, LEITH), moon = Sky.moon(state.moment, LEITH), lit = Sky.moonIllumination(state.moment);
+    sky = `sun <b>${f1(sun.altitude)}°</b> up, ${f3(sun.azimuth)}° · moon <b>${f1(moon.altitude)}°</b> up, ${f3(moon.azimuth)}°, ${Math.round(lit * 100)}% lit · ${target.phase}`;
+  }
+  const p = pose;
+  $('readout').innerHTML = `Heading <b>${f3(inputHeading)}°</b> · tilt <b>${attitudeNow.tilt.toFixed(1)}°</b> · ${sky}<br>`
+    + `key <b>${p.keyIntensity.toFixed(2)}</b> · lamp <b>${p.lamp.toFixed(2)}</b> · card light ${p.cardLight.r.toFixed(2)} · shadow ${p.shadowStrength.toFixed(2)}`
+    + ` · glint ${p.glintStrength.toFixed(2)} · rim ${p.rimCatch.toFixed(2)} · rock ${v2.len(p.cardTilt).toFixed(1)}°`
+    + ` · bubble ${p.bubbleRadius ? p.bubbleRadius.toFixed(3) : 'none'} · ${inst.isAtRest ? 'at rest' : 'moving'}`;
+}
+
+// ===== Interaction =====
+const drag = { active: false, id: null, x0: 0, y0: 0, p0: 0, r0: 0, t0: 0, moved: false };
+const local = e => { const b = stage.getBoundingClientRect(); return V2(e.clientX - b.left - G.W / 2, e.clientY - b.top - G.H / 2); };
+function knockAt(point) { inst.knock(point); }
+stage.addEventListener('pointerdown', e => {
+  if (!G || drag.id != null) return;
+  stage.setPointerCapture(e.pointerId); stage.focus({ preventScroll: true });
+  Object.assign(drag, { id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: hand.pitch, r0: hand.roll, t0: performance.now(), moved: false, active: false });
+});
+stage.addEventListener('pointermove', e => {
+  if (e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.moved && Math.hypot(dx, dy) > 8) { drag.moved = true; drag.active = true; stage.classList.add('dragging'); }
+  if (!drag.active) return;
+  // Dragging pushes down the edge you drag toward: down raises the top edge (pitch), right lowers the right edge (roll).
+  hand.pitch = clamp(drag.p0 + dy * 0.3, -60, 60); hand.roll = clamp(drag.r0 + dx * 0.3, -60, 60); hand.vp = hand.vr = 0;
+});
+const endDrag = e => {
+  if (e.pointerId !== drag.id) return;
+  if (!drag.moved && e.type === 'pointerup' && performance.now() - drag.t0 < 600) {
+    const q = local(e);
+    if (v2.len(q) <= G.r) knockAt(V2(q.x / G.R, -q.y / G.R));      // device space, fractions of the glass radius
+  }
+  drag.id = null; drag.active = false; stage.classList.remove('dragging');
+};
+stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, button, select, textarea')) return;
+  const k = { ArrowUp: [-4, 0], ArrowDown: [4, 0], ArrowLeft: [0, -4], ArrowRight: [0, 4] }[e.key];
+  if (k) {
+    hand.pitch = clamp(hand.pitch + k[0], -60, 60); hand.roll = clamp(hand.roll + k[1], -60, 60);
+    hand.vp = hand.vr = 0; hand.holdUntil = performance.now() + 900; e.preventDefault();
+  } else if (e.target === stage && (e.key === 'Enter' || e.key === ' ')) { knockAt(V2(0.35, 0.45)); e.preventDefault(); }
+});
+$('knock').addEventListener('click', () => knockAt(V2(0.35, 0.45)));
+document.querySelectorAll('input[name=sky]').forEach(el => el.addEventListener('change', () => {
+  state.sky = el.value;
+  if (SKIES[el.value]) { $('when').value = SKIES[el.value]; state.moment = new Date(SKIES[el.value] + ':00Z'); }
+  setSky();
+}));
+$('when').addEventListener('change', () => {
+  const v = $('when').value; if (!v) return;
+  const dt = new Date(v + (v.length === 16 ? ':00Z' : 'Z'));
+  if (isNaN(dt)) return;
+  state.moment = dt; state.sky = 'moment';
+  document.querySelectorAll('input[name=sky]').forEach(el => { el.checked = false; });
+  setSky();
+});
+const pad3 = v => String(v).padStart(3, '0') + '°';
+$('heading').addEventListener('input', e => { state.heading = +e.target.value; $('heading-out').textContent = pad3(state.heading); });
+$('bearing').addEventListener('input', e => { state.bearing = +e.target.value; $('bearing-out').textContent = pad3(state.bearing); });
+$('patina').addEventListener('input', e => {
+  state.patina = +e.target.value; $('patina-out').textContent = state.patina.toFixed(2);
+  inst.tuning.bubbleRadius = Instrument.bubbleRadius(state.patina); staticDirty = true;
+});
+$('walk').addEventListener('change', e => { state.walk = e.target.checked; });
+$('flat').addEventListener('change', e => { state.flat = e.target.checked; });
+$('calm').addEventListener('change', e => { state.calm = e.target.checked; });
+$('calm').checked = state.calm;
+new ResizeObserver(() => { layout(); needsDraw = true; }).observe(stage);
+if (document.fonts) { document.fonts.ready.then(() => { staticDirty = true; }); document.fonts.addEventListener?.('loadingdone', () => { staticDirty = true; }); }
+
+// For checking the port against the Swift tests from the console.
+window.BinnacleCore = { Instrument, Lighting, Sky, DeviceAttitude, standardTuning, calmTuning, stillPose, visiblyDifferent, shadowOf, lightAngle, V2, V3, RGB, LEITH };
+window.binnacle = { state, hand, get pose() { return pose; }, get instrument() { return inst; }, knock: knockAt, setSky,
+  reset(swing = 24) { inst = new Instrument(standardTuning(), swing); inst.tuning.bubbleRadius = Instrument.bubbleRadius(state.patina); drawn = null; } };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

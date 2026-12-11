@@ -1,14 +1,19 @@
 import SwiftUI
 import BinnacleCore
 
-/// The instrument. A spun-brass bezel that greens with use, a dark bowl, an
-/// ivory card that floats to north, and a brass pointer set on the card at the
-/// pub's bearing. Walk so the pointer sits under the red lubber line.
+/// The instrument. A lathe-turned brass bezel that tarnishes and greens with
+/// use, a dark bowl, an ivory card that floats to north, a turned brass crown
+/// over the pivot, and a brass pointer set on the card at the pub's bearing.
+/// Walk so the pointer sits under the red lubber line.
 ///
 /// It draws one `Instrument.Pose` and keeps no state of its own: the card's
 /// swing, the light and every shadow come from the pose. The printed and
 /// engraved parts are separate views with plain stored properties, so a new
 /// pose only turns, moves and tints them; their drawing isn't redone each frame.
+///
+/// With shaders the brass (bezel, crown, pointer and the lubber mark on the
+/// bezel) is lit per pixel by `Brass.metal` (docs/metal-spec.md). Without them
+/// (ImageRenderer, share cards) it's the painted brass.
 struct CompassView: View {
     var pose: Instrument.Pose
     var isOnCourse: Bool = false
@@ -20,6 +25,7 @@ struct CompassView: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
 
     /// The glass's radius (and the bowl's) as a fraction of the compass's full width.
     static let glassFraction: CGFloat = 0.43
@@ -30,7 +36,14 @@ struct CompassView: View {
         static let instrument = 0.10
         static let wall = 0.06
         static let card = 0.04
+        /// The painted centre cap, drawn only without shaders.
         static let cap = 0.03
+        /// The turned crown over the pivot (docs/metal-spec.md §4.2): its top,
+        /// the top of its bead and its skirt's foot. Its one cast shadow is
+        /// swept from the skirt's disc to the bead's, each at its own height.
+        static let crownApex = 0.083
+        static let crownBead = 0.053
+        static let crownSkirt = 0.021
         static let pointer = 0.018
     }
 
@@ -38,28 +51,45 @@ struct CompassView: View {
         GeometryReader { proxy in
             let d = min(proxy.size.width, proxy.size.height)
             let r = d / 2
+            let glass = d * Self.glassFraction
+            // Increase Contrast keeps the engraving and the lubber mark legible
+            // whatever the brass is mirroring: the letters in solid ink, the
+            // mark outlined.
+            let highContrast = contrast == .increased
+            let lit = brassLight(glass: glass)
             ZStack {
                 instrumentShadow(d: d)
 
-                CompassBezel(
-                    patina: patina,
-                    serial: serial,
-                    sheenAngle: pose.sheenAngle,
-                    sheenContrast: pose.sheenContrast,
-                    lightAngle: pose.lightAngle,
-                    facing: pose.facing,
-                    onFace: Self.onFace(pose.light),
-                    lean: Self.lean(pose.light),
-                    brassLight: pose.brassLight
-                )
-                .frame(width: d, height: d)
+                if usesShaders {
+                    BrassBezel(serial: serial, lit: lit, glass: glass, pixel: 1 / max(displayScale, 1), inked: highContrast)
+                        .frame(width: d, height: d)
+                } else {
+                    CompassBezel(
+                        patina: patina,
+                        serial: serial,
+                        sheenAngle: pose.sheenAngle,
+                        sheenContrast: pose.sheenContrast,
+                        lightAngle: pose.lightAngle,
+                        facing: pose.facing,
+                        onFace: Self.onFace(pose.light),
+                        lean: Self.lean(pose.light),
+                        brassLight: pose.brassLight
+                    )
+                    .frame(width: d, height: d)
+                }
 
                 underGlass(d: d)
 
-                BezelMark(lightAngle: pose.lightAngle, lean: Self.lean(pose.light))
-                    .frame(width: r * 0.075, height: r * 0.055)
-                    .offset(y: -r * 0.915)
-                    .colorMultiply(Color(rgb: pose.brassLight))
+                if usesShaders {
+                    LubberPyramid(lit: lit, glass: glass, r: r, outlined: highContrast)
+                        .frame(width: r * 0.075, height: r * 0.055)
+                        .offset(y: -r * 0.915)
+                } else {
+                    BezelMark(lightAngle: pose.lightAngle, lean: Self.lean(pose.light))
+                        .frame(width: r * 0.075, height: r * 0.055)
+                        .offset(y: -r * 0.915)
+                        .colorMultiply(Color(rgb: pose.brassLight))
+                }
 
                 crystalLayer(d: d)
 
@@ -137,12 +167,24 @@ struct CompassView: View {
                 .blur(radius: cardBlur)
                 .offset(x: cardFall.width + floorShift.width, y: cardFall.height + floorShift.height)
 
-            cardAssembly(d: d)
-                .offset(shift)
+            if usesShaders {
+                // The brass takes the lamp in its own shader, so the lamp's
+                // pool goes under it: on the bowl's floor here, and on the
+                // card inside the assembly.
+                lampLight(d: d)
 
-            wallShadow(d: d)
+                brassCardAssembly(d: d)
+                    .offset(shift)
 
-            lampLight(d: d)
+                wallShadow(d: d)
+            } else {
+                cardAssembly(d: d)
+                    .offset(shift)
+
+                wallShadow(d: d)
+
+                lampLight(d: d)
+            }
 
             LubberMark(isOnCourse: isOnCourse, light: pose.cardLight)
                 .frame(width: max(2, r * 0.02), height: r * 0.16)
@@ -152,8 +194,72 @@ struct CompassView: View {
         }
     }
 
-    /// The card with the pointer and the pivot cap, which rock together on the
-    /// pivot and are lit together.
+    /// The pose packed for the brass shaders. One device pixel in glass radii
+    /// sets their filter widths.
+    private func brassLight(glass: CGFloat) -> [Float] {
+        let pixel = 1 / max(displayScale * glass, 1)
+        return pose.brassLight(patina: patina, serial: serial, pixel: Double(pixel)).map { Float($0) }
+    }
+
+    /// With shaders: the card with the brass pointer and crown, which rock
+    /// together on the pivot. Only the card takes `cardLight`, and the lamp's
+    /// pool lies on the card under the brass; the brass is lit by its own
+    /// shaders, lamp included.
+    private func brassCardAssembly(d: CGFloat) -> some View {
+        let r = d / 2
+        let glass = d * Self.glassFraction
+        let lit = brassLight(glass: glass)
+        let fall = pose.shadow(height: Height.pointer).screen(r)
+        let shade = 0.45 * (0.3 + 0.7 * pose.shadowStrength)
+        let blur = r * CGFloat(0.012 + 0.02 * pose.softness)
+        let rad = Double.pi / 180
+        return ZStack {
+            CompassCard()
+                .frame(width: d * 0.80, height: d * 0.80)
+                .rotationEffect(.degrees(pose.card))
+                .colorMultiply(Color(rgb: pose.cardLight))
+
+            lampLight(d: d, within: d * 0.40)
+
+            ZStack {
+                if let pointer = pose.pointer {
+                    BrassPointer(lit: lit, glass: glass, turn: pointer, cardLight: pose.cardLight)
+                        .frame(width: d * 0.80, height: d * 0.80)
+                        .shadow(color: Color.black.opacity(shade), radius: blur, x: fall.width, y: fall.height)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.4), value: pose.pointer == nil)
+
+            crownShadow(d: d)
+
+            BrassCrown(lit: lit, glass: glass, card: Vector3(pose.card * rad, pose.cardTilt.x * rad, pose.cardTilt.y * rad))
+        }
+        .rotation3DEffect(.degrees(-pose.cardTilt.x), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+        .rotation3DEffect(.degrees(pose.cardTilt.y), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+    }
+
+    /// The crown's shadow on the card: the solid swept from its skirt's disc
+    /// to its bead's, each moved by the pose's shadow for its own height. A
+    /// turned part casts their convex hull, not their union. Crisp and dense
+    /// in sun, which is what makes it read as heavy.
+    private func crownShadow(d: CGFloat) -> some View {
+        let r = d / 2
+        let glass = d * Self.glassFraction
+        return SweptDiscs(
+            from: pose.shadow(height: Height.crownSkirt).screen(r), radius: glass * 0.165,
+            to: pose.shadow(height: Height.crownBead).screen(r), toRadius: glass * 0.124
+        )
+        .fill(Color.black)
+        .frame(width: d * 0.80, height: d * 0.80)
+        .blur(radius: glass * CGFloat(0.003 + 0.015 * pose.softness))
+        .opacity(0.6 * (0.3 + 0.7 * pose.shadowStrength))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Without shaders: the card with the pointer and the pivot cap, which rock
+    /// together on the pivot and are lit together.
     private func cardAssembly(d: CGFloat) -> some View {
         let r = d / 2
         let half = (pose.light + pose.eye).normalized
@@ -222,12 +328,16 @@ struct CompassView: View {
     }
 
     /// Once the sun is down, the binnacle lamp at ten o'clock warms the near
-    /// side of the card and leaves the far side a little darker.
+    /// side of the card and leaves the far side a little darker. It lights
+    /// the circle of radius `within` round the centre, the whole bowl unless
+    /// told otherwise; the pool itself stays put whatever circle it lights.
     @ViewBuilder
-    private func lampLight(d: CGFloat) -> some View {
+    private func lampLight(d: CGFloat, within: CGFloat? = nil) -> some View {
         let glass = d * Self.glassFraction
+        let radius = max(within ?? glass, 1)
         if pose.lamp > 0.001 {
-            let near = Lighting.lampDirection.xy * 0.75
+            // Fractions of the glass's radius, as fractions of this circle's.
+            let near = Lighting.lampDirection.xy * (0.75 * Double(glass / radius))
             let far = near * -1
             let lamp = Lighting.lampColor
             ZStack {
@@ -248,7 +358,7 @@ struct CompassView: View {
                     ))
                     .blendMode(.multiply)
             }
-            .frame(width: glass * 2, height: glass * 2)
+            .frame(width: radius * 2, height: radius * 2)
             .allowsHitTesting(false)
         }
     }
@@ -439,10 +549,11 @@ struct LiveCompass: View {
 
 // MARK: - Bezel
 
-/// The spun-brass ring, lit by the pose. The bow-tie sheen turns to face the
-/// light, the broad fall of light follows it round, and the whole ring takes
-/// the light's colour and strength. The lathe rings, the engraving and the
-/// verdigris are fixed to the metal and aren't redrawn for a new light.
+/// The painted ring, for pictures drawn without shaders (share cards); with
+/// shaders it's `BrassBezel`. The bow-tie sheen turns to face the light, the
+/// broad fall of light follows it round, and the whole ring takes the light's
+/// colour and strength. The lathe rings, the engraving and the verdigris are
+/// fixed to the metal and aren't redrawn for a new light.
 struct CompassBezel: View {
     var patina: Double
     var serial: Int
@@ -565,11 +676,12 @@ struct BezelEngraving: View {
     var radius: CGFloat
     var fontSize: CGFloat
     var serial: Int
+    var style: ArcText.Style = .engraved
 
     var body: some View {
         ZStack {
-            ArcText(text: "BINNACLE  ·  No. " + String(format: "%04d", serial), radius: radius, fontSize: fontSize, placement: .top)
-            ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom)
+            ArcText(text: "BINNACLE  ·  No. " + String(format: "%04d", serial), radius: radius, fontSize: fontSize, placement: .top, style: style)
+            ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom, style: style)
         }
         .accessibilityHidden(true)
     }
@@ -579,15 +691,35 @@ struct BezelEngraving: View {
 struct ArcText: View {
     enum Placement { case top, bottom }
 
+    /// How the letters are drawn.
+    enum Style {
+        /// The painted bezel's cut letters, with a lit lip below.
+        case engraved
+        /// Plain white, no shadow: the mask `brassBezel` reads the cuts from.
+        case mask
+        /// Solid engraving ink, laid over the shader bezel under Increase Contrast.
+        case ink
+    }
+
     var text: String
     var radius: CGFloat
     var fontSize: CGFloat
     var placement: Placement
+    var style: Style = .engraved
+
+    private var fill: Color {
+        switch style {
+        case .engraved: Palette.brassDeep.opacity(0.82)
+        case .mask: Color.white
+        case .ink: Palette.engraving
+        }
+    }
 
     var body: some View {
         let glyphs = Array(text)
         let step = Double(fontSize * 0.86 / max(radius, 1)) * 180 / .pi
         let span = step * Double(max(glyphs.count - 1, 0))
+        let lip = style == .engraved ? Palette.brassLight.opacity(0.7) : Color.clear
         ZStack {
             ForEach(glyphs.indices, id: \.self) { i in
                 let along = -span / 2 + step * Double(i)
@@ -595,8 +727,8 @@ struct ArcText: View {
                 let turn = placement == .top ? theta : theta - 180
                 Text(String(glyphs[i]))
                     .font(.system(size: fontSize, weight: .semibold, design: .serif))
-                    .foregroundStyle(Palette.brassDeep.opacity(0.82))
-                    .shadow(color: Palette.brassLight.opacity(0.7), radius: 0, x: 0, y: 0.6)
+                    .foregroundStyle(fill)
+                    .shadow(color: lip, radius: 0, x: 0, y: 0.6)
                     .rotationEffect(.degrees(turn))
                     .offset(
                         x: radius * CGFloat(sin(theta * .pi / 180)),
@@ -662,8 +794,9 @@ struct PatinaLayer: View {
     }
 }
 
-/// The brass triangle on the bezel over the lubber line, bright on the
-/// light's side. With the light overhead it's evenly lit.
+/// The painted brass triangle on the bezel over the lubber line, bright on
+/// the light's side; with shaders it's `LubberPyramid`. With the light
+/// overhead it's evenly lit.
 private struct BezelMark: View {
     /// Where the light comes from on screen, degrees clockwise from three o'clock.
     var lightAngle: Double
@@ -793,7 +926,8 @@ struct CompassCard: View {
     }
 }
 
-/// A slender brass pointer with a navy inlay and an open eye at the tail.
+/// A slender brass pointer with a navy inlay and an open eye at the tail,
+/// painted for pictures drawn without shaders; with them it's `BrassPointer`.
 /// The blade is ground into two facets, and the one turned to the light is bright.
 struct PubPointer: View {
     /// −1 lights the left facet, 1 the right, 0 both alike (`CompassView.bevel`).
@@ -868,8 +1002,9 @@ struct PubPointer: View {
     }
 }
 
-/// The brass cap over the pivot. Its highlight sits where the dome faces
-/// halfway between the light and your eye.
+/// The painted brass cap over the pivot, drawn without shaders; with them
+/// it's `BrassCrown`. Its highlight sits where the dome faces halfway between
+/// the light and your eye.
 struct CenterCap: View {
     /// That halfway direction's lean, device space (y up): zero with the light
     /// straight behind your eye.

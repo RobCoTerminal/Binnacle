@@ -32,6 +32,7 @@ A run takes 20–30 minutes plus the wait for a free runner, so batch related ch
 - `Binnacle/` is the app. The project uses Xcode 16 synchronized folders (`objectVersion = 77`), so new files under `Binnacle/` join the target without editing `project.pbxproj`.
 - `BinnacleUITests/` isn't in the project yet. Plan phase 4 wires it in.
 - `design/mock.html` is a browser mock-up of the look. `design/preview-compass.png` is the reference the compass screen is judged against.
+- `design/instrument.html` is the browser preview of the instrument: the app's physics, sky and turned brass in WebGL. Its brass shader and `Binnacle/Design/Brass.metal` change together (`docs/metal-spec.md`).
 
 ## House rules are requirements
 

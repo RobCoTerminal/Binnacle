@@ -8,8 +8,10 @@ Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPho
 
 Read this first.
 
-- `BinnacleCore` passes all 81 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, Google Places decoding, and the compass's physics and sky (`docs/instrument.md`).
+- `BinnacleCore` passes all 88 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, Google Places decoding, and the compass's physics, sky and the light its brass shaders read (`docs/instrument.md`).
 - The app builds in Xcode 26.3 against the iOS 26.2 SDK, in the Swift 6 language mode. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator (at the default and the accessibility extra-large text size, and in day and dusk light), a few on an iPhone SE and a Pro Max, and a 15-second demo video. They're in each run's `screenshots` and `video` artifacts.
+- The last good CI run is 48700865761, on commit `4f73ed6`: the live instrument built in Swift 6 mode with no compiler warnings. Its SE and Pro Max screenshots, and the status line wrapping at the largest text size, are confirmed.
+- The turned brass (bezel, crown, pointer and lubber mark, in `Binnacle/Design/Brass.metal`; see `docs/metal-spec.md`) is ported but hasn't been through CI yet. That run will also be the first time Apple's Metal compiler sees it. The device checks in the spec (D1–D4) are still open.
 - It hasn't run on a real iPhone yet, so the compass heading, the motion physics, haptics and real-world logging are untested.
 - `Binnacle.xcodeproj` was written by hand in the Xcode 16 format, and `xcodebuild` accepts it. If the Xcode app itself won't open it, see [If the project won't open](#if-the-project-wont-open).
 - No local Xcode is used. App builds, tests and screenshots all run in CI, and the owner tests on the phone through TestFlight. `CLAUDE.md` has the working rules.
@@ -86,7 +88,7 @@ The compass card, pins and rank insignia are drawn in code as stand-ins. The pla
 ```
 Binnacle/               the app
   BinnacleApp.swift
-  Design/               theme, compass, pins and insignia, all drawn in code
+  Design/               theme, compass, pins and insignia, all drawn in code; Metal glass and brass
   Model/                app state, location and heading, pub sources, demo data
   Screens/              compass, logbook, award, settings, onboarding, share cards
   Assets.xcassets       app icon, accent and launch colours
@@ -94,15 +96,18 @@ Binnacle/               the app
 BinnacleCore/           platform-free Swift package: the rules, with tests
 BinnacleUITests/        UI smoke tests and accessibility audit (wired in on first open)
 Support/Info.plist      launch screen; the rest of Info.plist comes from build settings
-design/                 canvas mock-up of the look, used to render the icon and previews
+design/                 canvas mock-up of the look, used to render the icon and previews,
+                        and the instrument's browser preview
 docs/plan.md            the plan from first build to TestFlight
+docs/instrument.md      how the compass moves and how it's lit
+docs/metal-spec.md      the turned brass: model, shaders, checks
 scripts/screenshots.sh  demo-mode screenshots of every screen on one simulator
 .github/workflows/      CI: core tests, app build, demo screenshots
 ```
 
 Run the core tests on macOS or Linux with `swift test --package-path BinnacleCore`.
 
-`design/mock.html` is a canvas copy of the compass and pins, made to judge the look without a Mac. `node design/render.js` regenerates the app icon and the two preview images. It needs Node and Playwright.
+`design/mock.html` is a canvas copy of the compass and pins, made to judge the look without a Mac. `node design/render.js` regenerates the app icon and the two preview images. It needs Node and Playwright. `design/instrument.html` is the live instrument in the browser: the app's physics and sky, and the same brass shader as `Binnacle/Design/Brass.metal`. Open it in a browser with WebGL.
 
 ## Before the App Store
 

@@ -32,10 +32,22 @@ As fractions of the compass's radius *r* (half its full width):
 | The instrument | 0.10 | the wool |
 | The nameplate | 0.05 | the wool |
 | The card | 0.04 | the bowl floor |
-| The centre cap | 0.03 | the card |
+| The crown: its top, its bead, its skirt's foot | 0.083, 0.053, 0.021 | the card |
 | The pointer | 0.018 | the card |
+| The painted centre cap (pictures without shaders) | 0.03 | the card |
 
-`Instrument.Pose.shadow(height:)` turns a height into a shadow offset. `Pose.shadowStrength` says how dark shadows are: strong under one bright light, faint under a sky that lights everything.
+`Instrument.Pose.shadow(height:)` turns a height into a shadow offset. `Pose.shadowStrength` says how dark shadows are: strong under one bright light, faint under a sky that lights everything. The crown casts one shadow, swept from its skirt's disc to its bead's, each moved for its own height.
+
+## Brass
+
+The bezel, the crown over the pivot, the pointer and the lubber mark on the bezel are brass, lit per pixel by `Binnacle/Design/Brass.metal`. `docs/metal-spec.md` is the full model, with what was checked and what's still open. `design/instrument.html` is the same metal in the browser.
+
+- **Turned, not brushed.** A round instrument ring is finished on a lathe, so its tool marks are fine concentric grooves. They show as two opposed wedges of light that follow the light round, not the phone.
+- **A heavy crown.** The centre is a stepped, turned crown: a polished dome, a cove, a bead, a knurled skirt, a round foot and a garnet jewel. It stands 0.083 r over the card, casts a crisp shadow, and when you tilt the phone its dome slides against the card.
+- **One environment, from the pose.** Bare metal has no diffuse light of its own: it mirrors what's round it, tinted by its colour. Everything the brass mirrors comes from the pose: the sky over a horizon, your head, the dark room below, the wool beside it, the lit card under the liquid, and the sun or moon and the lamp as small sharp shapes. So highlights stay brass-yellow and never go plastic white.
+- **Wear.** Patina tarnishes the brass, most in the hollows; the crest and the outer lip are wiped bright. Verdigris grows only on an old bezel, and only where water stands: the seam at the glass, the throat's foot and the step's corner. The crown sits in the sealed bowl, so it tarnishes evenly and never greens. Each serial weathers its own way. One fault is still open: in sun and lamplight a heavily worn ring reads lighter, not darker (see the end of the spec's section 13).
+- **Pictures without shaders** (share cards) keep the painted brass.
+- **Increase Contrast** lays the engraving in solid ink over the brass and outlines the lubber mark.
 
 ## Inside the glass
 
@@ -69,7 +81,7 @@ Tapping the glass is a knock, like tapping a barometer. The pivot frees, the car
 
 `InstrumentDriver` (`Binnacle/Model`) owns the loop. A display link steps the instrument once a frame: up to 120 Hz while the card moves, 60 Hz while it only drifts (under 3°/s), and 30 Hz or less once it has been still for 0.75 s. Low Power Mode or a hot phone caps it at 60. It reads gravity and rotation from Core Motion, heading from Core Motion's north-referenced attitude (true north when location is allowed), and recomputes the sky every 15 seconds and whenever it restarts. On a cold start it waits up to half a second for the first motion sample rather than draw a guessed pose. Only the small views that move read the per-frame pose. The nameplate reads a copy of the light that's republished only when it visibly changes, and the wool reads a slower, smoothed one.
 
-`CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`.
+`CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`; the brass is in `Binnacle/Design/Brass.metal`, and its views are in `Binnacle/Design/TurnedBrass.swift`.
 
 Demo mode drives the same loop with a hand-held sway (`Demo.gravity(at:)`) and a fixed sky. `-tour` adds two knocks and two target changes on a timer, for the CI video.
 
