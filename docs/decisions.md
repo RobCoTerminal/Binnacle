@@ -18,7 +18,7 @@ The owner's own calls, newest first, so they survive a lost session. `docs/plan.
   - Crossing the Line → Courtesy Flag; Blue Nose → Arctic Circle; Admiralty Chart → Old Hand; Certificate of Rating → Certificate of Service.
   - Drop the logbook's "N more pubs to …" countdown and its progress bar.
   - Keep "pint" on the bezel ("You can keep pint, it's good"). Keep the officer ranks up to Admiral.
-- **Fonts.** The owner supplied Suffix Serif (Jen Wagner Co.): "I have full permission to use them for online web and application purposes. These belong to me, full licensed." Test it across the app, and tell him which weights are missing ("I can send more"). Kept encrypted in `fonts/` (see `fonts/README.md`). Missing so far: Regular.
+- **Fonts.** The owner supplied Suffix Serif (Jen Wagner Co.): "I have full permission to use them for online web and application purposes. These belong to me, full licensed." Test it across the app, and tell him which weights are missing ("I can send more"). Kept encrypted in `fonts/` (see `fonts/README.md`). He then sent Regular, Medium and Semibold with their italics, so the family is complete: Light to Bold, each with an italic. On the repo: "if you can turn the repo to private as well, it's fine. It doesn't matter."
 - **Name.** "Binnacle Compass" for the App Store, subtitle "True bearing to the pub", with "True bearing to the closest pint" as the alternate.
 
 ## 11 December 2026, afternoon
