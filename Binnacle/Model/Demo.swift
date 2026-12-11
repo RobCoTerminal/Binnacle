@@ -44,6 +44,12 @@ enum Demo {
         ]
     }
 
+    /// The demo's road detours, for its stand-in routes by road. In the invented
+    /// town the Ship's Lantern is over a footbridge, so the road goes the long
+    /// way round and, by road, the Old Customs House is quicker. The other pubs
+    /// use the passage's own factor (`PassageMode.detourFactor`).
+    static let roadDetour: [String: Double] = ["demo:lantern": 2.6]
+
     /// The demo's own clock. The model's heading and the instrument both read it,
     /// so the card and the on-course mark agree.
     static let epoch = Date()

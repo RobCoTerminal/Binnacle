@@ -8,7 +8,7 @@ struct AwardPresentation: Identifiable {
 }
 
 /// Everything the screens read: where you are, which way you face, which pub
-/// the needle is set to, and the log.
+/// the needle is set to, how the board's switches are set, and the log.
 @MainActor
 @Observable
 final class AppModel {
@@ -46,6 +46,24 @@ final class AppModel {
     // The course. The card and pointer themselves move in InstrumentDriver.
     private(set) var isOnCourse = false
 
+    // The board's switches
+    /// The pint (the chosen pub) or north, like any compass. Kept as it was left.
+    private(set) var needle: NeedleMode
+    /// On foot, or by road as a passenger. The ship reads as on foot again
+    /// from the next night (`PassagePolicy`).
+    private(set) var passage: PassageMode
+    /// The ship was thrown for the first time: the passenger order is up, and
+    /// on foot stays in force until it's answered.
+    private(set) var passengerOrderPending = false
+    /// A fresh pick (a first bearing, a passage thrown, a bearing retaken) is
+    /// waiting for routes, for at most `RoutePlanner.pickWait`. The needle
+    /// stays where it is until it resolves.
+    private(set) var pickPending = false
+    /// When the passenger order was accepted under the current terms. Nil in the demo.
+    private(set) var passengerOrderAcceptedAt: Date?
+    /// The tour asks the board to open (true) or shut; CompassScreen does it and clears this.
+    var boardRequest: Bool?
+
     // The log
     private(set) var logbook: Logbook
     private(set) var earned: [BadgeID: EarnedBadge]
@@ -58,7 +76,7 @@ final class AppModel {
     private let store: LogbookStore?
     /// Set when the last write failed; the next stop() writes again.
     private var logIsUnsaved = false
-    private let haptics: Haptics
+    let haptics: Haptics
 
     @ObservationIgnored private var pubs: [Pub] = []
     @ObservationIgnored private var lastFetchPlace: Coordinate?
@@ -69,6 +87,23 @@ final class AppModel {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var setOff: [String: Double] = [:]
     @ObservationIgnored private var quadrant: Int?
+
+    // Routes. Asked for only on the screen, with the needle on the pub, and
+    // only of Apple Maps for pubs Apple Maps found.
+    @ObservationIgnored private var routes = RouteBook()
+    @ObservationIgnored private var routeBudget = RouteBudget()
+    @ObservationIgnored private var routeTask: Task<Void, Never>?
+    /// Counts route batches, so a batch that was cancelled or replaced can't end the current one.
+    @ObservationIgnored private var routeBatch = 0
+    private let routeProvider = AppleRouteProvider()
+    @ObservationIgnored private var pickDeadlineTask: Task<Void, Never>?
+    @ObservationIgnored private var pickReason: PickReason?
+    /// Between start() and stop(): the screen is in use.
+    @ObservationIgnored private var isActive = false
+    /// The demo's passenger order, accepted for this run only. Nothing is stored.
+    @ObservationIgnored private var demoOrderAccepted: Bool
+
+    private enum PickReason { case first, passage, retake }
 
     init(demo: Bool = LaunchOptions.isDemo) {
         isDemo = demo
@@ -86,6 +121,20 @@ final class AppModel {
         logbook = initial
         earned = BadgeEvaluator.evaluate(initial)
 
+        if demo {
+            // -needle and -passage set the switches for this launch only; -passage road counts as accepted.
+            needle = LaunchOptions.needle ?? .pub
+            passage = LaunchOptions.passage ?? .foot
+            demoOrderAccepted = LaunchOptions.passage == .road
+        } else {
+            needle = Preferences.needle
+            passage = PassagePolicy.passage(stored: Preferences.storedPassage, chosenAt: Preferences.passageChosenAt, now: Date(), in: .current)
+            demoOrderAccepted = false
+            if !PassagePolicy.needsConfirmation(acceptedVersion: Preferences.passengerTermsVersion) {
+                passengerOrderAcceptedAt = Preferences.passengerTermsAcceptedAt
+            }
+        }
+
         location.onLocation = { [weak self] in self?.locationDidChange() }
         location.onHeading = { [weak self] in self?.headingDidChange() }
         location.onAuthorization = { [weak self] in self?.authorizationDidChange() }
@@ -95,6 +144,8 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() {
+        isActive = true
+        checkNight()
         if isDemo {
             startDemo()
         } else {
@@ -103,6 +154,8 @@ final class AppModel {
     }
 
     func stop() {
+        isActive = false
+        cancelRoutes()
         demoTask?.cancel()
         demoTask = nil
         location.stop()
@@ -120,12 +173,25 @@ final class AppModel {
     var target: Bearing? { bearings.first { $0.pub.id == targetID } }
     var targetIndex: Int? { bearings.firstIndex { $0.pub.id == targetID } }
 
-    /// A pub you're standing at, if the fix is good enough to say so.
+    /// Where the pointer is aimed: the chosen pub's true bearing, or north.
+    var pointerBearing: Double? { needle == .north ? 0 : target?.bearing }
+
+    /// A pub you're standing at, if the fix is good enough to say so. The
+    /// straight line, whatever the needle points at and whatever the passage.
     var arrival: Bearing? {
-        guard let accuracy, accuracy >= 0, accuracy <= 65 else { return nil }
-        return bearings
-            .filter { $0.distance <= ServiceRules.arrivalRadius }
-            .min { $0.distance < $1.distance }
+        ServiceRules.arrival(in: bearings, accuracy: accuracy)
+    }
+
+    /// The passage's times are straight-line estimates (offline, throttled,
+    /// Google Places, `-routes off`), not routes.
+    var timesAreEstimates: Bool {
+        if let figures = target?.passage { return figures.isEstimate }
+        return figureSource == .estimates
+    }
+
+    /// Whether throwing the ship needs the passenger order first.
+    var needsPassengerOrder: Bool {
+        isDemo ? !demoOrderAccepted : PassagePolicy.needsConfirmation(acceptedVersion: Preferences.passengerTermsVersion)
     }
 
     var arrivalAlreadyLogged: Bool {
@@ -155,7 +221,9 @@ final class AppModel {
     // MARK: Choosing a pub
 
     func cycleTarget(_ step: Int) {
-        guard bearings.count > 1 else { return }
+        guard needle == .pub, bearings.count > 1 else { return }
+        // A choice by hand wins over a pick still waiting for routes.
+        if pickPending { cancelPick() }
         let n = bearings.count
         let index = targetIndex ?? 0
         targetID = bearings[((index + step) % n + n) % n].pub.id
@@ -164,13 +232,100 @@ final class AppModel {
         updateCourse()
     }
 
-    /// Point at whatever is best from here, now.
+    /// Point at whatever is best from here, now: a fresh pick, which may wait
+    /// a moment for routes. Nothing to retake in north mode.
     func retakeBearing() {
-        guard let first = bearings.first else { return }
-        targetID = first.pub.id
+        guard needle == .pub, !bearings.isEmpty else { return }
+        startPick(.retake, waivingGap: true)
+    }
+
+    // MARK: The switches
+
+    /// Throws the needle. North is a plain compass: only the needle changes;
+    /// where you are, the search and the log carry on as before.
+    func setNeedle(_ mode: NeedleMode) {
+        guard mode != needle else { return }
+        needle = mode
+        if !isDemo { Preferences.needle = mode }
+        if mode == .pub {
+            // A pick that waited for the pint runs now, and says where the
+            // needle went when it resolves.
+            if pickPending {
+                startPick(.passage, waivingGap: true)
+            } else {
+                refreshRoutesIfNeeded()
+            }
+        } else {
+            // A walk in north mode doesn't follow the needle, so it doesn't
+            // count for Long Haul. Back on the pub, what's left is noted afresh.
+            setOff.removeAll()
+            // No routes while the needle is on north: a pick waits for the
+            // pint, unless it's the first bearing, which is taken at once.
+            pickDeadlineTask?.cancel()
+            pickDeadlineTask = nil
+            if pickPending, targetID == nil { resolvePick() }
+        }
         noteSetOff()
-        haptics.selection()
         updateCourse()
+    }
+
+    /// Throws the passage. On foot takes effect at once. The first time the
+    /// ship is thrown under these terms, the passenger order goes up instead
+    /// and this returns false: the switch is held, and on foot stays in force
+    /// until the order is answered.
+    @discardableResult
+    func requestPassage(_ wanted: PassageMode) -> Bool {
+        if wanted == .road, wanted != passage, needsPassengerOrder {
+            passengerOrderPending = true
+            return false
+        }
+        setPassage(wanted)
+        return true
+    }
+
+    /// "I'm the passenger" or "Stay on foot". Nothing is asked about who
+    /// drives or what anyone drank: the order is an affirmation, not a form.
+    func answerPassengerOrder(accepted: Bool) {
+        guard passengerOrderPending else { return }
+        passengerOrderPending = false
+        guard accepted else { return }
+        if isDemo {
+            demoOrderAccepted = true
+        } else {
+            let now = Date()
+            Preferences.acceptPassengerTerms(at: now)
+            passengerOrderAcceptedAt = now
+        }
+        setPassage(.road)
+    }
+
+    /// `-screen passenger`: the order up, as on a first throw of the ship.
+    func raisePassengerOrderForDemo() {
+        guard isDemo, passage == .foot else { return }
+        passengerOrderPending = true
+    }
+
+    private func setPassage(_ wanted: PassageMode) {
+        guard wanted != passage else { return }
+        passage = wanted
+        if !isDemo { Preferences.setPassage(wanted, at: Date()) }
+        // A ride doesn't count for Long Haul. Back on foot, what's left is noted afresh.
+        if wanted == .road { setOff.removeAll() }
+        // A batch for the other passage is no use now.
+        cancelRoutes()
+        rerank()
+        startPick(.passage, waivingGap: true)
+    }
+
+    /// From the next night the ship reads as on foot again. Checked at each
+    /// start and each fix.
+    private func checkNight() {
+        guard !isDemo, passage == .road else { return }
+        let now = Date()
+        let read = PassagePolicy.passage(stored: Preferences.storedPassage, chosenAt: Preferences.passageChosenAt, now: now, in: .current)
+        guard read != passage else { return }
+        setPassage(read)
+        show(PassageText.newNight)
     }
 
     func refetch() {
@@ -279,6 +434,7 @@ final class AppModel {
     }
 
     private func apply(_ here: Coordinate, accuracy: Double) {
+        checkNight()
         coordinate = here
         self.accuracy = accuracy
         if search == .waiting { search = .searching }
@@ -336,9 +492,18 @@ final class AppModel {
         }
     }
 
+    /// Ranks the pubs by time for the passage. The needle keeps its pub while
+    /// you walk and as routes come in: it moves at a fresh pick, or when its
+    /// pub drops out.
     private func rerank() {
         guard let here = coordinate else { return }
-        bearings = PubSelector.rank(pubs, from: here, now: Date(), maxDistance: AppModel.searchRadii.last ?? 12_000)
+        let now = Date()
+        let source = figureSource
+        let mode = passage
+        let book = routes
+        bearings = PubSelector.rank(pubs, from: here, now: now, maxDistance: AppModel.searchRadii.last ?? 12_000, passage: mode) { pub, straight in
+            source.figures(for: pub, mode: mode, from: here, straightLine: straight, now: now, book: book, demoDetours: Demo.roadDetour)
+        }
 
         if bearings.isEmpty {
             targetID = nil
@@ -349,19 +514,30 @@ final class AppModel {
             }
         } else {
             search = .ready
-            // Keep the needle on its pub while you walk; only pick anew if it drops out.
-            if target == nil { targetID = bearings[0].pub.id }
+            if targetID == nil {
+                // A first bearing: a fresh pick, which may wait a moment for routes.
+                if !pickPending { startPick(.first, waivingGap: false) }
+            } else if target == nil {
+                // The needle's pub dropped out: the best from here, at once.
+                targetID = bearings[0].pub.id
+            }
             noteSetOff()
         }
         updateCourse()
+        refreshRoutesIfNeeded()
     }
 
+    /// Long Haul honours a walk that followed the needle: a set-off distance
+    /// is noted only with the needle on the pub and the passage on foot, and
+    /// the notes are dropped when the needle goes to north or the ship is thrown.
     private func noteSetOff() {
+        guard PassagePolicy.notesSetOff(needle: needle, passage: passage) else { return }
         if let target, setOff[target.pub.id] == nil { setOff[target.pub.id] = target.distance }
     }
 
+    /// No course to be on in north mode, so no "On course", glow or haptic.
     private func updateCourse() {
-        guard let target, let heading else {
+        guard needle == .pub, let target, let heading else {
             if isOnCourse { isOnCourse = false }
             return
         }
@@ -370,6 +546,135 @@ final class AppModel {
         let onCourse = wasOnCourse ? off < 11 : off < 7
         if onCourse != wasOnCourse { isOnCourse = onCourse }
         if onCourse, !wasOnCourse { haptics.onCourse() }
+    }
+
+    // MARK: Picks and routes
+
+    private var figureSource: FigureSource {
+        FigureSource.choose(isDemo: isDemo, routesOff: LaunchOptions.routesOff, pubSource: pubs.first?.source)
+    }
+
+    /// The needle may move to another pub now. It waits for the round of
+    /// route requests this starts, or `RoutePlanner.pickWait`, whichever is
+    /// first, then takes the best. With nothing to wait for (the demo,
+    /// estimates, routes all to hand) it takes it at once.
+    private func startPick(_ reason: PickReason, waivingGap: Bool) {
+        pickDeadlineTask?.cancel()
+        pickDeadlineTask = nil
+        pickReason = reason
+        pickPending = true
+        guard needle == .pub else {
+            // No routes while the needle is on north. A first bearing is taken
+            // at once, from the figures to hand, so the plate can say where the
+            // pub bears; anything else waits until the needle is back on the pub.
+            if targetID == nil { resolvePick() }
+            return
+        }
+        if waivingGap { routeBudget.waiveGap() }
+        refreshRoutesIfNeeded()
+        guard routeTask != nil else {
+            resolvePick()
+            return
+        }
+        pickDeadlineTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(RoutePlanner.pickWait))
+            guard let self, !Task.isCancelled else { return }
+            self.resolvePick()
+        }
+    }
+
+    private func resolvePick() {
+        pickDeadlineTask?.cancel()
+        pickDeadlineTask = nil
+        guard pickPending else { return }
+        pickPending = false
+        let reason = pickReason
+        pickReason = nil
+        guard let best = bearings.first else {
+            if reason == .passage { Announcer.say(PassageText.announcePassage(passage)) }
+            return
+        }
+        let previous = targetID
+        targetID = best.pub.id
+        if let previous, previous != best.pub.id { haptics.selection() }
+        noteSetOff()
+        updateCourse()
+        if reason == .passage { announcePassage() }
+    }
+
+    private func cancelPick() {
+        pickDeadlineTask?.cancel()
+        pickDeadlineTask = nil
+        pickPending = false
+        pickReason = nil
+    }
+
+    private func announcePassage() {
+        guard let target, let figures = target.passage else {
+            Announcer.say(PassageText.announcePassage(passage))
+            return
+        }
+        switch passage {
+        case .foot: Announcer.say(PassageText.announcePub(target.pub.name, figures: figures, passage: .foot))
+        case .road: Announcer.say(PassageText.announceRoad(target.pub.name, figures: figures))
+        }
+    }
+
+    /// Asks Apple Maps for the routes that are missing or stale, for a
+    /// handful of the nearest pubs, within the budget. One at a time; when the
+    /// round ends the pubs are ranked again. Does nothing unless the needle is
+    /// on the pub, the screen is in use, the pubs came from Apple Maps (never
+    /// in the demo or with Google Places) and no round is running.
+    private func refreshRoutesIfNeeded() {
+        guard needle == .pub, isActive, routeTask == nil, figureSource.asksForRoutes, let here = coordinate else { return }
+        let now = Date()
+        let mode = passage
+        let nearest = PubSelector.rank(pubs, from: here, now: now, maxDistance: AppModel.searchRadii.last ?? 12_000)
+        let stale = routes.stale(RoutePlanner.candidates(from: nearest, keeping: targetID), mode: mode, from: here, now: now)
+        guard !stale.isEmpty else { return }
+        let allowed = routeBudget.take(stale.count, at: now)
+        guard allowed > 0 else { return }
+        let batch = Array(stale.prefix(allowed))
+        let provider = routeProvider
+        routeBatch += 1
+        let id = routeBatch
+        routeTask = Task { [weak self] in
+            requests: for pub in batch {
+                if Task.isCancelled { break }
+                let straightLine = Geo.distance(from: here, to: pub.coordinate)
+                do {
+                    let result = try await provider.eta(from: here, to: pub.coordinate, mode: mode)
+                    guard let model = self else { return }
+                    model.routes.record(RouteSample(
+                        pubID: pub.id, mode: mode, origin: here, straightLine: straightLine,
+                        metres: result.metres, seconds: result.seconds, takenAt: Date()
+                    ))
+                    model.routeBudget.succeeded()
+                } catch RouteError.notFound {
+                    self?.routes.markUnroutable(pubID: pub.id, mode: mode, at: Date())
+                } catch RouteError.throttled {
+                    self?.routeBudget.throttled(at: Date())
+                    break requests
+                } catch {
+                    // Offline, or Apple Maps unavailable: estimates until the next round.
+                    break requests
+                }
+            }
+            self?.routeBatchEnded(id)
+        }
+    }
+
+    private func routeBatchEnded(_ id: Int) {
+        guard id == routeBatch else { return }
+        routeTask = nil
+        rerank()
+        if pickPending, needle == .pub { resolvePick() }
+    }
+
+    private func cancelRoutes() {
+        routeTask?.cancel()
+        routeTask = nil
+        routeBatch += 1
     }
 
     // MARK: Demo

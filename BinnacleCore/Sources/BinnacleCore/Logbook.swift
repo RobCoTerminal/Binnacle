@@ -53,6 +53,17 @@ public enum ServiceRules {
     public static let countedPubsPerNight = 2
     /// You have to be this close to log an arrival, metres.
     public static let arrivalRadius = 60.0
+    /// A fix any less certain than this can't say you're at the door, metres.
+    public static let arrivalAccuracy = 65.0
+
+    /// The pub you're standing at, if the fix is good enough to say so. Always
+    /// the straight line: neither the passage nor where the needle points plays any part.
+    public static func arrival(in bearings: [Bearing], accuracy: Double?) -> Bearing? {
+        guard let accuracy, accuracy >= 0, accuracy <= arrivalAccuracy else { return nil }
+        return bearings
+            .filter { $0.distance <= arrivalRadius }
+            .min { $0.distance < $1.distance }
+    }
 
     public static func calendar(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)

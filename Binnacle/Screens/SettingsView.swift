@@ -9,6 +9,8 @@ struct SettingsView: View {
     @AppStorage(DefaultsKey.placesSource) private var source: PlacesSource = .appleMaps
     @State private var apiKey = Keychain.string(for: Keychain.placesKey) ?? ""
     @State private var confirmStrike = false
+    /// `-screen terms` opens Settings with the terms already pushed.
+    @State private var showTerms = LaunchOptions.screen == "terms"
 
     var body: some View {
         NavigationStack {
@@ -51,6 +53,26 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button { showTerms = true } label: {
+                        HStack {
+                            Text(PassageText.settingsRow)
+                                .foregroundStyle(Palette.ivory)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.seaGrey)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .listRowBackground(rowBackground)
+                } header: {
+                    header(PassageText.settingsHeader)
+                } footer: {
+                    Text(passageFooter)
+                }
+
+                Section {
                     Text(houseRules)
                         .font(.system(.footnote, design: .serif))
                         .foregroundStyle(Palette.mist)
@@ -83,6 +105,7 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .navigationDestination(isPresented: $showTerms) { TermsView() }
             .confirmationDialog("Strike the log?", isPresented: $confirmStrike, titleVisibility: .visible) {
                 Button("Strike the log", role: .destructive) { model.strikeLog() }
             } message: {
@@ -111,6 +134,13 @@ struct SettingsView: View {
     private var unitsExample: String {
         let reading = DistanceText.reading(450, style: distanceStyle)
         return "A short walk reads as \(reading.value) \(reading.unit)."
+    }
+
+    /// The ship's rule, and when the passenger order was accepted, if it has been.
+    private var passageFooter: String {
+        guard let accepted = model.passengerOrderAcceptedAt else { return PassageText.settingsFooter }
+        let date = accepted.formatted(.dateTime.day().month(.wide).year())
+        return PassageText.settingsFooter + " " + PassageText.accepted(on: date)
     }
 
     private var houseRules: String {

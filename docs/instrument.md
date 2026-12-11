@@ -31,6 +31,9 @@ As fractions of the compass's radius *r* (half its full width):
 |---|---|---|
 | The instrument | 0.10 | the wool |
 | The nameplate | 0.05 | the wool |
+| The switchboard | 0.02 | the wool |
+| A switch's shoe | 0.02 | the board |
+| A switch's slot | −0.012 | the board |
 | The card | 0.04 | the bowl floor |
 | The crown: its top, its bead, its skirt's foot | 0.083, 0.053, 0.021 | the card |
 | The pointer | 0.018 | the card |
@@ -81,9 +84,19 @@ Tapping the glass is a knock, like tapping a barometer. The pivot frees, the car
 
 `InstrumentDriver` (`Binnacle/Model`) owns the loop. A display link steps the instrument once a frame: up to 120 Hz while the card moves, 60 Hz while it only drifts (under 3°/s), and 30 Hz or less once it has been still for 0.75 s. Low Power Mode or a hot phone caps it at 60. It reads gravity and rotation from Core Motion, heading from Core Motion's north-referenced attitude (true north when location is allowed), and recomputes the sky every 15 seconds and whenever it restarts. On a cold start it waits up to half a second for the first motion sample rather than draw a guessed pose. Only the small views that move read the per-frame pose. The nameplate reads a copy of the light that's republished only when it visibly changes, and the wool reads a slower, smoothed one.
 
+The pointer's target is `model.pointerBearing`: the chosen pub's true bearing, or 0 in north mode, on the same spring.
+
 `CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`; the brass is in `Binnacle/Design/Brass.metal`, and its views are in `Binnacle/Design/TurnedBrass.swift`.
 
-Demo mode drives the same loop with a hand-held sway (`Demo.gravity(at:)`) and a fixed sky. `-tour` adds two knocks and two target changes on a timer, for the CI video.
+Demo mode drives the same loop with a hand-held sway (`Demo.gravity(at:)`) and a fixed sky. `-tour` adds two knocks and two target changes on a timer, then opens the board and throws the needle to north, for the CI video.
+
+### North mode
+
+With the needle switch on N, Binnacle is a plain compass. The pointer's target is 0, so the same pointer spring (6 rad/s, damping 0.75; 1 under Reduce Motion) lays it on the card's north point, covering the red ray as a real pointer would. The plate reads the card under the lubber line, not the raw sensor: `InstrumentDriver.lubber` is `normalize(−pose.card)` in whole degrees, republished only when it changes and at most ten times a second, with the point name from `CompassPoint.Reader` (1.5° of hysteresis). It says true when the heading is true north (Core Motion's true north, or magnetic plus the location's declination), magnetic otherwise. There is no course to be on, so there's no on-course glow or haptic. The cardinal detents still tick.
+
+### The board
+
+The switchboard is flat wool lifted 6 % and 0.02 r off the room, lit by `room` like the nameplate, with a brass hairline on its top edge. Its spring is 13 rad/s, damping 0.82 (1 under Reduce Motion). Its landing haptic is timed and weighted by `BoardThrow.settle`. The switches' shoes are flat brass on `room`, in engraved slots 0.012 r deep. The over-centre detent (gives way at half travel, returns at 0.35, give 0.55, rebound 1.5 %) is `ThrowSwitch`. Nothing on the board moves unless a finger, VoiceOver or the tour moves it.
 
 ## What this can't do
 

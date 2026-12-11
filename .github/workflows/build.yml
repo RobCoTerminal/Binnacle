@@ -93,13 +93,14 @@ jobs:
 
       - name: Demo screenshots
         run: |
-          SHOTS="compass compass-day compass-dusk arrival logbook award settings onboarding" \
+          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates arrival switches switches-north passenger terms logbook award settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
-          SHOTS="compass arrival logbook award settings onboarding" \
+          SHOTS="compass arrival switches switches-north passenger terms logbook award settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
 
-      # About 14 seconds of the demo's tour (knocks on the glass and changes of
-      # pub) on the same phone, at the default text size.
+      # About 14 seconds of the demo's tour (knocks on the glass, changes of
+      # pub, then the board rising and the needle thrown to north) on the same
+      # phone, at the default text size.
       - name: Demo video
         continue-on-error: true
         timeout-minutes: 5
@@ -236,7 +237,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         env:
-          SHOTS: compass arrival logbook
+          SHOTS: compass arrival logbook switches switches-north passenger
         run: |
           # One simulator at a time: the runner is short of memory.
           xcrun simctl shutdown all || true
@@ -248,7 +249,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         env:
-          SHOTS: compass arrival logbook
+          SHOTS: compass arrival logbook switches
         run: |
           xcrun simctl shutdown all || true
           xcrun simctl list devices | grep "$MAX_UDID" || true

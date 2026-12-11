@@ -9,6 +9,14 @@ enum DefaultsKey {
     static let haptics = "haptics"
     static let hasOnboarded = "hasOnboarded"
     static let placesSource = "placesSource"
+    /// The board's switches. The needle is kept as it was left; the passage
+    /// reads as on foot again from the next night (`PassagePolicy`).
+    static let needle = "needle"
+    static let passage = "passage"
+    static let passageChosenAt = "passageChosenAt"
+    /// The `Terms.version` the passenger order was accepted under (0: never), and when.
+    static let passengerTerms = "passengerTerms"
+    static let passengerTermsAcceptedAt = "passengerTermsAcceptedAt"
 }
 
 enum PlacesSource: String, CaseIterable, Identifiable {
@@ -25,6 +33,9 @@ enum Preferences {
             DefaultsKey.distanceStyle: DistanceStyle.nautical.rawValue,
             DefaultsKey.haptics: true,
             DefaultsKey.placesSource: PlacesSource.appleMaps.rawValue,
+            DefaultsKey.needle: NeedleMode.pub.rawValue,
+            DefaultsKey.passage: PassageMode.foot.rawValue,
+            DefaultsKey.passengerTerms: 0,
         ])
     }
 
@@ -33,11 +44,46 @@ enum Preferences {
     static var placesSource: PlacesSource {
         PlacesSource(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.placesSource) ?? "") ?? .appleMaps
     }
+
+    static var needle: NeedleMode {
+        get { NeedleMode(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.needle) ?? "") ?? .pub }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.needle) }
+    }
+
+    /// The passage as it was last chosen. Read it through `PassagePolicy.passage`,
+    /// which puts it back on foot from the next night.
+    static var storedPassage: PassageMode {
+        PassageMode(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.passage) ?? "") ?? .foot
+    }
+
+    static var passageChosenAt: Date? {
+        UserDefaults.standard.object(forKey: DefaultsKey.passageChosenAt) as? Date
+    }
+
+    static func setPassage(_ passage: PassageMode, at date: Date) {
+        UserDefaults.standard.set(passage.rawValue, forKey: DefaultsKey.passage)
+        UserDefaults.standard.set(date, forKey: DefaultsKey.passageChosenAt)
+    }
+
+    /// The terms version the passenger order was last accepted under; 0 if never.
+    static var passengerTermsVersion: Int { UserDefaults.standard.integer(forKey: DefaultsKey.passengerTerms) }
+
+    static var passengerTermsAcceptedAt: Date? {
+        UserDefaults.standard.object(forKey: DefaultsKey.passengerTermsAcceptedAt) as? Date
+    }
+
+    static func acceptPassengerTerms(at date: Date) {
+        UserDefaults.standard.set(Terms.version, forKey: DefaultsKey.passengerTerms)
+        UserDefaults.standard.set(date, forKey: DefaultsKey.passengerTermsAcceptedAt)
+    }
 }
 
-/// `-demo` runs on fixed data; `-screen logbook|settings|award|arrival|onboarding` opens a screen;
-/// `-sky day|dusk` lights the compass by a fixed sky (the demo's own is a full moon);
-/// `-tour` (with `-demo`) knocks the glass and changes pub on a timetable, for the CI video.
+/// `-demo` runs on fixed data; `-screen logbook|settings|award|arrival|onboarding|switches|passenger|terms`
+/// opens a screen; `-sky day|dusk` lights the compass by a fixed sky (the demo's own is a full moon);
+/// `-needle pub|north` and `-passage foot|road` set the board's switches for the launch (with
+/// `-demo` only, never saved; `road` counts as accepted); `-routes off` gives the demo straight-line
+/// estimates instead of its stand-in routes; `-tour` (with `-demo`) knocks the glass, changes pub,
+/// opens the board and throws the needle on a timetable, for the CI video.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -46,6 +92,9 @@ enum LaunchOptions {
 
     static var screen: String? { value(after: "-screen") }
     static var sky: String? { value(after: "-sky") }
+    static var needle: NeedleMode? { value(after: "-needle").flatMap(NeedleMode.init(rawValue:)) }
+    static var passage: PassageMode? { value(after: "-passage").flatMap(PassageMode.init(rawValue:)) }
+    static var routesOff: Bool { value(after: "-routes") == "off" }
 
     private static func value(after flag: String) -> String? {
         guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
@@ -170,5 +219,32 @@ final class Haptics {
     func seal() {
         guard Preferences.hapticsEnabled else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+    }
+
+    /// A finger is on a switch: wake the generator, so the snap lands with the shoe.
+    func prepareSnap() {
+        guard Preferences.hapticsEnabled else { return }
+        detent.prepare()
+    }
+
+    /// A switch's over-centre spring gives way.
+    func snap() {
+        guard Preferences.hapticsEnabled else { return }
+        detent.impactOccurred(intensity: 0.8)
+    }
+
+    /// The board reaches its stop, as hard as `BoardThrow.landing(speed:)` says.
+    func boardLanding(_ intensity: Double) {
+        guard Preferences.hapticsEnabled else { return }
+        settle.impactOccurred(intensity: CGFloat(intensity))
+    }
+}
+
+/// Spoken notes for VoiceOver. UIKit's announcement, which is unchanged
+/// since iOS 12 and needs no availability check.
+@MainActor
+enum Announcer {
+    static func say(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
     }
 }

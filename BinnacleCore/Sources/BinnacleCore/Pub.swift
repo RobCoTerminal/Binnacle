@@ -53,11 +53,14 @@ public struct Bearing: Hashable, Sendable {
     public var distance: Double
     /// True bearing from you, degrees.
     public var bearing: Double
+    /// How far and how long by the chosen passage. `nil` from the straight-line ranking.
+    public var passage: RouteFigures?
 
-    public init(pub: Pub, distance: Double, bearing: Double) {
+    public init(pub: Pub, distance: Double, bearing: Double, passage: RouteFigures? = nil) {
         self.pub = pub
         self.distance = distance
         self.bearing = bearing
+        self.passage = passage
     }
 }
 

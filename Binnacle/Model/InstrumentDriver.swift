@@ -3,6 +3,17 @@ import Observation
 import QuartzCore
 import BinnacleCore
 
+/// The heading under the lubber line, as north mode's plate and answer line read it.
+struct LubberReading: Equatable {
+    /// Whole degrees, 0…359.
+    var degrees: Int
+    /// One of the 32 points, held across an edge by `CompassPoint.Reader`.
+    var point: String
+    /// True north (the demo, Core Motion's true north, or magnetic plus the
+    /// declination), otherwise magnetic.
+    var isTrue: Bool
+}
+
 /// Runs the compass as a physical object. Once a display frame it reads the
 /// sensors (or the demo's sway), works out the light from the real sky, steps
 /// the instrument and publishes the pose to draw. One driver serves the app:
@@ -20,6 +31,10 @@ final class InstrumentDriver {
     /// it visibly changes, so the plate's sheen keeps up with the compass's
     /// without the plate being redrawn for every tremor of the hand.
     private(set) var plate: SurfaceLight = .studio
+    /// The card under the lubber line, in whole degrees: not the raw sensor,
+    /// so it reads what the compass shows. Republished only when it changes,
+    /// and at most ten times a second; only north mode's small views read it.
+    private(set) var lubber: LubberReading?
 
     /// Reduce Motion: no overshoot, rocking or parallax, and the light follows
     /// only the resting pose. Set by the screens.
@@ -64,6 +79,8 @@ final class InstrumentDriver {
     @ObservationIgnored private var lighting: Lighting?
     @ObservationIgnored private var roomLight: SurfaceLight?
     @ObservationIgnored private var roomPublishedAt: CFTimeInterval?
+    @ObservationIgnored private var pointReader = CompassPoint.Reader()
+    @ObservationIgnored private var lubberPublishedAt: CFTimeInterval?
 
     /// The last gravity Core Motion gave, held through the moments it has none
     /// (just after starting, or while changing reference frame), so the light
@@ -134,12 +151,14 @@ final class InstrumentDriver {
 
         // The bowl, which is the phone: which way it faces, how it's held, how it's turning.
         var heading = 0.0
+        var headingIsTrue = false
         var gravity: Vector3?
         var rotation: Vector3?
         if demo {
             MotionSensor.shared.stop()
             let t = Demo.clock
             heading = Demo.heading(at: t)
+            headingIsTrue = true
             gravity = Demo.gravity(at: t)
         } else {
             let motion = MotionSensor.shared
@@ -152,14 +171,17 @@ final class InstrumentDriver {
             gravity = heldGravity
             if let reading, let north = reading.heading {
                 heading = reading.isTrueNorth ? north : Geo.normalize(north + (model?.declination ?? 0))
+                headingIsTrue = reading.isTrueNorth || model?.declination != nil
             } else if let north = model?.heading {
                 heading = north
+                headingIsTrue = model?.declination != nil
             }
         }
 
+        // The chosen pub's true bearing, or north in north mode: the same spring either way.
         let bearing: Double?
         if let model {
-            bearing = model.target?.bearing
+            bearing = model.pointerBearing
         } else {
             bearing = fixedBearing
         }
@@ -196,6 +218,7 @@ final class InstrumentDriver {
             hasStepped = true
         }
         if next.isVisiblyDifferent(from: pose) { pose = next }
+        if model != nil { readLubber(card: next.card, isTrue: headingIsTrue, at: time) }
 
         // The nameplate is lit frame by frame, but redrawn only for a visible change.
         let surface = SurfaceLight(pose: next)
@@ -213,6 +236,19 @@ final class InstrumentDriver {
         let steady = !waiting && lastStep.map { Self.isSteady(next, after: $0, dt: dt) } == true
         lastStep = waiting ? nil : next
         setPace(atRest: !waiting && instrument.isAtRest, steady: steady, at: time, sensing: !demo)
+    }
+
+    /// The card under the lubber line, published when it changes, at most ten times a second.
+    private func readLubber(card: Double, isTrue: Bool, at time: CFTimeInterval) {
+        if let at = lubberPublishedAt, time - at < 0.1, lubber != nil { return }
+        let reading = LubberReading(
+            degrees: CompassPoint.lubber(card: card),
+            point: pointReader.read(Geo.normalize(-card)),
+            isTrue: isTrue
+        )
+        guard reading != lubber else { return }
+        lubber = reading
+        lubberPublishedAt = time
     }
 
     /// Before Core Motion's first sample the phone's grip isn't known, and
@@ -313,15 +349,19 @@ final class InstrumentDriver {
     private enum TourMove {
         case knock(Vector2)
         case cycle(Int)
+        case board(Bool)
+        case needle(NeedleMode)
     }
 
-    /// `-tour`, for the CI video: two knocks and two changes of pub, in seconds
-    /// from the driver's start.
+    /// `-tour`, for the CI video: two knocks and two changes of pub, then the
+    /// board opens and the needle is thrown to north, in seconds from the driver's start.
     private static let tour: [(at: Double, move: TourMove)] = [
         (3.5, .knock(Vector2(0.35, 0.45))),
         (6, .cycle(1)),
         (9, .knock(Vector2(-0.4, -0.2))),
         (11, .cycle(-1)),
+        (11.8, .board(true)),
+        (12.4, .needle(.north)),
     ]
 
     private func runTour(at time: CFTimeInterval, model: AppModel?) {
@@ -332,6 +372,11 @@ final class InstrumentDriver {
         switch step.move {
         case .knock(let point): knock(at: point)
         case .cycle(let by): model?.cycleTarget(by)
+        case .board(let open): model?.boardRequest = open
+        case .needle(let mode):
+            // The board's switch sees the model change and runs its throw.
+            haptics.snap()
+            model?.setNeedle(mode)
         }
     }
 

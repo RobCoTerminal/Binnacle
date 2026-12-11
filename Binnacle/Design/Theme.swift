@@ -138,13 +138,15 @@ extension View {
 /// Navy wool: a deep vignette with the faintest twill, in the room's light.
 /// The bright middle leans a little toward the key light, and the whole cloth
 /// lifts or dims a few percent with the light from everywhere. The cloth's own
-/// colours are scaled rather than greyed, so at night it stays navy.
+/// colours are scaled rather than greyed, so at night it stays navy. `lift`
+/// scales them further: the board's cloth is lifted 6 % off the room's.
 struct WoolBackground: View {
     var fillsScreen = true
     var room: SurfaceLight = .studio
+    var lift: Double = 1
 
     var body: some View {
-        let level = Self.level(in: room)
+        let level = Self.level(in: room) * lift
         let lean = Self.lean(in: room)
         ZStack {
             RadialGradient(
@@ -240,13 +242,18 @@ struct BrushedLines: View {
 /// dark it may get. Heights are fractions of `scale` points, about the
 /// compass's own radius, so a plate's shadow falls the same way and as far as
 /// the compass's would at that height.
-private enum Relief {
+enum Relief {
     static let scale: CGFloat = 180
     /// The nameplate's height is the one in "Heights" in docs/instrument.md.
     static let plate = 0.05
     static let button = 0.033
     static let pressedButton = 0.012
     static let screw = 0.003
+    /// The switchboard's cloth over the room's, a switch's shoe over its
+    /// slot's floor, and how deep the slot is cut.
+    static let board = 0.02
+    static let shoe = 0.02
+    static let slotDepth = 0.012
 
     /// What to multiply flat brass by. The nameplate and the buttons carry
     /// engraved text, so like the card they're never lit below a floor that
@@ -282,7 +289,7 @@ struct ScrewHead: View {
 
 /// A brass edge lit by `light`: bright where it faces the light, dark
 /// opposite, and lit all round when the light is straight overhead.
-private struct PlateEdge<EdgeShape: InsettableShape>: View {
+struct PlateEdge<EdgeShape: InsettableShape>: View {
     var shape: EdgeShape
     var light: SurfaceLight
     var lineWidth: CGFloat = 1.2
@@ -312,7 +319,7 @@ struct BrassPlate: View {
         shape
             .fill(Brass.plate)
             .overlay(BrushedLines().clipShape(shape))
-            .overlay(sheen.clipShape(shape))
+            .overlay(Self.sheen(light).clipShape(shape))
             .overlay(shape.inset(by: 7).stroke(Palette.brassDark.opacity(0.55), lineWidth: 0.8))
             .overlay(shape.inset(by: 7.8).stroke(Palette.brassLight.opacity(0.45), lineWidth: 0.5))
             .overlay(PlateEdge(shape: shape, light: light))
@@ -331,7 +338,7 @@ struct BrassPlate: View {
 
     /// The band of light across the brushing, in the key light's colour. It
     /// slides toward the light and needs the light in front of the plate.
-    private var sheen: LinearGradient {
+    static func sheen(_ light: SurfaceLight) -> LinearGradient {
         let across = min(1, max(-1, light.light.x))
         let centre = 0.5 + 0.4 * across
         let strength = max(0, light.keyIntensity) * (1 - abs(across)) * smoothstep(-0.05, 0.25, light.light.z)
@@ -431,6 +438,115 @@ struct GhostButtonStyle: ButtonStyle {
             .background(Capsule().strokeBorder(Palette.brass.opacity(0.6), lineWidth: 0.9))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+// MARK: - The switchboard's brass
+
+/// A switch's shoe: a flat brass block that slides in its slot, the same
+/// brass as the nameplate and the push buttons, in the room's light. Its lit
+/// edge faces the light and its shadow lies on the slot's floor away from it.
+/// Three engraved grip lines.
+struct BrassShoe: View {
+    static let size = CGSize(width: 88, height: 26)
+
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let light = instrument?.room ?? .studio
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shadow = light.shadow(height: Relief.shoe).screen(Relief.scale)
+        ZStack {
+            shape
+                .fill(Brass.plate)
+                .overlay(BrushedLines().clipShape(shape))
+                .overlay(BrassPlate.sheen(light).clipShape(shape))
+                .overlay(PlateEdge(shape: shape, light: light, lineWidth: 1))
+                .overlay {
+                    if contrast == .increased {
+                        shape.inset(by: 1.5).stroke(Palette.engraving, lineWidth: 1)
+                    }
+                }
+                .colorMultiply(Relief.tint(light))
+                .shadow(
+                    color: .black.opacity(0.6 * (0.35 + 0.65 * light.shadowStrength)),
+                    radius: 2.5,
+                    x: shadow.width,
+                    y: shadow.height
+                )
+            HStack(spacing: 3.8) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Rectangle().frame(width: 1.2, height: 12)
+                }
+            }
+            .engraved()
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The slot a switch's shoe runs in, cut 0.012 r into the board: a dark
+/// floor, a brass hairline round it, and a centre mark where the detent gives
+/// way. The walls on the light's side shade the floor beside them; the far
+/// walls catch a hairline of light.
+struct EngravedSlot: View {
+    static let height: CGFloat = 30
+
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let light = instrument?.room ?? .studio
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        // How far the near walls' shadow reaches across the floor, and which way.
+        let reach = CGFloat(light.shadow(height: Relief.slotDepth).length) * Relief.scale
+        let away = Engraved.lip(light)   // 0.8 pt, away from the light
+        let unit = CGSize(width: away.width / 0.8, height: away.height / 0.8)
+        let wall = max(0.6, reach)
+        shape
+            .fill(Color(hex: 0x0A111D))
+            .overlay(
+                shape
+                    .stroke(Color.black.opacity(0.55), lineWidth: wall)
+                    .offset(x: unit.width * wall, y: unit.height * wall)
+                    .blur(radius: 0.6)
+                    .clipShape(shape)
+            )
+            .overlay(
+                shape
+                    .stroke(Palette.brassLight.opacity(0.10), lineWidth: 1)
+                    .offset(x: -unit.width, y: -unit.height)
+                    .clipShape(shape)
+            )
+            .overlay(alignment: .top) { centreMark }
+            .overlay(alignment: .bottom) { centreMark }
+            .overlay(shape.strokeBorder(Palette.brass.opacity(contrast == .increased ? 1 : 0.38), lineWidth: 0.8))
+            .frame(height: Self.height)
+            .accessibilityHidden(true)
+    }
+
+    private var centreMark: some View {
+        Rectangle()
+            .fill(Palette.brass.opacity(contrast == .increased ? 0.8 : 0.38))
+            .frame(width: 0.8, height: 6)
+    }
+}
+
+/// The board's top edge: a brass hairline, bright where it faces the light
+/// and brass deep opposite, as `PlateEdge` lights an edge.
+struct BrassHairline: View {
+    var light: SurfaceLight
+
+    var body: some View {
+        let contrast = smoothstep(0.05, 0.45, light.light.xy.length)
+        ZStack {
+            Rectangle().fill(Palette.brass)
+            Rectangle().fill(Brass.edge(toward: light.lightAngle)).opacity(contrast)
+        }
+        .frame(height: 0.8)
+        .accessibilityHidden(true)
     }
 }
 

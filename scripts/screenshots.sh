@@ -12,6 +12,10 @@
 # "compass-<sky>" is the compass screen with -sky <sky> (day or dusk), and
 # any other name opens that screen with -screen <name>. The default is
 #   compass arrival logbook award settings onboarding
+# "compass-north", "compass-road" and "compass-estimates" are the compass with
+# -needle north, -passage road and -routes off; "switches-north" opens the
+# board with -needle north -passage road. "switches", "passenger" and "terms"
+# open those screens with -screen.
 #
 # LAUNCH_ARGS adds launch arguments to every shot, after -demo and the shot's
 # own (so the shot's own win), split on spaces. For example, the compass and
@@ -100,7 +104,11 @@ shoot () {
 for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
   case $shot in
     compass) shoot "$shot" ;;
+    compass-north) shoot "$shot" -needle north ;;
+    compass-road) shoot "$shot" -passage road ;;
+    compass-estimates) shoot "$shot" -routes off ;;
     compass-*) shoot "$shot" -sky "${shot#compass-}" ;;
+    switches-north) shoot "$shot" -screen switches -needle north -passage road ;;
     *) shoot "$shot" -screen "$shot" ;;
   esac
 done

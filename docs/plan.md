@@ -13,8 +13,9 @@ Updated 11 December 2026. Read this first, and update it before ending a session
   - Its screenshots showed New York's thin hairlines breaking letters on the bezel (TRUE read as TKUE), because the shader lights strokes thinner than its cut walls as walls. Commit `5d45928` sets the engraving in Charter, as the prototype does, and run 48767768761 shows every letter whole in night, dusk and day. simctl refused the dusk clock both as "16:00" and as an ISO time with a Z, so the script now also tries an offset and the 12-hour form.
   - The demo video of run 48739960583 came out unplayable: the recorder was still encoding 30 seconds after it was told to stop, and was killed. The frames were recovered by hand. The video step now waits 120 seconds.
   - Two simplifications in the brass are on record: the brass is exposed brighter than the card away from cardLight 1 (spec section 13, waiting on a decision about the look), and the pointer's facets don't rock with the card (spec section 5).
+  - 11 December 2026: the switchboard is in the working tree, not yet pushed or through CI. A board pulls up from under the compass with two switches. The needle switch points to the pub or, as a plain compass, to true north. The passage switch ranks pubs by time on foot or, for passengers only, by road, from Apple Maps route times for the four nearest pubs, with straight-line estimates when no route is to hand. The ship needs a one-time passenger order, carries a standing line ("You're the passenger. Whoever drives doesn't drink.") and goes back to on foot at 06:00. Settings has a draft of the Terms and disclaimers. `BinnacleCore` gained `Passage.swift`, `Terms.swift`, `CompassPoint.swift` and `Switchgear.swift`; the core has 118 tests, all passing on Linux. The app type-checks in the Swift 6 language mode against stand-ins for Apple's frameworks, so the first CI run is the real test. Its new shots are `switches`, `switches-north`, `passenger`, `terms`, `compass-north`, `compass-road` and `compass-estimates`; `README.md` and `docs/instrument.md` describe the board.
 - **Next, in order:**
-  1. On the next push, check that the video is playable (the recorder now gets 120 seconds) and the dusk clock reads 4:00.
+  1. Push the switchboard and check its run: the build, the new shots against the switchboard spec's checklist (the SE's open board under the dial's foot, the plate the same height in both needle modes, the passenger order fitting or scrolling, the DRAFT line on the terms), and the video's board at 11.8 s and the pointer swinging to N at 12.4 s. On the same push, check that the dusk clock reads 4:01: simctl refused every form of 16:00 tried. The video has played since run 48772237049, when the recorder got 120 seconds.
   2. Phase 2: the other accessibility settings (Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency).
   3. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
   - Batch these into as few pushes as possible, because each CI run takes 20–30 minutes.
@@ -24,10 +25,17 @@ Updated 11 December 2026. Read this first, and update it before ending a session
   - commissioning a human engraver or illustrator for the compass card, pins and icon;
   - whether Google Places ships with a restricted key in the app, through a small server, or not at all;
   - whether the repo stays public. CI on macOS is free for public repos, but private repos spend paid minutes.
+  - **Final terms and disclaimer text.** The app ships a marked draft (`Terms.isDraft`), in Settings → Terms and disclaimers and linked from the passenger order. The final text comes from the owner and a lawyer. Also decide whether accepting at the first throw of the ship is enough, or the terms are wanted at first launch too. Raising `Terms.version` shows the order again. The phase 7 release check fails while the draft stands.
+  - **Long Haul counts walks only**: on foot, with the needle on the pub. This build says yes.
+  - **The ship resets each night at 06:00**: this build says yes.
+  - **The engraver's brief** gains four marks: the pint, the north mark, the boots and the ship.
   - whether to keep the house rule against home-screen widgets. The owner has asked for the compass as a Lock Screen or home-screen piece. A widget can't be live: it's a snapshot refreshed a few dozen times a day, without the sensors, and monochrome on the Lock Screen (see "What this can't do" in `docs/instrument.md`). The options that fit the rules are a "Take a bearing" Lock Screen control or Action-button intent that opens the compass, a "stand" mode in the app for a phone propped on a table, or a still image saved as wallpaper.
 - **Known risks.**
   - GPS inside pubs may be worse than the 65 m accuracy gate for logging.
   - Apple Maps' text search for "pub" may find little where the local word differs.
+  - MapKit's limits on route requests are unpublished, so the routing budget (a burst of eight requests, then one more every 15 seconds, at most one batch every 30 seconds, backing off when throttled) is a guess.
+  - By road, the needle and the route can disagree: the needle shows the straight-line bearing, and the pub is chosen by time on the road. That's by design, and the demo shows it.
+  - A road mode in a pub app is a review and legal risk until the final terms are in.
   - Nothing has run on a real iPhone yet. In particular, whether Core Motion's own heading matches the compass heading when the phone is tilted needs checking on a device, and so do the taps, the frame-rate steps and the battery cost of the display link.
 
 ## What's needed from the owner
@@ -95,6 +103,7 @@ xcrun simctl location <udid> start --speed=1.4 <lat,lon> <lat,lon> ...
   - Log arrival appears within 60 m;
   - a second log at the same pub that night is refused.
   - A UI test fits this better than screenshots.
+- **Routes.** On the phone, check how many route requests a real walk makes, whether MapKit throttles them, and how the 2.5 s pick feels when the passage is thrown.
 - **Google Places.** This needs a restricted key stored as a GitHub secret, so leave it until the owner decides on Google.
 
 ## Phase 4: tests
@@ -144,13 +153,18 @@ Goal: it feels right in the street at night.
 - **Privacy label.** The logbook never leaves the phone. Location goes to Apple, and to Google if Google Places is on.
 - **Artwork.** Swap in the human-made icon, compass card and pin artwork.
 - **Screenshots.** Take store screenshots in CI from demo mode, at the sizes App Store Connect asks for.
-- **Review notes.** Explain the house rules: only places are counted, only two pubs a night, evenings only, no streaks or notifications. That's the answer to guideline 1.4.3.
+- **Review notes.** Explain the house rules: only places are counted, only two pubs a night, evenings only, no streaks or notifications. That's the answer to guideline 1.4.3. Explain the ship's passenger framing as well: the one-time passenger order, the standing line, no directions, no wider search, the nightly reset and the terms.
+- **The terms.** Swap in the final Terms and disclaimers and set `Terms.isDraft` to false. The release job fails while the draft stands:
+
+  ```sh
+  grep -q 'isDraft = true' BinnacleCore/Sources/BinnacleCore/Terms.swift && exit 1
+  ```
 - **Submit.** Submit the TestFlight build from phase 6 for review in App Store Connect.
 
 ## After version 1, in this order
 
 1. **Apple Watch app.** The needle on your wrist while you walk is the strongest fit for the whole idea, and watchOS reports compass heading on watches that have one. It reuses `BinnacleCore` unchanged.
-2. **Walking directions in Maps.** A long-press on the bearing plate hands the pub to Apple Maps. This is for when a river or a railway is between you and the pint.
+2. **Walking directions in Maps.** A long-press on the bearing plate hands the pub to Apple Maps. This is for when a river or a railway is between you and the pint. On foot only. The ship never hands off to directions.
 3. **Action button and Siri.** An App Intent called "Take a bearing" opens the compass. On phones with an Action button, that makes the phone behave like a physical instrument.
 4. **Live Activity while under way.** It would show the pub name and the distance on the Lock Screen and in the Dynamic Island. Live Activities can't update fast enough to show the needle there.
 5. **Logbook backup.** The logbook is already included in iCloud device backups. Syncing it across devices can wait until someone asks.

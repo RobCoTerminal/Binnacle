@@ -14,7 +14,7 @@ xcodebuild -project Binnacle.xcodeproj -scheme Binnacle \
 scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacle.app shots/default
 ```
 
-Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched), `-screen logbook|settings|award|arrival|onboarding`, `-sky day|dusk` (the demo's light; night by default) and `-tour` (knocks and target changes on a timer, for the CI video).
+Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched), `-screen logbook|settings|award|arrival|onboarding|switches|passenger|terms`, `-sky day|dusk` (the demo's light; night by default), `-needle pub|north` and `-passage foot|road` (the board's switches; demo only, never saved, and `road` counts as accepted), `-routes off` (straight-line estimates instead of the demo's stand-in routes) and `-tour` (knocks, target changes, the board and the needle on a timer, for the CI video).
 
 ## Building without Xcode
 
@@ -43,6 +43,7 @@ These are product decisions, enforced by core tests, and the answer to App Store
 - Logging needs a GPS fix within 60 m; one log per pub per night.
 - No streaks, daily goals, notifications or home-screen widgets: nothing that invites people out.
 - Age confirmation on first launch.
+- The ship is for passengers: nothing says to drive, nothing gives driving directions, and the ship never widens the search.
 
 Thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.swift`.
 
