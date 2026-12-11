@@ -8,7 +8,9 @@ Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPho
 
 Read this first.
 
-- `BinnacleCore` passes all 118 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, Google Places decoding, the compass's physics, sky and the light its brass shaders read (`docs/instrument.md`), and the switchboard's rules: passages, route figures, the switches' detent and every line of its copy.
+- `BinnacleCore` passes all 179 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, promotions, papers and the words on share cards (`Keepsakes.swift`), Google Places decoding, the survey's chart (`Chart.swift`), the compass's physics, sky and the light its brass shaders read (`docs/instrument.md`), and the switchboard's rules: passages, route figures, the switches' detent and every line of its copy.
+- The survey (see [Where the pubs come from](#where-the-pubs-come-from)) replaces the search every 250 m or 4 minutes. Its shots are `compass-sounding` and `compass-again`. It hasn't been built in CI yet: on Linux the app type-checks against stand-ins for Apple's frameworks, and the model's survey and pick flow has been run against invented towns. Neither proves the Xcode build or MapKit's real answers.
+- Pins, ribbons and rank insignia are struck and lit by the room light, promotions come with papers, and keepsakes share as Story or Post images. Its shots are `promotion`, `keepsake`, `keepsake-post`, `specimens`, `award-day`, and the exported cards in `cards/`. Like the survey, it type-checks on Linux against stand-ins but hasn't been built in CI yet.
 - The app builds in Xcode 26.3 against the iOS 26.2 SDK, in the Swift 6 language mode. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator (at the default and the accessibility extra-large text size, and in day and dusk light), a few on an iPhone SE and a Pro Max, and a 15-second demo video. They're in each run's `screenshots` and `video` artifacts.
 - The last good CI run is 48816110929, on commit `370489d`, with no compiler warnings; run 48810390525 built the switchboard's review fixes (`b9379e5`). Run 48700865761 confirmed the SE and Pro Max layouts and the status line wrapping at the largest text size.
 - The turned brass (bezel, crown, pointer and lubber mark, in `Binnacle/Design/Brass.metal`; see `docs/metal-spec.md`) builds and renders in CI: run 48739960583 compiled it with Apple's Metal compiler and no warnings. Of the spec's device checks, D2 and D4 are settled, D1 looks right but hasn't been measured, and D3 (GPU cost) needs a phone.
@@ -36,10 +38,18 @@ The shared scheme has two launch arguments, both switched off. Open Product → 
 - Add `-screen logbook`, `-screen settings`, `-screen award`, `-screen arrival` or `-screen onboarding` to open that screen at launch.
 - Add `-sky day` or `-sky dusk` to light the demo compass by the noon sun or the afterglow instead of the moon, and `-tour` to have it knocked and retargeted on a timer.
 - `-needle north` and `-passage road` set the board's switches for a launch (the demo counts the passenger order as accepted), `-routes off` shows the straight-line estimates used when no route is to hand, and `-screen switches|passenger|terms` opens the board, the passenger order or the draft terms.
+- `-survey sounding` or `-survey again` holds the demo's survey at 3 of 7: before the first bearing, or with a pub on the plate.
+- `-screen promotion` shows the current rank's promotion, `-screen keepsake` (with `-format post` for the 4:5 card) the keepsake sheet for the last pin earned, and `-screen specimens` every pin, the seal and the insignia. `-export-cards` writes the share cards as PNGs to `Library/Caches/Cards/`.
 
 ## Where the pubs come from
 
-Apple Maps is the default. It searches for "pub", then "bar", costs nothing and needs no key. It returns no ratings or opening hours, so the compass simply points to the nearest one.
+On the first fix the compass surveys the pubs around you, out to 10 km from where you opened it, and works from that chart all evening. It doesn't download the 10 km. Each search covers one square of a grid that's finer near you, and only the squares the needle needs are searched: the ground underfoot, so an arrival can be logged; enough round you that no better pub can be missed; and, with Apple Maps, half a kilometre more. In the countryside one search can chart the whole disc. Standing still asks for nothing once that's charted.
+
+It surveys again when what the needle needs reaches the edge of the charted waters, at 06:00, after four hours, when Settings changes the source or the key, and when you tap Settings → Charts → Survey again (once a minute at most, and not before there's a position or once Google's allowance for the night is spent; the row says why). A new chart carries the old one's pubs only until it stands firm round you, so the plate never goes blank and nothing from an older survey is kept past that, unless the new one can't be sounded at all (offline), when the older survey stays in use and Settings says so. It surveys only from a fix taken since the screen came back, not from where the app was last used. The chart is held in memory only, never written to the phone, so a relaunch surveys afresh. Settings reads it out: "Surveyed 21:12 · 5.4 sea miles round you · 5 pubs."
+
+A first bearing waits at most 6 seconds for the chart to stand firm. If it's taken before then (a slow connection, or Google's ten requests a minute), the survey goes on sounding round you, and once the chart stands the needle moves, once, if that turned up a better pub. A failed search is tried again after 30 seconds, then 1, 2, 4 and 5 minutes, and every 5 minutes after that until one comes back. A failed Apple search, or a Google one that never reached Google (no signal), isn't counted against the allowance; Google's other failures are, since whether Google bills them isn't known.
+
+Apple Maps is the default. Each square is searched for "pub", then "bar" if "pub" found fewer than 10. It costs nothing and needs no key, and it returns no ratings or opening hours, so the compass simply points to the nearest one. Apple doesn't say how many results a search returns, so an answer counts as full, and its square is split, when it's as long as the longest seen so far (at least 10).
 
 Google Places is optional and adds ratings, review counts and opening hours. With it, the compass skips pubs that are closed or will shut before you get there. It also prefers a well-regarded pub (4.2 or better from at least 40 reviews) over the nearest one when the walk is only a little longer.
 
@@ -49,7 +59,7 @@ To use Google Places:
 2. Restrict the key. Under application restrictions choose iOS apps and add your bundle identifier. Under API restrictions choose Places API (New). The app sends the `X-Ios-Bundle-Identifier` header, so the restriction holds.
 3. In the app, go to Settings → Charts, choose Google Places and paste the key. It's stored in the Keychain.
 
-Google bills per request, so check their current pricing. Pasting a key into Settings suits development only. Before release, decide whether to ship your own restricted key in the app or route searches through a small server of your own.
+Google bills per request. With ratings and opening hours, Nearby Search is billed at its Enterprise rate: 1,000 free a month, then $35 per 1,000 at list price (read 11 December 2026). In a modelled city centre a first bearing takes about 7 requests, or about 20 late at night with few pubs open. A survey stops at 40 requests and a night at 120, $4.20 at list price; the night's count is kept in memory for each source, so switching the source in Settings and back doesn't start it again, but a relaunch does. If Google ever turns the "pub" type away and "bar" answers, the app asks for bars from the start for the rest of the run, so that only costs one extra request. Settings shows what the last survey asked. Pasting a key into Settings suits development only. Before release, decide whether to ship your own restricted key in the app or route searches through a small server of your own.
 
 ## The board
 
@@ -66,6 +76,7 @@ These rules are part of the logic, and the core tests check them:
 - There are no streaks, no daily goals and no notifications.
 - The first launch asks you to confirm you're of legal drinking age.
 - The ship is for passengers. Nothing in Binnacle gives driving directions or says to drive, and the ship never widens the search.
+- The survey is the same on foot and by road, offers nothing farther than 12 km away, and never runs in the background.
 
 The thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.swift`.
 
@@ -88,7 +99,11 @@ Rank follows the number of different pubs you've logged, from Landsman at none t
 | Sixty North (sealed) | A pub at 60° N or beyond |
 | Blue Nose (sealed) | A pub inside the Arctic Circle |
 
-The compass card, pins and rank insignia are drawn in code as stand-ins. The plan is to commission a human engraver or illustrator for the compass card and pins, then swap their artwork in.
+Each promotion comes with a paper: a Certificate of Rating for the rates, a Warrant for the boatswain, a Commission for officers, made out to "the keeper of this compass". It appears after the log that earns it, and afterwards from the rank insignia in the logbook. Only promotions are milestones; nothing counts nights, drinks or a streak.
+
+Pins are champlevé enamel on gilt brass with the emblem struck in relief, lit by the same light as the compass. Pins not yet earned show as their empty place; sealed orders stay under wax. Any earned pin, the current paper and the service record can be shared as a Story (1080 × 1920) or a Post (1080 × 1350) through the share sheet: WhatsApp, Messages, Instagram, Save Image and the rest. A card never shows home port, a date or time of a night, a precise place, or any entry from the log. A pin's citation may name a region (Scapa Flow's reads "A pub in Orkney, where the fleet once lay."), and the service record shows counts: pubs, countries and pins. A pin's card names its pub only if you switch Name the pub on. The service record shows the year the compass was commissioned and nothing more precise.
+
+The compass card, pins and rank insignia are drawn in code as stand-ins. The plan is to commission a human engraver or illustrator for the compass card and pins, then swap their artwork in. The engraver's brief is `docs/engraver-brief.md`.
 
 ## Project layout
 
@@ -97,24 +112,27 @@ Binnacle/               the app
   BinnacleApp.swift
   Design/               theme, compass, pins and insignia, all drawn in code; Metal glass and brass
   Model/                app state, location and heading, pub sources, route times, demo data
-  Screens/              compass, switchboard, logbook, award, settings, terms, onboarding, share cards
+  Screens/              compass, switchboard, logbook, award, settings, terms, onboarding, share cards and the keepsake sheet, specimens
   Assets.xcassets       app icon, accent and launch colours
   PrivacyInfo.xcprivacy
 BinnacleCore/           platform-free Swift package: the rules, with tests
 BinnacleUITests/        UI smoke tests and accessibility audit (wired in on first open)
 Support/Info.plist      launch screen; the rest of Info.plist comes from build settings
 design/                 canvas mock-up of the look, used to render the icon and previews,
-                        and the instrument's browser preview
+                        the instrument's browser preview, and the keepsakes' mock-up
+                        (keepsakes.html, with the emblems' geometry in emblems.js)
 docs/plan.md            the plan from first build to TestFlight
 docs/instrument.md      how the compass moves and how it's lit
 docs/metal-spec.md      the turned brass: model, shaders, checks
+docs/engraver-brief.md  what the engraver is asked for: the card, the pins' emblems, the marks
+docs/social.md          a proposal for going out together, not built
 scripts/screenshots.sh  demo-mode screenshots of every screen on one simulator
 .github/workflows/      CI: core tests, app build, demo screenshots
 ```
 
 Run the core tests on macOS or Linux with `swift test --package-path BinnacleCore`.
 
-`design/mock.html` is a canvas copy of the compass and pins, made to judge the look without a Mac. `node design/render.js` regenerates the app icon and the two preview images. It needs Node and Playwright. `design/instrument.html` is the live instrument in the browser: the app's physics and sky, and the same brass shader as `Binnacle/Design/Brass.metal`. Open it in a browser with WebGL.
+`design/mock.html` is a canvas copy of the compass and pins, made to judge the look without a Mac. `node design/render.js` regenerates the app icon and the two preview images. It needs Node and Playwright. `design/instrument.html` is the live instrument in the browser: the app's physics and sky, and the same brass shader as `Binnacle/Design/Brass.metal`. Open it in a browser with WebGL. `design/keepsakes.html` draws the pins, the paper, the cards and the keepsake sheet from the same emblem geometry as the app (`design/emblems.js`); its fonts are stand-ins for Apple's.
 
 ## Before the App Store
 
@@ -124,6 +142,9 @@ Run the core tests on macOS or Linux with `swift test --package-path BinnacleCor
 - **Terms and disclaimers.** The app ships a marked draft (`Terms.isDraft`). The final text comes from the owner and a lawyer, and phase 7 adds a release check that fails while the draft stands.
 - **Privacy label.** The logbook never leaves the phone. Every search sends your location to Apple, and to Google as well if Google Places is on. For Apple Maps users only, the board's route times send it to Apple as well. Read Apple's current guidance on what counts as collection before filling in the label. I haven't confirmed how Apple treats searches that go through MapKit.
 - **Privacy manifest.** `PrivacyInfo.xcprivacy` declares no tracking and gives the UserDefaults reason CA92.1.
+- **Photo library.** `NSPhotoLibraryAddUsageDescription` is set, for Save Image.
+- **Instagram Stories button.** Not built: it needs a Meta App ID. The share sheet offers Instagram meanwhile.
+- **Attribution.** Google asks for its logo, or the text "Google Maps", wherever its data shows, and Apple's Maps terms (DPLA Attachment 6, 2.4) ask that Apple Maps data be shown with the corresponding map. The plate shows neither. Decide before release.
 - **Icon.** The current icon is rendered from the mock-up. It's a placeholder until the commissioned artwork arrives.
 - **Screenshots.** The CI run takes them in demo mode, with the status bar clock matching the demo's light (21:41 at night).
 

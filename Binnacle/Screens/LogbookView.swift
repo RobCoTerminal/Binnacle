@@ -4,8 +4,9 @@ import BinnacleCore
 struct LogbookView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var shareImage: Image?
     @State private var inspecting: BadgeID?
+    @State private var sharing: Keepsake?
+    @State private var showPapers = false
     @ScaledMetric(relativeTo: .largeTitle) private var rankTitleSize: CGFloat = 32
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -28,24 +29,28 @@ struct LogbookView: View {
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if let shareImage {
-                        ShareLink(item: shareImage, preview: SharePreview("Binnacle service record", image: shareImage)) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        .accessibilityLabel("Share service record")
+                    Button { sharing = .serviceRecord } label: {
+                        Image(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel("Share service record")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }.fontWeight(.semibold)
                 }
             }
             .sheet(item: $inspecting) { badge in
-                PinDetailView(badge: badge, earned: model.earned[badge], serial: model.logbook.serialNumber)
+                PinDetailView(badge: badge, earned: model.earned[badge], record: ServiceRecord(model: model))
                     .presentationDetents([.medium, .large])
                     .presentationBackground(Palette.navyDeep)
             }
-            .task(id: model.logbook.entries.count) {
-                shareImage = ShareCards.serviceRecord(ServiceRecord(model: model))
+            .sheet(item: $sharing) { keepsake in
+                KeepsakeSheet(keepsake: keepsake, record: ServiceRecord(model: model))
+            }
+            .sheet(isPresented: $showPapers) {
+                if let promotion = model.currentPromotion {
+                    PapersSheet(promotion: promotion, record: ServiceRecord(model: model))
+                        .presentationBackground(Palette.navyDeep)
+                }
             }
         }
         .tint(Palette.brassLight)
@@ -56,7 +61,16 @@ struct LogbookView: View {
     private var rankSection: some View {
         let progress = model.rankProgress
         return VStack(spacing: 14) {
-            RankInsignia(tier: progress.current.tier, size: 68)
+            // The insignia opens the current rank's paper; Landsman has none.
+            if model.currentPromotion != nil {
+                Button { showPapers = true } label: {
+                    LitRankInsignia(tier: progress.current.tier, size: 68)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(KeepsakeCopy.showPapers(progress.current))
+            } else {
+                LitRankInsignia(tier: progress.current.tier, size: 68)
+            }
             Text(progress.current.title)
                 .font(.system(size: rankTitleSize, weight: .semibold, design: .serif))
                 .multilineTextAlignment(.center)
@@ -74,7 +88,7 @@ struct LogbookView: View {
             }
             .padding(.top, 10)
             if !model.earned.isEmpty {
-                RibbonRack(badges: model.earnedInOrder.map(\.id))
+                LitRibbonRack(badges: model.earnedInOrder.map(\.id))
                     .padding(.top, 6)
             }
         }
@@ -179,15 +193,15 @@ private struct PinCell: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            // A tray of pins in a case: earned pins struck, sealed orders
+            // under wax, the rest an empty place pressed into the wool.
             ZStack {
                 if earned != nil {
-                    PinView(badge: definition.id, size: 76)
+                    LitPin(badge: definition.id, size: 76)
                 } else if definition.isSealed {
-                    WaxSeal(size: 62)
+                    RoomLit { WaxSeal(size: 62, light: $0) }
                 } else {
-                    PinView(badge: definition.id, size: 76)
-                        .saturation(0)
-                        .opacity(0.25)
+                    RoomLit { EmptyPinPlace(badge: definition.id, size: 76, light: $0) }
                 }
             }
             .frame(height: 80)
@@ -243,8 +257,8 @@ private struct LogRow: View {
 struct PinDetailView: View {
     let badge: BadgeID
     let earned: EarnedBadge?
-    let serial: Int
-    @State private var shareImage: Image?
+    let record: ServiceRecord
+    @State private var sharing: Keepsake?
     @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 28
 
     var body: some View {
@@ -253,11 +267,11 @@ struct PinDetailView: View {
         VStack(spacing: 18) {
             Group {
                 if earned != nil {
-                    PinView(badge: badge, size: 150)
+                    LitPin(badge: badge, size: 150)
                 } else if definition.isSealed {
-                    WaxSeal(size: 120)
+                    RoomLit { WaxSeal(size: 120, light: $0) }
                 } else {
-                    PinView(badge: badge, size: 150).saturation(0).opacity(0.3)
+                    RoomLit { EmptyPinPlace(badge: badge, size: 150, light: $0) }
                 }
             }
             .frame(height: 160)
@@ -279,21 +293,19 @@ struct PinDetailView: View {
                     .foregroundStyle(Palette.seaGrey)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
-                if let image = shareImage {
-                    ShareLink(item: image, preview: SharePreview(definition.title, image: image)) {
-                        Label("Share pin", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(GhostButtonStyle())
-                    .padding(.horizontal, 60)
-                    .padding(.top, 6)
+                Button { sharing = .pin(earned) } label: {
+                    Label("Share pin", systemImage: "square.and.arrow.up")
                 }
+                .buttonStyle(GhostButtonStyle())
+                .padding(.horizontal, 60)
+                .padding(.top, 6)
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
         .background(LitWool())
-        .task {
-            if let earned { shareImage = ShareCards.pin(earned, serial: serial) }
+        .sheet(item: $sharing) { keepsake in
+            KeepsakeSheet(keepsake: keepsake, record: record)
         }
     }
 }

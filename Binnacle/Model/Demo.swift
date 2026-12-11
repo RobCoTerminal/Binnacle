@@ -82,6 +82,12 @@ enum Demo {
         }
     }
 
+    /// When the demo's chart reads as surveyed in Settings: 29 minutes
+    /// before its sky, in London (21:12 by night, 12:21 by day, 15:31 at dusk).
+    static func surveyLabel(sky: String?) -> Date {
+        skyDate(sky).addingTimeInterval(-29 * 60)
+    }
+
     static func logbook(now: Date) -> Logbook {
         let zone = TimeZone(identifier: "Europe/London")!
         var calendar = Calendar(identifier: .gregorian)

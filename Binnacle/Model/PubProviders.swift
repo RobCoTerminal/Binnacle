@@ -2,20 +2,37 @@ import Foundation
 import MapKit
 import BinnacleCore
 
+/// What one sounding found.
+struct Sounding: Sendable {
+    var pubs: [Pub]
+    /// How many each query returned, before anything was dropped: the survey
+    /// judges a full answer by these.
+    var counts: [Int]
+    /// Requests made.
+    var requests: Int
+    /// Google turned the "pub" type away and "bar" answered: the survey asks
+    /// for bars from the start from then on (`GooglePlacesProvider.barsOnly`).
+    var typesRejected = false
+}
+
+/// A source of pubs for the survey: one sounding of one square of the chart.
 protocol PubProvider: Sendable {
-    func pubs(near center: Coordinate, radius: Double) async throws -> [Pub]
+    var traits: SourceTraits { get }
+    func sound(_ area: SoundingArea) async throws -> Sounding
 }
 
 enum PubSourceError: LocalizedError {
     case badRequest
     case keyRejected
+    /// Apple's `loadingThrottled`, Google's 429: the survey backs off.
+    case throttled
     case server(Int)
 
     var errorDescription: String? {
         switch self {
         case .badRequest: "The charts didn't understand the request."
         case .keyRejected: "Google turned the key away. Check it in Settings."
-        case .server: "The charts are out of reach. Trying again shortly."
+        case .throttled, .server: "The charts are out of reach. Trying again shortly."
         }
     }
 }
@@ -44,35 +61,68 @@ enum PubSource {
         if let error = error as? URLError, error.code == .notConnectedToInternet { return "No signal. The compass will try again." }
         return "The charts are out of reach. Trying again shortly."
     }
+
+    /// Whether a failed request never reached the source (no signal, no
+    /// route to it), so it can't have been billed. A timeout or a dropped
+    /// connection may have, so they count.
+    static func neverReached(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        switch error.code {
+        case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+             .internationalRoamingOff, .dataNotAllowed:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 /// Apple Maps: no key, no cost. It can't see ratings or opening hours.
+///
+/// Each sounding is the text search the app has always made, over the tile's
+/// square: "pub", then "bar" if "pub" came back with fewer than 10. Apple
+/// documents no cap on results, so whether an answer was full is judged by
+/// the survey (`ObservedCap`) from `counts`. From iOS 18 the square is
+/// required (`regionPriority`); on iOS 17 it's only a hint, so a tile this
+/// calls complete is a best effort there. (The category search,
+/// `MKLocalPointsOfInterestRequest`, waits for a phone to show it finds the
+/// pubs this does: plan phase 3.)
 struct AppleMapsProvider: PubProvider {
-    func pubs(near center: Coordinate, radius: Double) async throws -> [Pub] {
+    var traits: SourceTraits { .appleMaps }
+
+    func sound(_ area: SoundingArea) async throws -> Sounding {
         let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude),
-            latitudinalMeters: radius * 2,
-            longitudinalMeters: radius * 2
+            center: CLLocationCoordinate2D(latitude: area.centre.latitude, longitude: area.centre.longitude),
+            latitudinalMeters: area.side,
+            longitudinalMeters: area.side
         )
         var found: [Pub] = []
-        var lastError: Error?
+        var seen: Set<String> = []
+        var counts: [Int] = []
         for query in ["pub", "bar"] {
+            // A chart set aside meanwhile drops the answer: "bar" isn't asked for it.
+            if query == "bar" { try Task.checkCancellation() }
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = query
             request.region = region
             request.resultTypes = .pointOfInterest
+            if #available(iOS 18.0, *) { request.regionPriority = .required }
             do {
                 let response = try await MKLocalSearch(request: request).start()
-                found += response.mapItems.compactMap(Self.pub(from:))
+                counts.append(response.mapItems.count)
+                // Everything it returned, inside the square or not: more pubs only tighten the need.
+                for pub in response.mapItems.compactMap(Self.pub(from:)) where seen.insert(pub.id).inserted {
+                    found.append(pub)
+                }
             } catch let error as MKError where error.code == .placemarkNotFound {
-                continue
-            } catch {
-                lastError = error
+                counts.append(0)
+            } catch let error as MKError where error.code == .loadingThrottled {
+                throw PubSourceError.throttled
             }
-            if found.count >= 10 { break }
+            // Any other failure fails the sounding: half an answer would chart the square as complete.
+            if let pubs = counts.first, pubs >= 10 { break }
         }
-        if found.isEmpty, let lastError { throw lastError }
-        return found
+        return Sounding(pubs: found, counts: counts, requests: counts.count)
     }
 
     static func pub(from item: MKMapItem) -> Pub? {
@@ -94,17 +144,31 @@ struct AppleMapsProvider: PubProvider {
 /// restricted to this app's bundle identifier.
 struct GooglePlacesProvider: PubProvider {
     let apiKey: String
+    /// Google turned the "pub" type away once and "bar" answered: ask for bars
+    /// from the start, so a sounding is one request, as the budget takes it.
+    var barsOnly = false
 
-    func pubs(near center: Coordinate, radius: Double) async throws -> [Pub] {
+    var traits: SourceTraits { .googlePlaces }
+
+    /// The circle round the tile, nearest first (`rankPreference: DISTANCE`).
+    func sound(_ area: SoundingArea) async throws -> Sounding {
+        if barsOnly {
+            let answer = try await search(center: area.centre, radius: area.radius, types: GooglePlaces.fallbackTypes)
+            return Sounding(pubs: answer.pubs, counts: [answer.returned], requests: 1)
+        }
         do {
-            return try await search(center: center, radius: radius, types: GooglePlaces.preferredTypes)
+            let answer = try await search(center: area.centre, radius: area.radius, types: GooglePlaces.preferredTypes)
+            return Sounding(pubs: answer.pubs, counts: [answer.returned], requests: 1)
         } catch PubSourceError.badRequest {
             // Older keys or regions may not know the "pub" type; bars cover it.
-            return try await search(center: center, radius: radius, types: GooglePlaces.fallbackTypes)
+            // This once, the sounding costs two; the survey remembers.
+            try Task.checkCancellation()
+            let answer = try await search(center: area.centre, radius: area.radius, types: GooglePlaces.fallbackTypes)
+            return Sounding(pubs: answer.pubs, counts: [answer.returned], requests: 2, typesRejected: true)
         }
     }
 
-    private func search(center: Coordinate, radius: Double, types: [String]) async throws -> [Pub] {
+    private func search(center: Coordinate, radius: Double, types: [String]) async throws -> GooglePlaces.Answer {
         var request = URLRequest(url: GooglePlaces.endpoint, timeoutInterval: 12)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -118,19 +182,25 @@ struct GooglePlacesProvider: PubProvider {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
-        case 200: return try GooglePlaces.decodePubs(from: data)
+        case 200: return try GooglePlaces.decodeAnswer(from: data)
         case 400: throw PubSourceError.badRequest
         case 401, 403: throw PubSourceError.keyRejected
+        case 429: throw PubSourceError.throttled
         default: throw PubSourceError.server(status)
         }
     }
 }
 
-/// Fixed pubs around the Shore at Leith, for previews, screenshots and App Review.
+/// Fixed pubs around the Shore at Leith, for previews, screenshots and App
+/// Review. One sounding of the whole chart, never full, so the demo runs the
+/// real chart offline.
 struct DemoPubProvider: PubProvider {
-    func pubs(near center: Coordinate, radius: Double) async throws -> [Pub] {
+    var traits: SourceTraits { .demo }
+
+    func sound(_ area: SoundingArea) async throws -> Sounding {
         try await Task.sleep(for: .milliseconds(400))
-        return Demo.pubs(now: Date())
+        let pubs = Demo.pubs(now: Date())
+        return Sounding(pubs: pubs, counts: [pubs.count], requests: 1)
     }
 }
 

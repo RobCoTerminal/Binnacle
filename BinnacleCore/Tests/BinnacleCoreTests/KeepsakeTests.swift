@@ -1,0 +1,163 @@
+import XCTest
+@testable import BinnacleCore
+
+final class KeepsakeTests: XCTestCase {
+    let london = TimeZone(identifier: "Europe/London")!
+    let leith = Coordinate(latitude: 55.9757, longitude: -3.1702)
+
+    /// 20:15 London time, `day` days into November 2026.
+    func evening(_ day: Int, hour: Int = 20) -> Date {
+        var c = DateComponents()
+        c.year = 2026; c.month = 11; c.day = day; c.hour = hour; c.minute = 15
+        return ServiceRules.calendar(in: london).date(from: c)!
+    }
+
+    func entry(_ pub: String, _ date: Date, locality: String? = "Leith") -> LogEntry {
+        LogEntry(pubID: pub, pubName: "The \(pub)", coordinate: leith, date: date, timeZoneIdentifier: "Europe/London",
+                 countryCode: "GB", region: "Scotland", locality: locality)
+    }
+
+    // MARK: Promotions
+
+    func testAPromotionAtEachThresholdAtTheEntryThatReachedIt() {
+        let entries = (1...10).map { entry("Pub\($0)", evening($0)) }
+        let promotions = RankLadder.promotions(in: Logbook(entries: entries))
+        XCTAssertEqual(promotions.map(\.rank.title), ["Ordinary Seaman", "Able Seaman", "Leading Hand", "Petty Officer"])
+        XCTAssertEqual(promotions.map(\.pubName), ["The Pub1", "The Pub3", "The Pub6", "The Pub10"])
+        XCTAssertEqual(promotions.last?.date, evening(10))
+    }
+
+    func testRevisitsDaytimeAndAThirdPubOfANightPromoteNoOne() {
+        let entries = [
+            entry("A", evening(1)),
+            entry("A", evening(2)),                 // a revisit
+            entry("B", evening(3, hour: 13)),       // daytime
+            entry("C", evening(4)), entry("D", evening(4, hour: 21)),
+            entry("E", evening(4, hour: 22)),       // the third pub of a night
+        ]
+        let promotions = RankLadder.promotions(in: Logbook(entries: entries))
+        XCTAssertEqual(promotions.map(\.rank.title), ["Ordinary Seaman", "Able Seaman"])
+        XCTAssertEqual(promotions.last?.pubName, "The D", "A, C and D: three different counted pubs")
+    }
+
+    func testANewPromotionOnlyWhenAThresholdIsCrossed() {
+        let two = Logbook(entries: [entry("A", evening(1)), entry("B", evening(2))])
+        var three = two
+        three.append(entry("C", evening(3)))
+        XCTAssertEqual(RankLadder.newPromotion(before: two, after: three)?.rank.title, "Able Seaman")
+        var four = three
+        four.append(entry("D", evening(4)))
+        XCTAssertNil(RankLadder.newPromotion(before: three, after: four))
+        XCTAssertEqual(RankLadder.newPromotion(before: Logbook(), after: Logbook(entries: [entry("A", evening(1))]))?.rank.title, "Ordinary Seaman")
+        XCTAssertNil(RankLadder.currentPromotion(in: Logbook()), "Landsman has no paper")
+    }
+
+    // MARK: Papers
+
+    func testEveryRankAboveLandsmanHasAPaper() {
+        XCTAssertNil(RankLadder.ranks[0].paper)
+        for rank in RankLadder.ranks.dropFirst() {
+            let kind = try! XCTUnwrap(rank.paper)
+            XCTAssertFalse(KeepsakeCopy.paperTitle(kind).isEmpty)
+            XCTAssertTrue(KeepsakeCopy.paperBody(rank).hasSuffix(" " + KeepsakeCopy.verb(rank)))
+        }
+        XCTAssertEqual(RankLadder.ranks.map { $0.paper?.rawValue ?? "-" },
+                       ["-", "rating", "rating", "rating", "rating", "rating", "warrant", "commission", "commission", "commission", "commission", "commission"])
+    }
+
+    func testThePaperSpellsTheThreshold() {
+        let petty = RankLadder.ranks[4]
+        XCTAssertEqual(KeepsakeCopy.paperBody(petty),
+                       "This is to certify that the keeper of this compass, having entered ten different pubs in the log, one bearing at a time, is rated")
+        for rank in RankLadder.ranks.dropFirst() {
+            XCTAssertFalse(KeepsakeCopy.paperBody(rank).contains(where: \.isNumber), "\(rank.title): numbers in words, from a fixed table")
+        }
+    }
+
+    // MARK: Words
+
+    func testNoKeepsakeWordCountsDrinksOrInvitesOut() {
+        let lines = KeepsakeCopy.all + BadgeCatalog.all.flatMap { [$0.title, $0.citation, $0.emblem] } + [BadgeCatalog.sealEmblem]
+        for line in lines {
+            let words = Set(line.lowercased().split { !$0.isLetter }.map(String.init))
+            for word in ["pint", "pints", "drink", "drinks", "drank", "round", "rounds", "tonight", "streak", "join", "race", "cheers"] {
+                XCTAssertFalse(words.contains(word), "\"\(line)\" says \(word)")
+            }
+        }
+    }
+
+    func testEveryPinHasAnEmblemToSay() {
+        XCTAssertTrue(BadgeCatalog.all.allSatisfy { !$0.emblem.isEmpty })
+        XCTAssertEqual(Set(BadgeCatalog.all.map(\.emblem)).count, BadgeCatalog.all.count, "no two pins struck alike")
+    }
+
+    func testWhatVoiceOverSays() {
+        XCTAssertEqual(KeepsakeCopy.spokenPin(BadgeCatalog.definition(.scapaFlow), pub: "The Ferry Inn"),
+                       "Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. Struck in brass: the Old Man of Hoy, a sea stack. Awarded at The Ferry Inn.")
+        XCTAssertEqual(KeepsakeCopy.spokenPin(BadgeCatalog.definition(.firstWatch), pub: "The Ship's Lantern"),
+                       "Pin awarded. First Watch. Entered a first pub in the log. Struck in brass: a ship's bell under a crescent moon. Awarded at The Ship's Lantern.")
+        XCTAssertEqual(KeepsakeCopy.spokenPromotion(RankLadder.ranks[4]),
+                       "Promoted. Certificate of Rating. Petty Officer. The keeper of this compass has entered ten different pubs in the log.")
+        XCTAssertEqual(KeepsakeCopy.spokenPaper(RankLadder.ranks[4], date: "24 November 2026", pub: "Café de Kade", serial: 417),
+                       "Promoted. Certificate of Rating. Petty Officer. The keeper of this compass has entered ten different pubs in the log. Entered 24 November 2026 at Café de Kade. Binnacle number 0417.",
+                       "the paper in the app says its foot, as it shows it")
+        let badge = EarnedBadge(id: .scapaFlow, date: evening(24), pubName: "The Ferry Inn")
+        XCTAssertEqual(CardLines.pin(badge, namePub: false, serial: 417).spoken(as: .story),
+                       "Story card. Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. Binnacle number 0417.")
+        XCTAssertEqual(CardLines.pin(badge, namePub: true, serial: 417).spoken(as: .post),
+                       "Post card. Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. At The Ferry Inn. Binnacle number 0417.")
+    }
+
+    // MARK: Privacy
+
+    func testACardShowsNoDateTimeOrPlace() {
+        let night = evening(24, hour: 18)
+        let badge = EarnedBadge(id: .scapaFlow, date: night, pubName: "The Ferry Inn")
+        var promo = RankLadder.promotions(in: Logbook(entries: (1...10).map { entry("Pub\($0)", evening($0), locality: "Kirkwall") })).last!
+        promo = Promotion(rank: promo.rank, date: night, pubName: "Café de Kade", timeZoneIdentifier: "Europe/London")
+        let cards = [CardLines.pin(badge, namePub: false, serial: 417), CardLines.pin(badge, namePub: true, serial: 417),
+                     CardLines.promotion(promo, serial: 417)]
+        for card in cards {
+            let text = card.all.joined(separator: "\n")
+            for leak in ["Kirkwall", "Leith", "55.97", "-3.17", "2026", "November", "Nov", "24", "18:15", "6:15", "2026-11-24"] {
+                XCTAssertFalse(text.contains(leak), "\(card.title) shows \(leak)")
+            }
+        }
+        XCTAssertFalse(CardLines.promotion(promo, serial: 417).all.joined().contains("Café de Kade"), "a shared paper never names its pub")
+        // The note under Name the pub promises only what every pin's card keeps:
+        // a citation may name a region, so it never says "no place".
+        XCTAssertTrue(CardLines.pin(badge, namePub: false, serial: 417).all.contains { $0.contains("Orkney") })
+        XCTAssertFalse(KeepsakeCopy.shareNote.lowercased().contains("no place"))
+        XCTAssertEqual(KeepsakeCopy.shareNote, "The card shows no date or time, and names the pub only if you ask. Your home port is never on it.")
+    }
+
+    func testThePubIsNamedOnlyWhenAsked() {
+        let badge = EarnedBadge(id: .firstWatch, date: evening(1), pubName: "The Ferry Inn")
+        XCTAssertNil(CardLines.pin(badge, namePub: false, serial: 1).pubLine)
+        XCTAssertEqual(CardLines.pin(badge, namePub: true, serial: 1).pubLine, "At The Ferry Inn")
+    }
+
+    func testTheServiceRecordShowsTheCommissionYearOnly() {
+        let card = CardLines.serviceRecord(rank: RankLadder.ranks[4], pubs: 13, countries: 2, pins: 7,
+                                           commissionedOn: evening(5), in: london, serial: 417)
+        XCTAssertEqual(card.footnote, "Commissioned 2026")
+        let text = card.all.joined(separator: "\n")
+        XCTAssertFalse(text.contains("November"))
+        XCTAssertEqual(card.all, ["Service record", "Petty Officer", "13 pubs", "2 countries", "7 pins", "Commissioned 2026", "Binnacle · No. 0417"])
+    }
+
+    // MARK: Formats
+
+    func testStoryAndPostAtThreeTimes() {
+        XCTAssertEqual([KeepsakeFormat.story.pixelWidth, KeepsakeFormat.story.pixelHeight], [1080, 1920])
+        XCTAssertEqual([KeepsakeFormat.post.pixelWidth, KeepsakeFormat.post.pixelHeight], [1080, 1350])
+        // A post's words stay inside the centred 3:4 a profile grid shows.
+        let post = KeepsakeFormat.post
+        XCTAssertLessThanOrEqual(post.width - 2 * post.safe.side, post.height * 3 / 4)
+    }
+
+    func testFileNamesCarryNoDate() {
+        XCTAssertEqual(KeepsakeCopy.fileName("Scapa Flow"), "Binnacle Scapa Flow.png")
+        XCTAssertFalse(KeepsakeCopy.fileName("Scapa Flow").contains(where: \.isNumber))
+    }
+}

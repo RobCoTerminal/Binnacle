@@ -16,6 +16,9 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
     /// `nil` when the data source doesn't know the hours.
     public var isOpen: Bool?
     public var closesAt: Date?
+    /// When a pub that was shut when it was charted opens again (Google's
+    /// `nextOpenTime`); nil when it was open, or the source doesn't know.
+    public var opensAt: Date?
     public var source: Source
 
     public init(
@@ -27,6 +30,7 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
         ratingCount: Int? = nil,
         isOpen: Bool? = nil,
         closesAt: Date? = nil,
+        opensAt: Date? = nil,
         source: Source
     ) {
         self.id = id
@@ -37,7 +41,24 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
         self.ratingCount = ratingCount
         self.isOpen = isOpen
         self.closesAt = closesAt
+        self.opensAt = opensAt
         self.source = source
+    }
+
+    /// The pub as it stands at `now`, from hours charted earlier in the
+    /// evening: open until its closing time and shut after it; shut until its
+    /// opening time and open after it (its closing time unknown then).
+    public func asOf(_ now: Date) -> Pub {
+        var p = self
+        if isOpen == true, let closesAt, now >= closesAt {
+            p.isOpen = false
+            p.closesAt = nil
+        } else if isOpen == false, let opensAt, now >= opensAt {
+            p.isOpen = true
+            p.opensAt = nil
+            p.closesAt = nil
+        }
+        return p
     }
 
     public var isWellRegarded: Bool {

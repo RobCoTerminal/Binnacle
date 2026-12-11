@@ -13,7 +13,7 @@ The physics and the light are worked out in `BinnacleCore` (`Instrument.swift`, 
 5. **Liquid Glass only where Apple means it.** Apple's guidance is "Don't use Liquid Glass in the content layer." The two floating buttons (logbook and settings) take system glass on iOS 26 and later, in one `GlassEffectContainer`, untinted. Sheets and navigation bars take it from the system. The compass crystal is content, so it is our own glass, built from the same vocabulary: lensing at the rim, a specular highlight from a light in the world, Fresnel reflection of the sky.
 6. **Texture below noticing.** Lathe rings, brushing and twill stay under the threshold where you'd see them as a pattern.
 7. **Light changes like eyes adapt.** Changes of light take about a second when it's getting darker and half a second when it's getting brighter.
-8. **Calm and legible.** Under Reduce Motion the card is critically damped, the card doesn't rock, there's no parallax, and the light follows only the slow resting pose. The card is never lit below 62 % of full, so it stays readable at night.
+8. **Calm and legible.** Under Reduce Motion the card is critically damped, the card doesn't rock, there's no parallax, and the light follows only the slow resting pose. The card is never lit below 62 % of full, so it stays readable at night. Papers, like the card, are never lit below 62 %.
 
 ## Pace
 
@@ -39,6 +39,17 @@ As fractions of the compass's radius *r* (half its full width):
 | The pointer | 0.018 | the card |
 | The painted centre cap (pictures without shaders) | 0.03 | the card |
 
+Pins are not at the compass's scale, so their heights are fractions of the pin's own width (`Relief.Pin`):
+
+| Part | Height | Over |
+|---|---|---|
+| The pin | 0.04 | the wool |
+| The star's medallion | 0.012 | the rays |
+| The emblem | 0.02 | the enamel |
+| The cloison | 0.006 | the enamel |
+| The enamel's cell wall (a depth) | −0.008 | the gilt |
+| The seal | 0.03 | the wool or the paper |
+
 `Instrument.Pose.shadow(height:)` turns a height into a shadow offset. `Pose.shadowStrength` says how dark shadows are: strong under one bright light, faint under a sky that lights everything. The crown casts one shadow, swept from its skirt's disc to its bead's, each moved for its own height.
 
 ## Brass
@@ -50,6 +61,7 @@ The bezel, the crown over the pivot, the pointer and the lubber mark on the beze
 - **One environment, from the pose.** Bare metal has no diffuse light of its own: it mirrors what's round it, tinted by its colour. Everything the brass mirrors comes from the pose: the sky over a horizon, your head, the dark room below, the wool beside it, the lit card under the liquid, and the sun or moon and the lamp as small sharp shapes. So highlights stay brass-yellow and never go plastic white.
 - **Wear.** Patina tarnishes the brass, most in the hollows; the crest and the outer lip are wiped bright. Verdigris grows only on an old bezel, and only where water stands: the seam at the glass, the throat's foot and the step's corner. The crown sits in the sealed bowl, so it tarnishes evenly and never greens. Each serial weathers its own way. One fault is still open: in sun and lamplight a heavily worn ring reads lighter, not darker (see the end of the spec's section 13).
 - **Pictures without shaders** (share cards) keep the painted brass.
+- **Pins and the rank insignia are painted brass**, in the app as on cards.
 - **Increase Contrast** lays the engraving in solid ink over the brass and outlines the lubber mark.
 
 ## Inside the glass
@@ -97,6 +109,14 @@ With the needle switch on N, Binnacle is a plain compass. The pointer's target i
 ### The board
 
 The switchboard is flat wool lifted 6 % and 0.02 r off the room, lit by `room` like the nameplate, with a brass hairline on its top edge. Its spring is 13 rad/s, damping 0.82 (1 under Reduce Motion). Its landing haptic is timed and weighted by `BoardThrow.settle`. The switches' shoes are flat brass on `room`, in engraved slots 0.012 r deep. The over-centre detent (gives way at half travel, returns at 0.35, give 0.55, rebound 1.5 %) is `ThrowSwitch`. Nothing on the board moves unless a finger, VoiceOver or the tour moves it.
+
+### Keepsakes
+
+Pins, papers and seals are lit by `room`, like the wool and the board; on cards and in previews, by the studio light. No highlight is drawn where the light doesn't put it: the enamel's gloss sits where its slight dome faces halfway between the light and the eye, the emblem's walls catch the light on the side facing it, and a sealed order's wax is a hollow, lit on its far wall. A pin is struck once and doesn't wear: wear is the compass's readout.
+
+The one motion is the reveal when something is earned. The wax cracks and the pin turns over, lit by the room light turned into the pin's own frame, so the bevel's light, the walls and the gloss sweep across it as it turns. It plays once. Under Reduce Motion the seal fades out and the pin fades in, lit, without turning.
+
+`PinLight` (`Binnacle/Design/Pins.swift`) is the room light reduced to what a pin reads, its direction rounded to 2° and its levels to 0.02, so a case of pins redraws only when the change would show.
 
 ## What this can't do
 

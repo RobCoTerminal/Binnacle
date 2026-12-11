@@ -479,7 +479,8 @@ private struct StandingLine: View {
 }
 
 /// The board's words, from the model, kept in one place so the lip's
-/// VoiceOver value and the answer line agree. Every string comes from `PassageText`.
+/// VoiceOver value and the answer line agree. Every string comes from
+/// `PassageText`, or `SurveyText` while the survey's opening is counted.
 @MainActor
 enum BoardText {
     static func answer(_ model: AppModel, lubber: LubberReading?) -> String {
@@ -489,6 +490,9 @@ enum BoardText {
             return PassageText.answerNorth(heading: lubber.degrees, isTrue: lubber.isTrue, point: lubber.point)
         }
         if model.access == .denied { return PassageText.answerLocationOff }
+        if model.target == nil, let sounding = model.surveyProgress {
+            return SurveyText.sounding(done: sounding.started, of: sounding.of)
+        }
         if model.pickPending { return PassageText.answerWaiting(model.passage) }
         if let target = model.target, let figures = target.passage {
             return PassageText.answer(pub: target.pub.name, figures: figures, passage: model.passage)

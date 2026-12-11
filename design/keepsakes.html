@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<!-- Its fonts are stand-ins: Caladea for New York and Inter for SF Pro, so spacing and weights differ from the app. Open keepsakes.html?mode=pins|story|award|promotion|keepsake. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>loading</title>
+<style>
+  html, body { margin: 0; background: #070D16; }
+  canvas { display: block; }
+  /* Stand-ins for Apple's system fonts, which aren't on this machine:
+     Caladea for New York, Inter (stretched in code) for SF Pro Expanded. */
+</style>
+<script src="emblems.js"></script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode') || 'pins';
+const SCALE = 3;
+
+// ---------------------------------------------------------------- palette
+const P = {
+  navyDeep: '#070D16', navy: '#111C2E', navyLift: '#1A273C', seaGrey: '#8A949E', mist: '#D1D5D9',
+  ivory: '#ECE3CE', ivoryShade: '#D6C9AE', ink: '#1A1917', brassLight: '#EAD59D', brass: '#B89458',
+  brassDark: '#71542E', brassDeep: '#3D2B16', engraving: '#24190B', signal: '#B23B2E', signalText: '#E06A5B',
+  wax: '#811C19', oxblood: '#5E1A1A', bottleGreen: '#1E4636', saltire: '#1D4F91', slate: '#4A5560',
+  ice: '#CFE2EC', storm: '#2F3B45', verdigris: '#529581',
+};
+function rgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function rgba(h, a) { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; }
+function mix(a, b, t) { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---------------------------------------------------------------- light
+// Device space, y up, as SurfaceLight has it. Studio: Lighting.studio.
+function makeLight(x, y, z, o) {
+  const l = Math.hypot(x, y, z);
+  return Object.assign({ x: x / l, y: y / l, z: z / l, key: [255, 242, 222], intensity: 0.85, softness: 0.35, shadowStrength: 0.75, brass: 1 }, o || {});
+}
+const STUDIO = makeLight(-0.45, 0.55, 0.70);
+// A night room: the moon high in the south-east of a reader facing north-east,
+// so the light falls from the upper right, cooler and weaker.
+const MOON = makeLight(0.38, 0.42, 0.82, { key: [214, 226, 255], intensity: 0.55, softness: 0.45, shadowStrength: 0.6, brass: 0.86 });
+// Where a shadow of something `h` high falls, on screen (y down), in units of h.
+function shadowOf(L, h) {
+  const k = -h / Math.max(L.z, 0.3);
+  let x = L.x * k, y = L.y * k;
+  const len = Math.hypot(x, y), cap = 2.5 * h;
+  if (len > cap) { x *= cap / len; y *= cap / len; }
+  return { x, y: -y };
+}
+// Unit direction toward the light on screen.
+function towardLight(L) { const l = Math.hypot(L.x, L.y) || 1; return { x: L.x / l, y: -L.y / l, len: Math.hypot(L.x, L.y) }; }
+
+// ---------------------------------------------------------------- canvas
+const canvas = document.getElementById('c');
+function setup(wPt, hPt) {
+  canvas.width = wPt * SCALE; canvas.height = hPt * SCALE;
+  canvas.style.width = wPt + 'px'; canvas.style.height = hPt + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(SCALE, SCALE);
+  return ctx;
+}
+function offscreen(wPx, hPx) { const c = document.createElement('canvas'); c.width = Math.ceil(wPx); c.height = Math.ceil(hPx); return c; }
+
+// ---------------------------------------------------------------- wool
+function wool(ctx, x, y, w, h, L, level) {
+  level = level || 1;
+  const lean = towardLight(L);
+  const k = 0.06 * Math.min(1, L.intensity);
+  const cx = x + w * (0.5 + L.x * k / Math.max(0.0001, 1)), cy = y + h * (0.36 + L.y * k);
+  const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 720);
+  const scale = (hex) => { const c = rgb(hex).map(v => Math.min(255, Math.round(v * level))); return `rgb(${c})`; };
+  g.addColorStop(0, scale(P.navyLift)); g.addColorStop(0.5, scale(P.navy)); g.addColorStop(1, scale(P.navyDeep));
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  // 2/2 twill: diagonal ribs every 3 pt, below noticing.
+  ctx.strokeStyle = 'rgba(255,255,255,0.017)'; ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let t = -h; t < w; t += 3) { ctx.moveTo(x + t, y); ctx.lineTo(x + t + h, y + h); }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- shapes
+function pathCircle(x, y, s) { const p = new Path2D(); p.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2); return p; }
+function pathShield(x, y, w, h) {
+  const pt = (u, v) => [x + w * u, y + h * v];
+  const p = new Path2D();
+  p.moveTo(...pt(0.10, 0.07));
+  p.quadraticCurveTo(...pt(0.32, 0.11), ...pt(0.50, 0.03));
+  p.quadraticCurveTo(...pt(0.68, 0.11), ...pt(0.90, 0.07));
+  p.lineTo(...pt(0.90, 0.50));
+  p.quadraticCurveTo(...pt(0.88, 0.83), ...pt(0.50, 0.97));
+  p.quadraticCurveTo(...pt(0.12, 0.83), ...pt(0.10, 0.50));
+  p.closePath();
+  return p;
+}
+function pathLozenge(x, y, w, h) {
+  const side = Math.min(w, h) / Math.SQRT2, r = side * 0.2, cx = x + w / 2, cy = y + h / 2;
+  const m = new DOMMatrix().translate(cx, cy).rotate(45).translate(-cx, -cy);
+  const sq = new Path2D(); sq.roundRect(cx - side / 2, cy - side / 2, side, side, r);
+  const p = new Path2D(); p.addPath(sq, m); return p;
+}
+function starPoints(cx, cy, r) {
+  const pts = [];
+  for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI / 8 - Math.PI / 2;
+    const rho = k % 2 === 1 ? 0.62 : (k % 4 === 0 ? 1.0 : 0.84);
+    pts.push([cx + Math.cos(a) * r * rho, cy + Math.sin(a) * r * rho]);
+  }
+  return pts;
+}
+function pathStar(x, y, w, h) { const p = new Path2D(); starPoints(x + w / 2, y + h / 2, Math.min(w, h) / 2).forEach((q, i) => i ? p.lineTo(...q) : p.moveTo(...q)); p.closePath(); return p; }
+function formPath(form, x, y, s) {
+  switch (form) {
+    case 'roundel': return pathCircle(x, y, s);
+    case 'shield': return pathShield(x, y, s, s);
+    case 'lozenge': return pathLozenge(x, y, s, s);
+    case 'star': return pathStar(x, y, s, s);
+  }
+}
+
+// ---------------------------------------------------------------- emblems
+function drawPrim(g, prim) {
+  const [kind] = prim;
+  if (kind === 'path') { g.fill(new Path2D(prim[1])); }
+  else if (kind === 'stroke') { g.lineWidth = prim[2]; g.lineCap = prim[3] || 'round'; g.lineJoin = 'round'; g.stroke(new Path2D(prim[1])); }
+  else if (kind === 'circle') { g.beginPath(); g.arc(prim[1], prim[2], prim[3], 0, Math.PI * 2); g.fill(); }
+  else if (kind === 'rect') { g.fillRect(prim[1], prim[2], prim[3], prim[4]); }
+  else if (kind === 'rrect') { g.beginPath(); g.roundRect(prim[1], prim[2], prim[3], prim[4], prim[5]); g.fill(); }
+  else if (kind === 'poly') { g.beginPath(); prim[1].forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); }
+}
+const maskCache = new Map();
+// The emblem's silhouette, white on clear, px × px.
+function emblemMask(key, px) {
+  const id = key + '@' + Math.round(px);
+  if (maskCache.has(id)) return maskCache.get(id);
+  const c = offscreen(px, px), g = c.getContext('2d');
+  g.scale(px / 100, px / 100);
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+  for (const [op, prim] of EMBLEMS[key].ops) {
+    g.globalCompositeOperation = op === '+' ? 'source-over' : 'destination-out';
+    drawPrim(g, prim);
+  }
+  maskCache.set(id, c);
+  return c;
+}
+function tinted(mask, fill) {
+  const c = offscreen(mask.width, mask.height), g = c.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = typeof fill === 'function' ? fill(g, mask.width) : fill;
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+// The part of a mask whose neighbour `d` px along (dx, dy) is outside it.
+function rim(mask, dx, dy) {
+  const c = offscreen(mask.width, mask.height), g = c.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  g.drawImage(mask, -dx, -dy);
+  return c;
+}
+function lightGradient(g, size, L, a, b) {
+  const t = towardLight(L);
+  const gr = g.createLinearGradient(size / 2 + t.x * size / 2, size / 2 + t.y * size / 2, size / 2 - t.x * size / 2, size / 2 - t.y * size / 2);
+  gr.addColorStop(0, a); gr.addColorStop(1, b); return gr;
+}
+// Struck relief standing `height` (in units of the box) proud of what's under it.
+// finish 'gilt' (polished brass) or 'oxidised' (darkened, for pale enamels).
+// recessed: true for an impression (the seal), which lights the far wall.
+function drawRelief(ctx, key, cx, cy, box, L, opt) {
+  opt = opt || {};
+  const finish = opt.finish || 'gilt', recessed = !!opt.recessed;
+  const px = box * SCALE, mask = emblemMask(key, px);
+  const t = towardLight(L), contrast = smoothstep(0.05, 0.45, t.len);
+  const rimPx = Math.max(1.2, px * 0.012);
+  const x0 = cx - box / 2, y0 = cy - box / 2;
+  const colors = finish === 'gilt'
+    ? { lit: '#F4E4B4', body: [mix(P.brassLight, P.brass, 0.25), mix(P.brass, P.brassDark, 0.35)], dark: P.brassDeep }
+    : finish === 'oxidised'
+      ? { lit: P.brass, body: [mix(P.brassDeep, P.brassDark, 0.35), mix(P.brassDeep, P.ink, 0.5)], dark: '#0E0C0A' }
+      : opt.colors;
+  ctx.save();
+  if (!recessed) {
+    // its shadow on the enamel
+    const sh = shadowOf(L, opt.height || 0.018);
+    const shadow = tinted(mask, `rgba(0,0,0,${0.55 * (0.35 + 0.65 * L.shadowStrength)})`);
+    ctx.filter = `blur(${(0.006 * box * SCALE).toFixed(2)}px)`;
+    ctx.drawImage(shadow, x0 + sh.x * box, y0 + sh.y * box, box, box);
+    ctx.filter = 'none';
+    ctx.drawImage(tinted(mask, (g, s) => lightGradient(g, s, L, colors.body[0], colors.body[1])), x0, y0, box, box);
+    // walls facing the light catch it; the far walls fall dark
+    ctx.globalAlpha = 0.25 + 0.75 * contrast;
+    ctx.drawImage(tinted(rim(mask, t.x * rimPx, t.y * rimPx), colors.lit), x0, y0, box, box);
+    ctx.drawImage(tinted(rim(mask, -t.x * rimPx, -t.y * rimPx), colors.dark), x0, y0, box, box);
+  } else {
+    ctx.drawImage(tinted(mask, opt.floor), x0, y0, box, box);
+    ctx.globalAlpha = 0.25 + 0.75 * contrast;
+    // in a hollow, the wall on the light's side is in shade and the far wall is lit
+    ctx.drawImage(tinted(rim(mask, -t.x * rimPx * 1.4, -t.y * rimPx * 1.4), opt.lit), x0, y0, box, box);
+    ctx.drawImage(tinted(rim(mask, t.x * rimPx * 1.6, t.y * rimPx * 1.6), opt.shade), x0, y0, box, box);
+  }
+  if (opt.increaseContrast) {
+    ctx.globalAlpha = 1;
+    const outline = rim(mask, 0, 0);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- pins
+const PINS = {
+  firstWatch:       { form: 'roundel', enamel: P.navyLift,    finish: 'gilt' },
+  chartedWaters:    { form: 'shield',  enamel: P.bottleGreen, finish: 'gilt' },
+  admiraltyChart:   { form: 'shield',  enamel: P.navy,        finish: 'gilt' },
+  shoreLeave:       { form: 'roundel', enamel: P.oxblood,     finish: 'gilt' },
+  longHaul:         { form: 'lozenge', enamel: P.slate,       finish: 'gilt' },
+  boxingTheCompass: { form: 'star',    enamel: P.ivory,       finish: 'oxidised' },
+  allWeathers:      { form: 'roundel', enamel: P.storm,       finish: 'gilt' },
+  crossingTheLine:  { form: 'roundel', enamel: P.bottleGreen, finish: 'gilt' },
+  northernWaters:   { form: 'shield',  enamel: P.saltire,     finish: 'gilt' },
+  scapaFlow:        { form: 'lozenge', enamel: P.saltire,     finish: 'gilt' },
+  sixtyNorth:       { form: 'star',    enamel: P.navy,        finish: 'gilt' },
+  blueNose:         { form: 'roundel', enamel: P.ice,         finish: 'oxidised' },
+};
+const ORDER = Object.keys(PINS);
+const TITLES = { firstWatch: 'First Watch', chartedWaters: 'Charted Waters', admiraltyChart: 'Admiralty Chart', shoreLeave: 'Shore Leave', longHaul: 'Long Haul', boxingTheCompass: 'Boxing the Compass', allWeathers: 'All Weathers', crossingTheLine: 'Crossing the Line', northernWaters: 'Northern Waters', scapaFlow: 'Scapa Flow', sixtyNorth: 'Sixty North', blueNose: 'Blue Nose' };
+// mm of a 32 mm ribbon, left to right
+const RIBBONS = {
+  firstWatch: [[P.navy, 12], [P.ivory, 8], [P.navy, 12]],
+  chartedWaters: [[P.bottleGreen, 7], [P.ivory, 3], [P.bottleGreen, 12], [P.ivory, 3], [P.bottleGreen, 7]],
+  admiraltyChart: [[P.navy, 7], [P.brass, 3], [P.navy, 12], [P.brass, 3], [P.navy, 7]],
+  shoreLeave: [[P.oxblood, 12], [P.ivory, 8], [P.oxblood, 12]],
+  longHaul: [[P.slate, 13], [P.oxblood, 6], [P.slate, 13]],
+  boxingTheCompass: [[P.ink, 6], [P.ivory, 6], [P.signal, 8], [P.ivory, 6], [P.ink, 6]],
+  allWeathers: [[P.ice, 8], [P.bottleGreen, 8], [P.brass, 8], [P.oxblood, 8]],
+  crossingTheLine: [[P.saltire, 11], [P.brass, 10], [P.bottleGreen, 11]],
+  northernWaters: [[P.saltire, 12], [P.ivory, 8], [P.saltire, 12]],
+  scapaFlow: [[P.navy, 6], [P.saltire, 6], [P.ivory, 8], [P.saltire, 6], [P.navy, 6]],
+  sixtyNorth: [[P.navy, 12], [P.ice, 8], [P.navy, 12]],
+  blueNose: [[P.ice, 12], [P.saltire, 8], [P.ice, 12]],
+};
+// Where the emblem's 100-unit box sits on each form, as fractions of the pin.
+const EMBLEM_BOX = { roundel: { k: 0.58, dy: 0 }, shield: { k: 0.52, dy: -0.03 }, lozenge: { k: 0.46, dy: 0 }, star: { k: 0.42, dy: 0 } };
+
+function giltBody(ctx, path, x, y, s, L) {
+  const t = towardLight(L);
+  const cx = x + s / 2, cy = y + s / 2;
+  const g = ctx.createLinearGradient(cx + t.x * s / 2, cy + t.y * s / 2, cx - t.x * s / 2, cy - t.y * s / 2);
+  g.addColorStop(0, '#E2C98F'); g.addColorStop(0.45, '#C6A468'); g.addColorStop(1, '#9A7A46');
+  ctx.fillStyle = g; ctx.fill(path);
+}
+function edgeStroke(ctx, path, x, y, s, L, width) {
+  const t = towardLight(L), contrast = smoothstep(0.05, 0.45, t.len);
+  const cx = x + s / 2, cy = y + s / 2;
+  ctx.save(); ctx.clip(path);
+  ctx.lineWidth = width * 2;
+  ctx.strokeStyle = P.brass; ctx.stroke(path);
+  const g = ctx.createLinearGradient(cx + t.x * s / 2, cy + t.y * s / 2, cx - t.x * s / 2, cy - t.y * s / 2);
+  g.addColorStop(0, P.brassLight); g.addColorStop(0.5, P.brass); g.addColorStop(1, P.brassDeep);
+  ctx.globalAlpha = contrast; ctx.strokeStyle = g; ctx.stroke(path);
+  ctx.restore();
+}
+// A recess's walls: the wall on the light's side shades the floor beside it;
+// the far wall catches a hairline.
+function recessWalls(ctx, path, L, s, depth, hairline) {
+  const sh = shadowOf(L, depth);
+  ctx.save(); ctx.clip(path);
+  ctx.translate(sh.x * s, sh.y * s);
+  ctx.lineWidth = Math.max(1, Math.hypot(sh.x, sh.y) * s * 2.2);
+  ctx.strokeStyle = `rgba(0,0,0,${0.5 * (0.35 + 0.65 * L.shadowStrength)})`;
+  ctx.filter = `blur(${(0.004 * s * SCALE).toFixed(2)}px)`;
+  ctx.stroke(path);
+  ctx.restore();
+  if (hairline) {
+    const t = towardLight(L);
+    ctx.save(); ctx.clip(path);
+    ctx.translate(-t.x * 0.6, -t.y * 0.6);
+    ctx.lineWidth = 0.8; ctx.strokeStyle = hairline; ctx.stroke(path);
+    ctx.restore();
+  }
+}
+// The enamel's gloss: the key light's reflection in fired glass, a soft spot
+// where the slightly domed field faces halfway between the light and the eye.
+function enamelGloss(ctx, path, cx, cy, s, L) {
+  const t = towardLight(L);
+  const strength = L.intensity * smoothstep(-0.05, 0.25, L.z) * 0.20;
+  const gx = cx + t.x * t.len * 0.22 * s, gy = cy + t.y * t.len * 0.22 * s;
+  const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 0.34 * s);
+  const [r, gg, b] = L.key;
+  g.addColorStop(0, `rgba(${r},${gg},${b},${strength})`); g.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+  ctx.save(); ctx.clip(path); ctx.fillStyle = g; ctx.fillRect(cx - s, cy - s, 2 * s, 2 * s); ctx.restore();
+}
+function dropShadow(ctx, path, s, L, height) {
+  const sh = shadowOf(L, height);
+  ctx.save();
+  ctx.translate(sh.x * s, sh.y * s);
+  ctx.filter = `blur(${((0.02 + 0.03 * L.softness) * s * SCALE / 2).toFixed(2)}px)`;
+  ctx.fillStyle = `rgba(0,0,0,${0.55 * (0.35 + 0.65 * L.shadowStrength)})`;
+  ctx.fill(path);
+  ctx.restore();
+}
+// The faceted rays of a star pin: each ray two flat facets either side of its
+// ridge, each as bright as it faces the light.
+function starFacets(ctx, cx, cy, r, L) {
+  const pts = starPoints(cx, cy, r);
+  const tilt = 28 * Math.PI / 180;
+  for (let k = 0; k < 16; k += 2) {
+    const tip = pts[k];
+    for (const side of [-1, 1]) {
+      const nb = pts[(k + side + 16) % 16];
+      // outward normal in the plane: perpendicular to the ridge, toward the neighbour
+      const rx = tip[0] - cx, ry = tip[1] - cy, rl = Math.hypot(rx, ry);
+      let nx = -ry / rl, ny = rx / rl;
+      const toward = (nb[0] - cx) * nx + (nb[1] - cy) * ny;
+      if (toward < 0) { nx = -nx; ny = -ny; }
+      const n = [nx * Math.sin(tilt), -ny * Math.sin(tilt), Math.cos(tilt)]; // device space, y up
+      const lit = Math.max(0, n[0] * L.x + n[1] * L.y + n[2] * L.z);
+      const b = Math.min(1, 0.18 + 0.95 * lit * (0.55 + 0.45 * L.intensity));
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(...tip); ctx.lineTo(...nb); ctx.closePath();
+      ctx.fillStyle = b > 0.55 ? mix(P.brass, P.brassLight, (b - 0.55) / 0.45) : mix(P.brassDeep, P.brass, b / 0.55);
+      ctx.fill();
+    }
+  }
+}
+function drawPin(ctx, key, cx, cy, s, L, opt) {
+  opt = opt || {};
+  const st = PINS[key];
+  const x = cx - s / 2, y = cy - s / 2;
+  const outer = formPath(st.form, x, y, s);
+  dropShadow(ctx, outer, s, L, 0.04);
+  if (st.form === 'star') {
+    starFacets(ctx, cx, cy, s / 2, L);
+    ctx.save(); ctx.lineWidth = Math.max(0.5, s * 0.006); ctx.strokeStyle = rgba(P.brassDeep, 0.6); ctx.stroke(outer); ctx.restore();
+    // the medallion: a gilt ring and the enamel
+    const mr = s * 0.335;
+    const ring = pathCircle(cx - mr, cy - mr, 2 * mr);
+    dropShadow(ctx, ring, s, L, 0.012);
+    giltBody(ctx, ring, cx - mr, cy - mr, 2 * mr, L);
+    edgeStroke(ctx, ring, cx - mr, cy - mr, 2 * mr, L, s * 0.022);
+    const er = mr * 0.84;
+    const field = pathCircle(cx - er, cy - er, 2 * er);
+    ctx.fillStyle = st.enamel; ctx.fill(field);
+    recessWalls(ctx, field, L, s, 0.008, rgba(P.brassLight, 0.35));
+    enamelGloss(ctx, field, cx, cy, 2 * er, L);
+  } else {
+    giltBody(ctx, outer, x, y, s, L);
+    edgeStroke(ctx, outer, x, y, s, L, s * 0.03);
+    const inset = s * 0.085;
+    const field = formPath(st.form, x + inset, y + inset, s - 2 * inset);
+    ctx.fillStyle = st.enamel; ctx.fill(field);
+    recessWalls(ctx, field, L, s, 0.008, rgba(P.brassLight, 0.35));
+    // a raised cloison line inside the field
+    const ci = s * 0.13;
+    const cl = formPath(st.form, x + ci, y + ci, s - 2 * ci);
+    const t = towardLight(L);
+    ctx.save(); ctx.clip(field);
+    ctx.lineWidth = Math.max(0.5, s * 0.011);
+    ctx.translate(-t.x * s * 0.003, -t.y * s * 0.003); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke(cl);
+    ctx.translate(t.x * s * 0.006, t.y * s * 0.006); ctx.strokeStyle = rgba(P.brassLight, 0.85); ctx.stroke(cl);
+    ctx.restore();
+    enamelGloss(ctx, field, cx, cy, s - 2 * inset, L);
+  }
+  const b = EMBLEM_BOX[st.form];
+  drawRelief(ctx, key, cx, cy + b.dy * s, b.k * s, L, { finish: st.finish, height: 0.02 });
+}
+
+// Red wax, its dome lit from the light's side, pressed with the binnacle.
+function waxPath(cx, cy, r) {
+  const p = new Path2D();
+  for (let i = 0; i <= 144; i++) {
+    const t = i / 144 * Math.PI * 2;
+    const w = 0.93 + 0.035 * Math.sin(t * 9) + 0.02 * Math.sin(t * 17 + 1.3) + 0.012 * Math.sin(t * 31 + 0.4);
+    const q = [cx + Math.cos(t) * w * r, cy + Math.sin(t) * w * r];
+    i ? p.lineTo(...q) : p.moveTo(...q);
+  }
+  p.closePath(); return p;
+}
+function drawSeal(ctx, cx, cy, s, L) {
+  const path = waxPath(cx, cy, s / 2);
+  dropShadow(ctx, path, s, L, 0.03);
+  const t = towardLight(L);
+  const hx = cx + t.x * t.len * 0.3 * s / 2, hy = cy + t.y * t.len * 0.3 * s / 2;
+  const g = ctx.createRadialGradient(hx, hy, 0, cx, cy, s * 0.55);
+  g.addColorStop(0, '#A8352D'); g.addColorStop(0.5, P.wax); g.addColorStop(1, '#4A0E0C');
+  ctx.fillStyle = g; ctx.fill(path);
+  // the squeezed ridge and the flat pressed floor
+  const r = s * 0.34;
+  const floor = pathCircle(cx - r, cy - r, 2 * r);
+  ctx.fillStyle = '#741714'; ctx.fill(floor);
+  recessWalls(ctx, floor, L, s, 0.012, 'rgba(255,170,150,0.16)');
+  drawRelief(ctx, 'sealMatrix', cx, cy, s * 0.56, L, { recessed: true, floor: '#5A100E', lit: 'rgba(255,170,150,0.55)', shade: 'rgba(10,0,0,0.75)' });
+}
+
+// An empty place in the case: the pin's form pressed into the wool.
+function drawEmptySlot(ctx, key, cx, cy, s, L) {
+  const st = PINS[key];
+  const path = formPath(st.form, cx - s / 2, cy - s / 2, s);
+  ctx.fillStyle = 'rgba(4,8,14,0.30)'; ctx.fill(path);
+  recessWalls(ctx, path, L, s, 0.03, rgba(P.brassLight, 0.12));
+}
+
+// ---------------------------------------------------------------- rank
+const RANKS = ['Landsman', 'Ordinary Seaman', 'Able Seaman', 'Leading Hand', 'Petty Officer', 'Chief Petty Officer', 'Boatswain', 'Lieutenant', 'Commander', 'Captain', 'Commodore', 'Admiral'];
+const THRESH = [0, 1, 3, 6, 10, 16, 25, 40, 60, 90, 130, 200];
+function drawInsignia(ctx, tier, cx, cy, s, L) {
+  const x = cx - s / 2, y = cy - s / 2;
+  const outer = pathCircle(x, y, s);
+  dropShadow(ctx, outer, s, L, 0.04);
+  giltBody(ctx, outer, x, y, s, L);
+  edgeStroke(ctx, outer, x, y, s, L, s * 0.025);
+  const officer = tier >= 7;
+  if (officer) {
+    // a rope rim: a laid strand every 10 degrees
+    const t = towardLight(L);
+    for (let i = 0; i < 40; i++) {
+      const a = i / 40 * Math.PI * 2;
+      const r1 = s * 0.405, r2 = s * 0.49;
+      const p1 = [cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], p2 = [cx + Math.cos(a + 0.12) * r2, cy + Math.sin(a + 0.12) * r2];
+      ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...p2);
+      ctx.lineWidth = Math.max(0.5, s * 0.012); ctx.strokeStyle = rgba(P.brassDeep, 0.75); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p1[0] + t.x * s * 0.01, p1[1] + t.y * s * 0.01); ctx.lineTo(p2[0] + t.x * s * 0.01, p2[1] + t.y * s * 0.01);
+      ctx.lineWidth = Math.max(0.4, s * 0.007); ctx.strokeStyle = rgba(P.brassLight, 0.55); ctx.stroke();
+    }
+  }
+  const fr = s * (officer ? 0.385 : 0.40);
+  const field = pathCircle(cx - fr, cy - fr, 2 * fr);
+  ctx.fillStyle = P.navy; ctx.fill(field);
+  recessWalls(ctx, field, L, s, 0.008, rgba(P.brassLight, 0.3));
+  enamelGloss(ctx, field, cx, cy, 2 * fr, L);
+  drawRelief(ctx, 'anchor', cx, cy + s * 0.005, s * 0.52, L, { finish: 'gilt', height: 0.02 });
+  // eleven studs, one per promotion, from the top, clockwise
+  if (false) {
+    const t = towardLight(L);
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i + 0.5) / 11 * Math.PI * 2 * 0.999;
+      const sr = s * 0.4525, px = cx + Math.cos(a) * sr, py = cy + Math.sin(a) * sr, d = s * 0.022;
+      if (i < tier) {
+        const g = ctx.createRadialGradient(px + t.x * d * 0.4, py + t.y * d * 0.4, 0, px, py, d);
+        g.addColorStop(0, '#FBF0CC'); g.addColorStop(0.6, P.brass); g.addColorStop(1, P.brassDark);
+        ctx.beginPath(); ctx.arc(px, py, d, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(px, py, d * 0.7, 0, Math.PI * 2); ctx.fillStyle = rgba(P.brassDeep, 0.75); ctx.fill();
+      }
+    }
+  } else {
+    // a stud for each promotion, on the field's edge, from the top, clockwise
+    const t = towardLight(L);
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i + 0.5) / 11 * Math.PI * 2;
+      const sr = s * (officer ? 0.345 : 0.355), px = cx + Math.cos(a) * sr, py = cy + Math.sin(a) * sr, d = s * 0.018;
+      if (i < tier) {
+        const g = ctx.createRadialGradient(px + t.x * d * 0.4, py + t.y * d * 0.4, 0, px, py, d);
+        g.addColorStop(0, '#FBF0CC'); g.addColorStop(0.6, P.brass); g.addColorStop(1, P.brassDark);
+        ctx.beginPath(); ctx.arc(px, py, d, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(px, py, d * 0.6, 0, Math.PI * 2); ctx.fillStyle = rgba(P.brassDeep, 0.9); ctx.fill();
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- ribbons
+// A length of corded silk on a bar: stripes in the warp, fine ribs across
+// them that catch the light on their upper edges, and the fold over the bar.
+function drawRibbon(ctx, key, x, y, w, h, L) {
+  let at = x;
+  for (const [c, mm] of RIBBONS[key]) { const ww = w * mm / 32; ctx.fillStyle = c; ctx.fillRect(at, y, ww + 0.2, h); at += ww; }
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const up = Math.max(0, L.y) * 0.6 + 0.4;
+  for (let yy = y; yy < y + h; yy += 0.7) {
+    ctx.fillStyle = `rgba(255,255,255,${0.07 * up})`; ctx.fillRect(x, yy, w, 0.22);
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect(x, yy + 0.4, w, 0.22);
+  }
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, `rgba(255,255,255,${0.16 * up})`); g.addColorStop(0.18, 'rgba(255,255,255,0)'); g.addColorStop(0.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.32)');
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+function drawRack(ctx, keys, cx, y, ribbonW, perRow, L) {
+  const h = ribbonW * 10 / 32;
+  const rows = [];
+  // the short row goes on top, centred, as ribbons are worn
+  const n = keys.length, full = Math.floor(n / perRow), rem = n % perRow;
+  let i = 0;
+  if (rem) { rows.push(keys.slice(0, rem)); i = rem; }
+  for (let r = 0; r < full; r++) { rows.push(keys.slice(i, i + perRow)); i += perRow; }
+  const sh = shadowOf(L, 0.02);
+  rows.forEach((row, r) => {
+    const w = row.length * ribbonW, x0 = cx - w / 2, yy = y + r * (h + 1);
+    ctx.save(); ctx.filter = 'blur(1px)'; ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x0 + sh.x * 40, yy + sh.y * 40, w, h); ctx.restore();
+    row.forEach((k, j) => drawRibbon(ctx, k, x0 + j * ribbonW, yy, ribbonW, h, L));
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 0.5;
+    for (let j = 0; j <= row.length; j++) { ctx.beginPath(); ctx.moveTo(x0 + j * ribbonW, yy); ctx.lineTo(x0 + j * ribbonW, yy + h); ctx.stroke(); }
+    ctx.strokeRect(x0, yy, w, h);
+  });
+  return rows.length * (h + 1);
+}
+
+// ---------------------------------------------------------------- type
+function font(kind, size) {
+  switch (kind) {
+    case 'serif': return `${size}px Caladea`;
+    case 'serifSemi': return `bold ${size}px Caladea`;
+    case 'serifItalic': return `italic ${size}px Caladea`;
+    case 'caps': return `600 ${size}px Inter`;
+    case 'capsMed': return `500 ${size}px Inter`;
+    case 'sans': return `${size}px Inter`;
+    case 'sansSemi': return `600 ${size}px Inter`;
+  }
+}
+// SF Pro Expanded caps, approximated: Inter, widened 14 %, tracked.
+function caps(ctx, text, x, y, size, color, tracking, align) {
+  text = text.toUpperCase();
+  ctx.save();
+  ctx.font = font('caps', size); ctx.fillStyle = color;
+  const chars = [...text];
+  const widths = chars.map(c => ctx.measureText(c).width * 1.14 + tracking);
+  const total = widths.reduce((a, b) => a + b, 0) - tracking;
+  let at = align === 'left' ? x : align === 'right' ? x - total : x - total / 2;
+  chars.forEach((c, i) => {
+    ctx.save(); ctx.translate(at, y); ctx.scale(1.14, 1); ctx.fillText(c, 0, 0); ctx.restore();
+    at += widths[i];
+  });
+  ctx.restore();
+  return total;
+}
+function text(ctx, str, x, y, f, color, align) {
+  ctx.save(); ctx.font = f; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.fillText(str, x, y); ctx.restore();
+}
+function lines(ctx, str, maxW, f) {
+  ctx.save(); ctx.font = f;
+  const words = str.split(' '); const out = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line);
+  ctx.restore(); return out;
+}
+// Lines of even length: the narrowest width that needs no more lines.
+function balanced(ctx, str, x, y, maxW, f, color, lineH, align) {
+  const n = lines(ctx, str, maxW, f).length;
+  let w = maxW;
+  while (w > 40 && lines(ctx, str, w - 2, f).length === n) w -= 2;
+  return wrap(ctx, str, x, y, w, f, color, lineH, align);
+}
+function wrap(ctx, str, x, y, maxW, f, color, lineH, align) {
+  ctx.save(); ctx.font = f;
+  const words = str.split(' '); const lines = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  ctx.restore();
+  lines.forEach((l, i) => text(ctx, l, x, y + i * lineH, f, color, align));
+  return lines.length * lineH;
+}
+
+// ---------------------------------------------------------------- frames
+// A chart's border: a double neat line with the graduated scale between,
+// alternate divisions filled, with nothing written on it.
+function chartBorder(ctx, x, y, w, h, opt) {
+  opt = opt || {};
+  const band = opt.band || 4.5, step = opt.step || 12, col = opt.color || P.brass;
+  ctx.save();
+  ctx.strokeStyle = rgba(col, 0.75); ctx.lineWidth = 0.8;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeRect(x + band, y + band, w - 2 * band, h - 2 * band);
+  ctx.fillStyle = rgba(col, 0.32);
+  const edge = (len, f) => { const n = Math.round(len / step); const st = len / n; for (let i = 0; i < n; i += 2) f(i * st, st); };
+  edge(w - 2 * band, (o, st) => { ctx.fillRect(x + band + o, y, st, band); ctx.fillRect(x + band + o, y + h - band, st, band); });
+  edge(h - 2 * band, (o, st) => { ctx.fillRect(x, y + band + o, band, st); ctx.fillRect(x + w - band, y + band + o, band, st); });
+  // corner squares
+  ctx.fillStyle = rgba(col, 0.6);
+  for (const [cx, cy] of [[x, y], [x + w - band, y], [x, y + h - band], [x + w - band, y + h - band]]) ctx.fillRect(cx, cy, band, band);
+  // a hairline inside
+  ctx.strokeStyle = rgba(col, 0.35); ctx.lineWidth = 0.5;
+  ctx.strokeRect(x + band + 3, y + band + 3, w - 2 * band - 6, h - 2 * band - 6);
+  ctx.restore();
+}
+function serialLine(ctx, cx, y, serial, color, size) {
+  const label = `Binnacle  ·  No. ${String(serial).padStart(4, '0')}`;
+  const w = caps(ctx, label, cx, y, size || 9, color, 2.2);
+  ctx.save(); ctx.strokeStyle = rgba(color === P.seaGrey ? P.brass : color, 0.45); ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(cx - w / 2 - 40, y - 3.2); ctx.lineTo(cx - w / 2 - 10, y - 3.2); ctx.moveTo(cx + w / 2 + 10, y - 3.2); ctx.lineTo(cx + w / 2 + 40, y - 3.2); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- phone chrome
+function statusBar(ctx, w, time) {
+  text(ctx, time || '9:41', 72, 37, font('sansSemi', 17), '#fff', 'center');
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.roundRect(w / 2 - 63, 11, 126, 37, 18.5); ctx.fill();
+  // signal, wifi, battery as plain marks
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 4; i++) ctx.fillRect(w - 112 + i * 5.5, 36 - (4 + i * 2.6), 3.4, 4 + i * 2.6);
+  ctx.beginPath(); ctx.arc(w - 77, 37, 11, -Math.PI * 0.75, -Math.PI * 0.25); ctx.lineTo(w - 77, 37); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(w - 60, 26, 25, 12, 3.5); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(w - 58, 28, 21, 8, 2); ctx.fill();
+}
+function sheet(ctx, w, h, top, L) {
+  ctx.fillStyle = '#05080D'; ctx.fillRect(0, 0, w, h);
+  ctx.save(); const p = new Path2D(); p.roundRect(0, top, w, h - top + 40, 38); ctx.clip(p);
+  wool(ctx, 0, top, w, h - top, L, L === MOON ? 0.94 : 1);
+  ctx.restore();
+}
+function brassButton(ctx, x, y, w, h, label, L) {
+  const p = new Path2D(); p.roundRect(x, y, w, h, h / 2);
+  const sh = shadowOf(L, 0.033);
+  ctx.save(); ctx.filter = 'blur(5px)'; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.translate(sh.x * 180, sh.y * 180); ctx.fill(p); ctx.restore();
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#DCC28A'); g.addColorStop(0.33, '#C6A468'); g.addColorStop(0.66, '#B08D57'); g.addColorStop(1, '#C2A06A');
+  ctx.fillStyle = g; ctx.fill(p);
+  ctx.save(); ctx.clip(p);
+  for (let yy = y; yy < y + h; yy += 1.4) { ctx.fillStyle = (Math.round((yy - y) / 1.4) % 2) ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)'; ctx.fillRect(x, yy, w, 0.5); }
+  ctx.restore();
+  const inner = new Path2D(); inner.roundRect(x + 4, y + 4, w - 8, h - 8, (h - 8) / 2);
+  ctx.strokeStyle = rgba(P.brassDark, 0.5); ctx.lineWidth = 0.7; ctx.stroke(inner);
+  edgeStroke(ctx, p, x, y, Math.max(w, h), L, 1.1);
+  if (L.brass !== 1) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(${Math.round(255 * L.brass)},${Math.round(255 * L.brass)},${Math.round(255 * L.brass)},1)`; ctx.fill(p); ctx.restore(); }
+  text(ctx, label, x + w / 2 + 0.6, y + h / 2 + 6.8, font('serifSemi', 18), rgba(P.brassLight, 0.38 * L.z), 'center');
+  text(ctx, label, x + w / 2, y + h / 2 + 6, font('serifSemi', 18), P.engraving, 'center');
+}
+function ghostButton(ctx, x, y, w, h, label, icon) {
+  const p = new Path2D(); p.roundRect(x + 0.45, y + 0.45, w - 0.9, h - 0.9, h / 2);
+  ctx.strokeStyle = rgba(P.brass, 0.6); ctx.lineWidth = 0.9; ctx.stroke(p);
+  text(ctx, label, x + w / 2 + (icon ? 10 : 0), y + h / 2 + 6, font('serif', 18), P.brassLight, 'center');
+  if (icon) {
+    const ix = x + w / 2 - 34, iy = y + h / 2;
+    ctx.strokeStyle = P.brassLight; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(ix - 5, iy - 3); ctx.lineTo(ix - 7, iy - 3); ctx.lineTo(ix - 7, iy + 8); ctx.lineTo(ix + 7, iy + 8); ctx.lineTo(ix + 7, iy - 3); ctx.lineTo(ix + 5, iy - 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ix, iy + 3); ctx.lineTo(ix, iy - 10); ctx.moveTo(ix - 3.5, iy - 6.5); ctx.lineTo(ix, iy - 10); ctx.lineTo(ix + 3.5, iy - 6.5); ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------- scenes
+const CITATIONS = {
+  scapaFlow: 'A pub in Orkney, where the fleet once lay.',
+  firstWatch: 'Entered a first pub in the log.',
+};
+
+function scenePins() {
+  const W = 402, H = 760, L = STUDIO;
+  const ctx = setup(W, H);
+  wool(ctx, 0, 0, W, H, L);
+  caps(ctx, 'Pins, struck', W / 2, 34, 10, P.brass, 2.4);
+  text(ctx, 'Code-drawn stand-ins, lit by the studio light', W / 2, 52, font('serifItalic', 12), P.seaGrey);
+  const cols = 4, cw = (W - 24) / cols, s = 70;
+  ORDER.forEach((k, i) => {
+    const cx = 12 + cw * (i % cols) + cw / 2, cy = 112 + Math.floor(i / cols) * 128;
+    drawPin(ctx, k, cx, cy, s, L);
+    text(ctx, TITLES[k], cx, cy + 56, font('serifSemi', 11.5), P.ivory);
+  });
+  // second row: sealed, unstruck, insignia
+  const y2 = 112 + 3 * 128 + 6;
+  const cx = (i) => 12 + cw * i + cw / 2;
+  drawSeal(ctx, cx(0), y2, 62, L);
+  text(ctx, 'Sealed orders', cx(0), y2 + 56, font('serif', 11.5), P.seaGrey);
+  drawEmptySlot(ctx, 'admiraltyChart', cx(1), y2, 70, L);
+  text(ctx, 'Not yet earned', cx(1), y2 + 56, font('serif', 11.5), P.seaGrey);
+  drawInsignia(ctx, 4, cx(2), y2, 62, L);
+  text(ctx, 'Petty Officer', cx(2), y2 + 56, font('serif', 11.5), P.ivory);
+  drawInsignia(ctx, 9, cx(3), y2, 62, L);
+  text(ctx, 'Captain', cx(3), y2 + 56, font('serif', 11.5), P.ivory);
+  // the rack
+  caps(ctx, 'Ribbons, in order of precedence', W / 2, y2 + 98, 9, P.brass, 2);
+  drawRack(ctx, ORDER, W / 2, y2 + 112, 40, 4, L);
+}
+
+function storyCard(ctx, x0, y0, key, L, opt) {
+  opt = opt || {};
+  const W = 360, H = 640;
+  ctx.save(); ctx.translate(x0, y0);
+  wool(ctx, 0, 0, W, H, L);
+  chartBorder(ctx, 14, 14, W - 28, H - 28);
+  caps(ctx, 'Sealed orders opened', W / 2, 118, 10.5, P.brass, 2.6);
+  drawPin(ctx, key, W / 2, 254, 196, L);
+  drawRibbon(ctx, key, W / 2 - 30, 376, 60, 60 * 10 / 32, L);
+  text(ctx, TITLES[key], W / 2, 434, font('serifSemi', 36), P.ivory);
+  balanced(ctx, CITATIONS[key], W / 2, 468, 280, font('serifItalic', 18), P.mist, 23);
+  if (opt.pub) caps(ctx, 'At ' + opt.pub, W / 2, 522, 9, P.seaGrey, 1.8);
+  serialLine(ctx, W / 2, 530 + (opt.pub ? 14 : 0), 417, P.seaGrey, 9);
+  ctx.restore();
+}
+function sceneStory() {
+  const ctx = setup(360, 640);
+  storyCard(ctx, 0, 0, 'scapaFlow', STUDIO);
+}
+
+function postCard(ctx, x0, y0, key, L, opt) {
+  opt = opt || {};
+  const W = 360, H = 450;
+  ctx.save(); ctx.translate(x0, y0);
+  wool(ctx, 0, 0, W, H, L);
+  chartBorder(ctx, 12, 12, W - 24, H - 24, { band: 4, step: 11 });
+  caps(ctx, 'Sealed orders opened', W / 2, 54, 9.5, P.brass, 2.4);
+  drawPin(ctx, key, W / 2, 152, 150, L);
+  drawRibbon(ctx, key, W / 2 - 24, 245, 48, 15, L);
+  text(ctx, TITLES[key], W / 2, 296, font('serifSemi', 31), P.ivory);
+  balanced(ctx, CITATIONS[key], W / 2, 325, 270, font('serifItalic', 16), P.mist, 20);
+  serialLine(ctx, W / 2, 398, 417, P.seaGrey, 8.5);
+  ctx.restore();
+}
+
+function sceneAward() {
+  const W = 402, H = 874, L = MOON;
+  const ctx = setup(W, H);
+  sheet(ctx, W, H, 62, L);
+  statusBar(ctx, W);
+  caps(ctx, 'Sealed orders opened', W / 2, 206, 11, P.brass, 2.6);
+  drawPin(ctx, 'scapaFlow', W / 2, 342, 196, L);
+  drawRibbon(ctx, 'scapaFlow', W / 2 - 26, 462, 52, 52 * 10 / 32, L);
+  text(ctx, 'Scapa Flow', W / 2, 528, font('serifSemi', 34), P.ivory);
+  balanced(ctx, CITATIONS.scapaFlow, W / 2, 566, 320, font('serifItalic', 20), P.mist, 25);
+  caps(ctx, 'Awarded at the Ferry Inn', W / 2, 630, 10, P.seaGrey, 2.2);
+  ghostButton(ctx, 24, 778, 165, 52, 'Share', true);
+  brassButton(ctx, 213, 778, 165, 52, 'Next pin', L);
+  // annotation strip
+}
+
+// The paper: laid, a rope border printed in ink, the insignia struck at the head.
+function paper(ctx, x, y, w, h, tier, L, opt) {
+  opt = opt || {};
+  const level = opt.level || 1;
+  const sh = shadowOf(L, 0.01);
+  ctx.save(); ctx.filter = `blur(${8}px)`; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x + sh.x * 400, y + sh.y * 400, w, h); ctx.restore();
+  // Flat ivory at the room's level: no light painted across it.
+  const lit = (hex, k) => { const c = rgb(hex).map(v => Math.round(v * k * level)); return `rgb(${c})`; };
+  ctx.fillStyle = lit(P.ivory, 1.0); ctx.fillRect(x, y, w, h);
+  // laid lines and chain lines, below noticing
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.fillStyle = 'rgba(80,60,30,0.035)';
+  for (let yy = y; yy < y + h; yy += 1.1) ctx.fillRect(x, yy, w, 0.35);
+  ctx.fillStyle = 'rgba(80,60,30,0.05)';
+  for (let xx = x + 12; xx < x + w; xx += 25) ctx.fillRect(xx, y, 0.6, h);
+  ctx.restore();
+  // rope border in ink
+  const ink = rgba(P.ink, 0.82);
+  const bx = x + 14, by = y + 14, bw = w - 28, bh = h - 28;
+  ctx.strokeStyle = ink; ctx.lineWidth = 0.7; ctx.strokeRect(bx, by, bw, bh); ctx.strokeRect(bx + 6, by + 6, bw - 12, bh - 12);
+  ctx.save(); ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.rect(bx + 6, by + 6, bw - 12, bh - 12); ctx.clip('evenodd');
+  ctx.lineWidth = 0.9; ctx.strokeStyle = rgba(P.ink, 0.7);
+  for (let t = -bh; t < bw + bh; t += 3.2) { ctx.beginPath(); ctx.moveTo(bx + t, by); ctx.lineTo(bx + t - 6, by + 6); ctx.moveTo(bx + t, by + bh - 6); ctx.lineTo(bx + t - 6, by + bh); ctx.stroke(); }
+  for (let t = 0; t < bh; t += 3.2) { ctx.beginPath(); ctx.moveTo(bx, by + t); ctx.lineTo(bx + 6, by + t + 6); ctx.moveTo(bx + bw - 6, by + t); ctx.lineTo(bx + bw, by + t + 6); ctx.stroke(); }
+  ctx.restore();
+  const cx = x + w / 2;
+  drawInsignia(ctx, tier, cx, y + 72, 56, L);
+  const kind = tier >= 7 ? 'Commission' : tier === 6 ? 'Warrant' : 'Certificate of Rating';
+  caps(ctx, kind, cx, y + 128, 10.5, P.ink, 3);
+  caps(ctx, 'Binnacle  ·  No. 0417', cx, y + 144, 7.5, rgba(P.ink, 0.62), 2);
+  balanced(ctx, 'This is to certify that the keeper of this compass, having entered ten different pubs in the log, one bearing at a time, is rated', cx, y + 180, w - 80, font('serifItalic', 14.5), '#3B362E', 19.5);
+  text(ctx, RANKS[tier], cx, y + 270, font('serifSemi', 33), P.ink);
+  ctx.strokeStyle = rgba(P.ink, 0.5); ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.moveTo(cx - 70, y + 286); ctx.lineTo(cx + 70, y + 286); ctx.stroke();
+  drawSeal(ctx, x + 76, y + h - 74, 64, L);
+  if (opt.date) opt.date.forEach((l, i) => text(ctx, l, x + 124, y + h - 78 + i * 17, font('serifItalic', 13), '#3B362E', 'left'));
+}
+function scenePromotion() {
+  const W = 402, H = 874, L = MOON;
+  const ctx = setup(W, H);
+  sheet(ctx, W, H, 62, L);
+  statusBar(ctx, W);
+  caps(ctx, 'Promoted', W / 2, 112, 11, P.brass, 2.6);
+  paper(ctx, 36, 134, 330, 430, 4, L, { level: 0.93, date: ['Entered 24 November 2026', 'at Café de Kade'] });
+  ghostButton(ctx, 24, 778, 165, 52, 'Share', true);
+  brassButton(ctx, 213, 778, 165, 52, 'Stow in the logbook', L);
+}
+
+function sceneKeepsake() {
+  const W = 402, H = 874, L = MOON;
+  const ctx = setup(W, H);
+  sheet(ctx, W, H, 62, L);
+  statusBar(ctx, W);
+  // nav bar
+  text(ctx, 'Share', W / 2, 104, font('sansSemi', 17), '#fff');
+  ctx.fillStyle = rgba(P.navyLift, 0.9); ctx.beginPath(); ctx.roundRect(W - 92, 82, 72, 36, 18); ctx.fill();
+  text(ctx, 'Done', W - 56, 106, font('sansSemi', 17), P.brassLight);
+  // format: a two-way segmented control
+  const sx = 52, sw = W - 104, sy = 136, shh = 34;
+  ctx.fillStyle = rgba(P.navyDeep, 0.8); ctx.beginPath(); ctx.roundRect(sx, sy, sw, shh, 17); ctx.fill();
+  ctx.strokeStyle = rgba(P.brass, 0.35); ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.fillStyle = rgba(P.brass, 0.9); ctx.beginPath(); ctx.roundRect(sx + sw / 2 + 2, sy + 2, sw / 2 - 4, shh - 4, 15); ctx.fill();
+  text(ctx, 'Story', sx + sw / 4, sy + 22.5, font('sansSemi', 15), P.mist);
+  text(ctx, 'Post', sx + 3 * sw / 4, sy + 22.5, font('sansSemi', 15), P.engraving);
+  caps(ctx, '4 : 5  ·  for chats and feeds', W / 2, sy + 54, 8.5, P.seaGrey, 1.6);
+  // the proof: the card itself, scaled
+  const k = 0.80, pw = 360 * k, ph = 450 * k, px = (W - pw) / 2, py = 210;
+  const sh = shadowOf(STUDIO, 0.02);
+  ctx.save(); ctx.filter = 'blur(6px)'; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(px + sh.x * 180, py + sh.y * 180, pw, ph); ctx.restore();
+  ctx.save(); ctx.translate(px, py); ctx.scale(k, k); postCard(ctx, 0, 0, 'scapaFlow', STUDIO); ctx.restore();
+  // what goes on it
+  const ry = 600;
+  ctx.fillStyle = rgba(P.navyLift, 0.55); ctx.beginPath(); ctx.roundRect(24, ry, W - 48, 112, 14); ctx.fill();
+  ctx.strokeStyle = rgba(P.brass, 0.18); ctx.lineWidth = 0.8; ctx.stroke();
+  text(ctx, 'Name the pub', 42, ry + 35, font('serif', 17), P.ivory, 'left');
+  // switch, off
+  ctx.fillStyle = 'rgba(120,128,140,0.32)'; ctx.beginPath(); ctx.roundRect(W - 42 - 51, ry + 16, 51, 31, 15.5); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(W - 42 - 51 + 15.5, ry + 31.5, 13.5, 0, Math.PI * 2); ctx.fill();
+  wrap(ctx, 'The card shows no date or time, and names the pub only if you ask. Your home port is never on it.', 42, ry + 64, W - 90, font('sans', 13), P.seaGrey, 17, 'left');
+  brassButton(ctx, 24, 778, W - 48, 52, 'Share…', L);
+}
+
+const scenes = { pins: scenePins, story: sceneStory, award: sceneAward, promotion: scenePromotion, keepsake: sceneKeepsake };
+document.fonts.load('16px Caladea').then(() => document.fonts.load('italic 16px Caladea')).then(() => document.fonts.load('bold 16px Caladea')).then(() => document.fonts.load('600 16px Inter')).then(() => {
+  scenes[MODE]();
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>

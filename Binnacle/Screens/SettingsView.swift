@@ -4,10 +4,17 @@ import BinnacleCore
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(DefaultsKey.distanceStyle) private var distanceStyle: DistanceStyle = .nautical
     @AppStorage(DefaultsKey.haptics) private var haptics = true
     @AppStorage(DefaultsKey.placesSource) private var source: PlacesSource = .appleMaps
     @State private var apiKey = Keychain.string(for: Keychain.placesKey) ?? ""
+    /// The charts in use as Settings opened (or as last surveyed from here):
+    /// a new survey only if they differ when it closes, so a visit to
+    /// Settings doesn't spend a Google survey.
+    @State private var surveyedCharts: String?
+    /// Moved on when Survey again's wait is over, so the row comes back.
+    @State private var clock = Date()
     @State private var confirmStrike = false
     /// `-screen terms` opens Settings with the terms already pushed.
     @State private var showTerms = LaunchOptions.screen == "terms"
@@ -46,10 +53,17 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                             .listRowBackground(rowBackground)
                     }
+                    surveyAgainRow
                 } header: {
                     header("Charts")
                 } footer: {
-                    Text("Apple Maps needs no setup, but it can't see ratings or opening hours. Google Places adds both. It needs your own key, restricted to this app; it's kept in the keychain.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(surveyLine)
+                        if let asked = model.surveyReadout.googleRequests {
+                            Text(SurveyText.requests(asked))
+                        }
+                        Text("Apple Maps needs no setup, but it can't see ratings or opening hours. Google Places adds both. It needs your own key, restricted to this app; it's kept in the keychain.")
+                    }
                 }
 
                 Section {
@@ -111,15 +125,94 @@ struct SettingsView: View {
             } message: {
                 Text("Every entry, rank and pin goes. This can't be undone.")
             }
-            .onChange(of: source) { model.refetch() }
             .onChange(of: apiKey) {
-                Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.placesKey)
-            }
-            .onDisappear {
-                if source == .googlePlaces { model.refetch() }
+                Keychain.set(trimmedKey, for: Keychain.placesKey)
             }
         }
         .tint(Palette.brassLight)
+        // On the stack, not the form, so pushing the terms isn't closing Settings.
+        .onAppear { noteSurveyedSource() }
+        .onDisappear {
+            if chosenCharts != surveyedCharts { model.sourceChanged() }
+        }
+    }
+
+    /// Survey again: a fresh chart round you. Held back, and saying why at
+    /// the trailing edge (under it at accessibility sizes): before there's a
+    /// position; once Google's allowance for the night is spent (with Google
+    /// still chosen here); for a minute after any survey starts; and while
+    /// the charts hold the survey back.
+    private var surveyAgainRow: some View {
+        let waiting = model.surveyAgainAt.map { clock < $0 } ?? false
+        let note: String? = if !model.hasFreshFix {
+            SurveyText.noFix
+        } else if model.surveyReadout.nightSpent, chosenCharts != "apple" {
+            SurveyText.nightSpent
+        } else if waiting {
+            model.surveyAgainHeld ? SurveyText.heldBack : SurveyText.justSurveyed
+        } else {
+            nil
+        }
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button {
+            // Surveyed from whatever's chosen now: closing Settings needn't
+            // survey again. If it couldn't survey, a change made here still
+            // goes in when Settings closes.
+            if model.surveyAgain() { noteSurveyedSource() }
+        } label: {
+            layout {
+                Text(SurveyText.surveyAgain)
+                if !stacked { Spacer(minLength: 0) }
+                if let note {
+                    Text(note)
+                        .foregroundStyle(Palette.seaGrey)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .disabled(note != nil)
+        .listRowBackground(rowBackground)
+        // One element: the words at the trailing edge are its value, not more label.
+        .accessibilityLabel(SurveyText.surveyAgain)
+        .accessibilityHint(SurveyText.surveyAgainHint)
+        .accessibilityValue(note ?? "")
+        .task(id: model.surveyAgainAt) {
+            // One wait, until the button works again; then the row redraws.
+            if let at = model.surveyAgainAt, at > Date() {
+                try? await Task.sleep(for: .seconds(at.timeIntervalSinceNow))
+            }
+            clock = Date()
+        }
+    }
+
+    /// The footer's first line: the chart in use, read out.
+    private var surveyLine: String {
+        let readout = model.surveyReadout
+        if let since = readout.outOfReachSince { return SurveyText.outOfReach(since: model.clockText(since)) }
+        if let progress = model.surveyProgress { return SurveyText.plateSounding(done: progress.started, of: progress.of) }
+        guard let surveyed = readout.surveyedAt else { return SurveyText.readoutNone }
+        return SurveyText.readout(
+            time: model.clockText(surveyed),
+            radius: AppModel.distanceText(readout.soundRadius, style: distanceStyle),
+            pubs: readout.pubs
+        )
+    }
+
+    private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Where the search goes, as `PubSource` reads it: Google Places with
+    /// its key, or Apple Maps (also when Google is chosen with no key).
+    private var chosenCharts: String {
+        source == .googlePlaces && !trimmedKey.isEmpty ? "google:" + trimmedKey : "apple"
+    }
+
+    private func noteSurveyedSource() {
+        surveyedCharts = chosenCharts
     }
 
     /// Section headers in the same engraved brass caps as the logbook's.

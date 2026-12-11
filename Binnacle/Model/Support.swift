@@ -17,6 +17,8 @@ enum DefaultsKey {
     /// The `Terms.version` the passenger order was accepted under (0: never), and when.
     static let passengerTerms = "passengerTerms"
     static let passengerTermsAcceptedAt = "passengerTermsAcceptedAt"
+    /// The keepsake sheet's last format, Story or Post.
+    static let keepsakeFormat = "keepsakeFormat"
 }
 
 enum PlacesSource: String, CaseIterable, Identifiable {
@@ -40,6 +42,11 @@ enum Preferences {
     }
 
     static var hapticsEnabled: Bool { UserDefaults.standard.bool(forKey: DefaultsKey.haptics) }
+
+    /// The units chosen in Settings, for words the model says (a survey's radius).
+    static var distanceStyle: DistanceStyle {
+        DistanceStyle(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.distanceStyle) ?? "") ?? .nautical
+    }
 
     static var placesSource: PlacesSource {
         PlacesSource(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.placesSource) ?? "") ?? .appleMaps
@@ -78,12 +85,15 @@ enum Preferences {
     }
 }
 
-/// `-demo` runs on fixed data; `-screen logbook|settings|award|arrival|onboarding|switches|passenger|terms`
+/// `-demo` runs on fixed data; `-screen logbook|settings|award|promotion|keepsake|specimens|arrival|onboarding|switches|passenger|terms`
 /// opens a screen; `-sky day|dusk` lights the compass by a fixed sky (the demo's own is a full moon);
 /// `-needle pub|north` and `-passage foot|road` set the board's switches for the launch (with
 /// `-demo` only, never saved; `road` counts as accepted); `-routes off` gives the demo straight-line
-/// estimates instead of its stand-in routes; `-tour` (with `-demo`) knocks the glass, changes pub,
-/// opens the board and throws the needle on a timetable, for the CI video.
+/// estimates instead of its stand-in routes; `-survey sounding|again` (with `-demo`) holds the demo's
+/// survey at 3 of 7, before the first bearing or with a pub on the plate; `-format story|post` (with
+/// `-screen keepsake`) opens the keepsake sheet on that format; `-export-cards` (with `-demo`) writes
+/// the demo's share cards as PNGs to `Library/Caches/Cards/`; `-tour` (with `-demo`) knocks the
+/// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -95,6 +105,9 @@ enum LaunchOptions {
     static var needle: NeedleMode? { value(after: "-needle").flatMap(NeedleMode.init(rawValue:)) }
     static var passage: PassageMode? { value(after: "-passage").flatMap(PassageMode.init(rawValue:)) }
     static var routesOff: Bool { value(after: "-routes") == "off" }
+    static var survey: String? { value(after: "-survey") }
+    static var format: KeepsakeFormat? { value(after: "-format").flatMap(KeepsakeFormat.init(rawValue:)) }
+    static let exportCards = arguments.contains("-export-cards")
 
     private static func value(after flag: String) -> String? {
         guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }

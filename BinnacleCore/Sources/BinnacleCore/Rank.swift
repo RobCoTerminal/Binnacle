@@ -54,3 +54,64 @@ public enum Patina {
         return min(1, 0.8 * places + 0.2 * age)
     }
 }
+
+/// The paper that goes with a rank: rates are rated by certificate, the
+/// boatswain holds a warrant, officers a commission. Landsman has none.
+public enum PaperKind: String, CaseIterable, Sendable {
+    case rating, warrant, commission
+}
+
+extension Rank {
+    public var paper: PaperKind? {
+        switch tier {
+        case 0: nil
+        case 1...5: .rating
+        case 6: .warrant
+        default: .commission
+        }
+    }
+}
+
+/// The moment a rank was reached: the counted entry that brought the
+/// distinct-pub count to its threshold.
+public struct Promotion: Hashable, Sendable {
+    public let rank: Rank
+    public let date: Date
+    public let pubName: String
+    public let timeZoneIdentifier: String
+
+    public init(rank: Rank, date: Date, pubName: String, timeZoneIdentifier: String) {
+        self.rank = rank
+        self.date = date
+        self.pubName = pubName
+        self.timeZoneIdentifier = timeZoneIdentifier
+    }
+}
+
+extension RankLadder {
+    /// Every promotion so far, in order. Revisits, daytime visits and a third
+    /// pub in a night never reach `countedEntries` as new pubs, so they
+    /// promote no one.
+    public static func promotions(in logbook: Logbook) -> [Promotion] {
+        var seen = Set<String>()
+        var out: [Promotion] = []
+        for entry in logbook.countedEntries where seen.insert(entry.pubID).inserted {
+            if let rank = ranks.first(where: { $0.tier > 0 && $0.threshold == seen.count }) {
+                out.append(Promotion(rank: rank, date: entry.date, pubName: entry.pubName, timeZoneIdentifier: entry.timeZoneIdentifier))
+            }
+        }
+        return out
+    }
+
+    /// The promotion `after` has that `before` didn't: at most one, since a
+    /// log adds one pub at most.
+    public static func newPromotion(before: Logbook, after: Logbook) -> Promotion? {
+        let old = Set(promotions(in: before).map(\.rank.tier))
+        return promotions(in: after).last { !old.contains($0.rank.tier) }
+    }
+
+    /// The current rank's promotion, for its paper in the logbook. Nil for Landsman.
+    public static func currentPromotion(in logbook: Logbook) -> Promotion? {
+        promotions(in: logbook).last
+    }
+}

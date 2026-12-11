@@ -11,6 +11,9 @@ struct CompassScreen: View {
     @State private var showLogbook = false
     @State private var showSettings = false
     @State private var boardOpen = false
+    /// `-screen keepsake` and `-screen specimens`, in the demo.
+    @State private var sharing: Keepsake?
+    @State private var showSpecimens = false
     /// The open board reaches the status line (on the SE).
     @State private var statusCovered = false
     @ScaledMetric(relativeTo: .headline) private var arrivalMetric: CGFloat = 64
@@ -50,6 +53,9 @@ struct CompassScreen: View {
                 passage: model.passage,
                 hasCompass: model.hasCompass,
                 declination: model.isDemo ? nil : model.declination,
+                sounding: model.surveyProgress,
+                // Read only when it's shown, so walking doesn't redraw the screen for it.
+                soundRadius: model.search == .empty ? AppModel.distanceText(model.surveyReadout.soundRadius, style: distanceStyle) : "",
                 onPrevious: { model.cycleTarget(-1) },
                 onNext: { model.cycleTarget(1) }
             )
@@ -85,12 +91,20 @@ struct CompassScreen: View {
             SettingsView().environment(model)
         }
         .sheet(item: $model.award) { award in
-            AwardView(badges: award.badges, serial: model.logbook.serialNumber)
+            AwardView(keepsakes: award.keepsakes, record: ServiceRecord(model: model))
+        }
+        .sheet(item: $sharing) { keepsake in
+            KeepsakeSheet(keepsake: keepsake, record: ServiceRecord(model: model))
+        }
+        .sheet(isPresented: $showSpecimens) {
+            SpecimenTray()
+                .presentationBackground(Palette.navyDeep)
         }
         .onAppear {
             model.start()
             startInstrument()
             openRequestedScreen()
+            if model.isDemo && LaunchOptions.exportCards { ShareCards.exportForCI(model: model) }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -147,7 +161,7 @@ struct CompassScreen: View {
             HStack {
                 Button { showLogbook = true } label: {
                     HStack(spacing: 12) {
-                        RankInsignia(tier: model.rankProgress.current.tier, size: 38)
+                        LitRankInsignia(tier: model.rankProgress.current.tier, size: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.rankProgress.current.title)
                                 .font(.system(.subheadline, design: .serif, weight: .semibold))
@@ -191,6 +205,9 @@ struct CompassScreen: View {
                 Text(notice).foregroundStyle(Palette.brassLight)
             } else if model.compassNeedsSwinging {
                 Text("Swing the compass: trace a figure of eight").foregroundStyle(Palette.brassLight)
+            } else if let sounding = model.surveyProgress, model.target != nil {
+                // A survey under way with a pub on the plate (by hand, on leaving the chart, after four hours).
+                Text(SurveyText.sounding(done: sounding.started, of: sounding.of)).foregroundStyle(Palette.brassLight)
             } else if !model.hasCompass, model.target != nil || model.needle == .north {
                 Text("No compass fitted. North is up.").foregroundStyle(Palette.seaGrey)
             } else if model.isOnCourse {
@@ -204,6 +221,8 @@ struct CompassScreen: View {
         .padding(.horizontal, 24)
         .animation(.easeInOut(duration: 0.3), value: model.notice)
         .animation(.easeInOut(duration: 0.3), value: model.isOnCourse)
+        // Its coming and going, not each count.
+        .animation(.easeInOut(duration: 0.3), value: model.surveyProgress != nil)
     }
 
     @ViewBuilder private var arrivalArea: some View {
@@ -234,6 +253,9 @@ struct CompassScreen: View {
         case "logbook": showLogbook = true
         case "settings": showSettings = true
         case "award": model.presentSampleAward()
+        case "promotion": model.presentSamplePromotion()
+        case "keepsake": sharing = model.earnedInOrder.last.map(Keepsake.pin)
+        case "specimens": showSpecimens = model.isDemo
         case "switches": boardOpen = true
         case "passenger":
             // As on a first throw of the ship: the board up, the ship held, the order up.
@@ -333,6 +355,11 @@ struct BearingPlate: View {
     var hasCompass = true
     /// The model's declination, for the variation in north mode; nil when unknown.
     var declination: Double?
+    /// The survey's opening, counted in the short state before the first bearing.
+    var sounding: SurveyProgress?
+    /// How far round you the chart is sound, in the user's units: what
+    /// "nothing open" is true of.
+    var soundRadius = ""
     var onPrevious: () -> Void
     var onNext: () -> Void
 
@@ -576,9 +603,12 @@ struct BearingPlate: View {
 
     private var subtitle: String {
         switch search {
-        case .empty: return "Nothing open within twelve kilometres."
+        case .empty: return SurveyText.nothingOpen(within: soundRadius)
         case .failed(let message): return message
-        default: return "Finding the nearest pint."
+        default:
+            // The same length as the line it replaces, so it wraps the same way.
+            if let sounding { return SurveyText.plateSounding(done: sounding.started, of: sounding.of) }
+            return "Finding the nearest pint."
         }
     }
 

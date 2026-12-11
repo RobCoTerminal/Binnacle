@@ -16,6 +16,13 @@
 # -needle north, -passage road and -routes off; "switches-north" opens the
 # board with -needle north -passage road. "switches", "passenger" and "terms"
 # open those screens with -screen.
+# "compass-sounding" and "compass-again" hold the demo's survey at 3 of 7
+# (-survey sounding|again): before the first bearing, and with a pub on the plate.
+# "award-day" is the award sheet by daylight, "keepsake-post" the keepsake
+# sheet in the 4:5 format, and "cards" launches with -export-cards and copies
+# the exported PNGs into <out-dir>/cards/ (cards.png itself is only the
+# compass behind them). "promotion", "keepsake" and "specimens" open those
+# screens with -screen.
 #
 # LAUNCH_ARGS adds launch arguments to every shot, after -demo and the shot's
 # own (so the shot's own win), split on spaces. For example, the compass and
@@ -101,14 +108,33 @@ shoot () {
   echo "$OUT/$name.png"
 }
 
+# The cards -export-cards wrote, as files: the real 1080 x 1920 and
+# 1080 x 1350 PNGs, not screenshots of them. A failed copy is a warning.
+copy_cards () {
+  local data
+  if data=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data) \
+    && mkdir -p "$OUT/cards" \
+    && cp "$data/Library/Caches/Cards/"*.png "$OUT/cards/"; then
+    ls "$OUT/cards"
+  else
+    echo "::warning::no exported cards to copy from $BUNDLE_ID"
+  fi
+}
+
 for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
   case $shot in
     compass) shoot "$shot" ;;
     compass-north) shoot "$shot" -needle north ;;
     compass-road) shoot "$shot" -passage road ;;
     compass-estimates) shoot "$shot" -routes off ;;
+    # Before compass-*, which would read the suffix as a sky.
+    compass-sounding) shoot "$shot" -survey sounding ;;
+    compass-again) shoot "$shot" -survey again ;;
     compass-*) shoot "$shot" -sky "${shot#compass-}" ;;
     switches-north) shoot "$shot" -screen switches -needle north -passage road ;;
+    award-day) shoot "$shot" -screen award -sky day ;;
+    keepsake-post) shoot "$shot" -screen keepsake -format post ;;
+    cards) shoot "$shot" -export-cards; copy_cards ;;
     *) shoot "$shot" -screen "$shot" ;;
   esac
 done

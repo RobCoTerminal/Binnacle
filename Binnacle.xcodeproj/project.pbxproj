@@ -272,6 +272,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to take a bearing to the nearest pub and to confirm arrivals in your log.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Binnacle uses the phone's motion sensors to keep the compass card level and to light it as you tilt it.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Binnacle saves a card to your photo library only when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
@@ -308,6 +309,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to take a bearing to the nearest pub and to confirm arrivals in your log.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Binnacle uses the phone's motion sensors to keep the compass card level and to light it as you tilt it.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Binnacle saves a card to your photo library only when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;

@@ -27,6 +27,9 @@ public struct BadgeDefinition: Hashable, Identifiable, Sendable {
     public let citation: String
     /// Sealed orders: the pin stays a secret until it's earned.
     public let isSealed: Bool
+    /// What's struck on the pin, in words, for VoiceOver: "a ship's bell
+    /// under a crescent moon". The picture is a stand-in until the engraver's.
+    public let emblem: String
 }
 
 public struct EarnedBadge: Codable, Hashable, Sendable {
@@ -37,19 +40,34 @@ public struct EarnedBadge: Codable, Hashable, Sendable {
 
 public enum BadgeCatalog {
     public static let all: [BadgeDefinition] = [
-        .init(id: .firstWatch, title: "First Watch", citation: "Entered a first pub in the log.", isSealed: false),
-        .init(id: .chartedWaters, title: "Charted Waters", citation: "Ten different pubs, one bearing at a time.", isSealed: false),
-        .init(id: .admiraltyChart, title: "Admiralty Chart", citation: "Fifty different pubs in the log.", isSealed: false),
-        .init(id: .shoreLeave, title: "Shore Leave", citation: "A pub fifty kilometres or more from home port.", isSealed: false),
-        .init(id: .longHaul, title: "Long Haul", citation: "The nearest pint was three kilometres off, and the passage was made.", isSealed: true),
-        .init(id: .boxingTheCompass, title: "Boxing the Compass", citation: "Pubs to the north, east, south and west of home port.", isSealed: true),
-        .init(id: .allWeathers, title: "All Weathers", citation: "A pub logged in every season of the year.", isSealed: true),
-        .init(id: .crossingTheLine, title: "Crossing the Line", citation: "A pub in a second country.", isSealed: true),
-        .init(id: .northernWaters, title: "Northern Waters", citation: "A pub in Scotland.", isSealed: true),
-        .init(id: .scapaFlow, title: "Scapa Flow", citation: "A pint in Orkney, where the fleet once lay.", isSealed: true),
-        .init(id: .sixtyNorth, title: "Sixty North", citation: "A pub north of the sixtieth parallel.", isSealed: true),
-        .init(id: .blueNose, title: "Blue Nose", citation: "A pub north of the Arctic Circle.", isSealed: true),
+        .init(id: .firstWatch, title: "First Watch", citation: "Entered a first pub in the log.", isSealed: false,
+              emblem: "a ship's bell under a crescent moon"),
+        .init(id: .chartedWaters, title: "Charted Waters", citation: "Ten different pubs, one bearing at a time.", isSealed: false,
+              emblem: "a pair of chart dividers"),
+        .init(id: .admiraltyChart, title: "Admiralty Chart", citation: "Fifty different pubs in the log.", isSealed: false,
+              emblem: "a chart on its rollers, with a compass rose and rhumb lines"),
+        .init(id: .shoreLeave, title: "Shore Leave", citation: "A pub fifty kilometres or more from home port.", isSealed: false,
+              emblem: "a quayside bollard with a line made fast"),
+        .init(id: .longHaul, title: "Long Haul", citation: "The nearest pub was three kilometres off, and the passage was made on foot.", isSealed: true,
+              emblem: "a capstan with its bars shipped"),
+        .init(id: .boxingTheCompass, title: "Boxing the Compass", citation: "Pubs to the north, east, south and west of home port.", isSealed: true,
+              emblem: "an eight-point compass rose"),
+        .init(id: .allWeathers, title: "All Weathers", citation: "A pub logged in every season of the year.", isSealed: true,
+              emblem: "a sou'wester in the rain"),
+        .init(id: .crossingTheLine, title: "Crossing the Line", citation: "A pub in a second country.", isSealed: true,
+              emblem: "a trident over a double rule"),
+        .init(id: .northernWaters, title: "Northern Waters", citation: "A pub in Scotland.", isSealed: true,
+              emblem: "a saltire"),
+        .init(id: .scapaFlow, title: "Scapa Flow", citation: "A pub in Orkney, where the fleet once lay.", isSealed: true,
+              emblem: "the Old Man of Hoy, a sea stack"),
+        .init(id: .sixtyNorth, title: "Sixty North", citation: "A pub north of the sixtieth parallel.", isSealed: true,
+              emblem: "a lighthouse on its rock, the sixtieth parallel behind it"),
+        .init(id: .blueNose, title: "Blue Nose", citation: "A pub north of the Arctic Circle.", isSealed: true,
+              emblem: "an ice crystal"),
     ]
+
+    /// What the wax of sealed orders is pressed with.
+    public static let sealEmblem = "a binnacle pressed into red wax"
 
     public static func definition(_ id: BadgeID) -> BadgeDefinition {
         all.first { $0.id == id }!

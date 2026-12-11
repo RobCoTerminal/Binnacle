@@ -34,6 +34,8 @@ enum Palette {
     static let saltire = Color(hex: 0x1D4F91)
     static let slate = Color(hex: 0x4A5560)
     static let ice = Color(hex: 0xCFE2EC)
+    /// All Weathers' enamel: a storm grey dark enough that gilt on it reads (4.05:1).
+    static let storm = Color(hex: 0x2F3B45)
 }
 
 extension Color {
@@ -75,6 +77,20 @@ enum Brass {
     static let edgeLit = LinearGradient(colors: [Palette.brassLight, Palette.brassDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let edgeShaded = LinearGradient(colors: [Palette.brassDeep, Palette.brassLight], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let glyph = LinearGradient(colors: [Palette.brassLight, Palette.brass], startPoint: .top, endPoint: .bottom)
+
+    /// Struck relief's face, lit from `angle` as `edge(toward:)` is: polished
+    /// gilt, brighter on the side toward the light. Pins, the rank's anchor and
+    /// the lettering on a pin's reverse.
+    static func relief(toward angle: Double) -> LinearGradient {
+        let a = angle * Double.pi / 180
+        let dx = CGFloat(0.5 * cos(a))
+        let dy = CGFloat(0.5 * sin(a))
+        return LinearGradient(
+            colors: [Color(hex: 0xDEC58C), Color(hex: 0x9F7E49)],   // brassLight→brass 25 %, brass→brassDark 35 %
+            startPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy),
+            endPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy)
+        )
+    }
 
     /// An edge lit from `angle` (degrees clockwise from three o'clock on screen,
     /// as `SurfaceLight.lightAngle` gives it): bright on the light's side, in
@@ -128,6 +144,43 @@ struct Engraved: ViewModifier {
         let lean = smoothstep(0.05, 0.3, away.length)
         let direction = (away.normalized * lean + Vector2(0, -1) * (1 - lean)).normalized
         return direction.screen(0.8)
+    }
+}
+
+/// Lays its one subview, a centred paragraph, out at the narrowest width that
+/// needs no more lines than the widest would: lines of even length, and no
+/// last line left with one word. Citations and the paper's body.
+struct Balanced: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let width = Self.width(for: text, within: proposal.width)
+        let size = text.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        // Take the whole width offered, so the paragraph stays centred in it.
+        let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        return CGSize(width: offered ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let text = subviews.first else { return }
+        let width = Self.width(for: text, within: bounds.width)
+        text.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: ProposedViewSize(width: width, height: nil))
+    }
+
+    /// The narrowest width at which the paragraph is no taller than at the
+    /// widest: a few measurements, halving the range each time.
+    private static func width(for text: LayoutSubview, within available: CGFloat?) -> CGFloat {
+        let widest = available.flatMap { $0.isFinite ? $0 : nil } ?? text.sizeThatFits(.unspecified).width
+        let height = text.sizeThatFits(ProposedViewSize(width: widest, height: nil)).height
+        var low = widest * 0.4, high = widest
+        for _ in 0..<10 {
+            let middle = (low + high) / 2
+            if text.sizeThatFits(ProposedViewSize(width: middle, height: nil)).height <= height + 0.5 {
+                high = middle
+            } else {
+                low = middle
+            }
+        }
+        return high.rounded(.up)
     }
 }
 
@@ -257,6 +310,29 @@ enum Relief {
     static let board = 0.02
     static let shoe = 0.02
     static let slotDepth = 0.012
+
+    /// Keepsakes aren't at the compass's scale: their heights are fractions of
+    /// the pin's (or the seal's) own width, the second table under "Heights" in
+    /// docs/instrument.md.
+    enum Pin {
+        /// The pin over the wool; the reveal lifts it from `lifting`.
+        static let pin = 0.04
+        static let lifting = 0.01
+        /// A star pin's medallion over its rays.
+        static let medallion = 0.012
+        /// The emblem over the enamel.
+        static let emblem = 0.02
+        /// The cloison over the enamel.
+        static let cloison = 0.006
+        /// The enamel's cell, below the gilt.
+        static let cell = 0.008
+        /// The seal over the wool or the paper.
+        static let seal = 0.03
+        /// An empty place, pressed into the wool.
+        static let emptyPlace = 0.03
+        /// A ribbon over the wool, as a fraction of its width.
+        static let ribbon = 0.02
+    }
 
     /// What to multiply flat brass by. The nameplate and the buttons carry
     /// engraved text, so like the card they're never lit below a floor that

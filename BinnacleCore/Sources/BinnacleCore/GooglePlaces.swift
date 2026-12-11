@@ -14,9 +14,14 @@ public enum GooglePlaces {
         "places.userRatingCount",
         "places.currentOpeningHours.openNow",
         "places.currentOpeningHours.nextCloseTime",
+        "places.currentOpeningHours.nextOpenTime",
         "places.shortFormattedAddress",
         "places.businessStatus",
     ].joined(separator: ",")
+
+    /// Results a request asks for: Nearby Search (New)'s most, documented as 20.
+    /// The survey reads it as Google's cap (`SourceTraits.googlePlaces`).
+    public static let maxResultCount = 20
 
     public static let preferredTypes = ["pub", "bar"]
     public static let fallbackTypes = ["bar"]
@@ -35,7 +40,7 @@ public enum GooglePlaces {
     public static func requestBody(center: Coordinate, radius: Double, types: [String]) throws -> Data {
         let request = SearchRequest(
             includedTypes: types,
-            maxResultCount: 20,
+            maxResultCount: maxResultCount,
             rankPreference: "DISTANCE",
             locationRestriction: .init(circle: .init(center: .init(latitude: center.latitude, longitude: center.longitude), radius: min(radius, 50_000)))
         )
@@ -46,7 +51,7 @@ public enum GooglePlaces {
         struct Place: Decodable {
             struct Name: Decodable { let text: String? }
             struct Location: Decodable { let latitude: Double; let longitude: Double }
-            struct Hours: Decodable { let openNow: Bool?; let nextCloseTime: String? }
+            struct Hours: Decodable { let openNow: Bool?; let nextCloseTime: String?; let nextOpenTime: String? }
 
             let id: String
             let displayName: Name?
@@ -61,9 +66,23 @@ public enum GooglePlaces {
         let places: [Place]?
     }
 
+    /// What one search returned: the pubs kept, and how many places came
+    /// back before any were dropped (no name, no location, not operating).
+    /// The survey judges a full answer by `returned`: an answer of 20 with a
+    /// closed place in it is still full.
+    public struct Answer: Hashable, Sendable {
+        public var pubs: [Pub]
+        public var returned: Int
+    }
+
     public static func decodePubs(from data: Data) throws -> [Pub] {
+        try decodeAnswer(from: data).pubs
+    }
+
+    public static func decodeAnswer(from data: Data) throws -> Answer {
         let response = try JSONDecoder().decode(SearchResponse.self, from: data)
-        return (response.places ?? []).compactMap { place in
+        let places = response.places ?? []
+        let pubs: [Pub] = places.compactMap { place in
             guard let location = place.location, let name = place.displayName?.text, !name.isEmpty else { return nil }
             if let status = place.businessStatus, status != "OPERATIONAL" { return nil }
             return Pub(
@@ -75,9 +94,11 @@ public enum GooglePlaces {
                 ratingCount: place.userRatingCount,
                 isOpen: place.currentOpeningHours?.openNow,
                 closesAt: place.currentOpeningHours?.nextCloseTime.flatMap(parseDate),
+                opensAt: place.currentOpeningHours?.nextOpenTime.flatMap(parseDate),
                 source: .googlePlaces
             )
         }
+        return Answer(pubs: pubs, returned: places.count)
     }
 
     static func parseDate(_ string: String) -> Date? {
