@@ -35,23 +35,32 @@ A run takes 20–30 minutes plus the wait for a free runner, so batch related ch
 - `design/instrument.html` is the browser preview of the instrument: the app's physics, sky and turned brass in WebGL. Its brass shader and `Binnacle/Design/Brass.metal` change together (`docs/metal-spec.md`).
 - `design/keepsakes.html` is the browser mock-up of the pins, papers and share cards. Its emblem geometry, `design/emblems.js`, `Binnacle/Design/PinEmblems.swift` and `docs/engraver-brief.md` change together.
 
-## House rules are requirements
+## Direction comes from the owner
 
-These are product decisions, enforced by core tests where they can be, and the answer to App Store guideline 1.4.3. The owner's own words are: tasteful; never encourage day drinking or excessive drinking; never condone drinking and driving; social features are fine if they're tasteful, opt-in and within the App Store's rules, but no racing and no buying rounds. The thresholds below are Claude's reading of that brief, and only the owner changes them. Don't weaken them, don't add features that work against them, and never present a rule as the owner's unless he said it.
+Build toward what the owner asks for. Don't invent restrictions, don't treat a choice of Claude's as a rule, and never use one to argue against his ideas. Where Apple's App Review Guidelines or the law really constrain something, say so once, with the source, then build what he decides.
 
-- Count places, never drinks. Nothing asks what you drank.
-- Only visits from 17:00 to 05:59 local time count, and only the first two pubs of a night.
-- Logging needs a GPS fix within 60 m; one log per pub per night.
-- Nothing pushes anyone to drink more or go out more: no streaks, no daily goals, no reminders to go out.
-- Social features are opt-in, tasteful and within the App Store's rules: no racing, no buying drinks for others, and never anyone's precise or live position.
-- Age confirmation on first launch.
-- The ship is for passengers: nothing says to drive, nothing gives driving directions, and the ship never widens the search.
+What he has said, in his words or close to them:
 
-Thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.swift`.
+- It's a fun, quirky, tasteful app: a beautiful complement to going out and to the social side, with a cohesive, tactile, high-quality look. It shouldn't encourage day drinking or excessive drinking, and doesn't need to push people toward drinking or toward pubs.
+- "We don't allow or condone drinking and driving." The by-road option is for friend groups, for passengers, with terms and disclaimers.
+- Social features are wanted: tasteful, opt-in, within the App Store's rules. Seeing who else is heading to a pub or already anchored there, dropping an anchor, being findable if you choose. Racing and buying rounds are dropped.
+- Badges, achievements and sharing to WhatsApp, Instagram stories and the photo library are wanted, grounded and tasteful in words and art.
+- The compass could also work as a lock-screen or home-screen piece.
+
+Choices Claude made along the way, which he hasn't asked for and can change or drop at any time. They're defaults, not rules:
+
+- The logbook counts places, not drinks.
+- Visits count toward rank and pins from 17:00 to 05:59 local time, and the first two pubs of a night count. Thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.swift`.
+- Logging needs a GPS fix within 60 m and one log per pub per night, which keeps the logbook honest.
+- No streaks or daily goals.
+- An age confirmation on first launch. Apple rates apps with alcohol references for adults either way.
+- By road: a one-time passenger order, a standing line, route times only and never directions, and the search no wider than on foot.
+
+Some core tests check these defaults. When the owner changes one, change its test with it.
 
 ## Design
 
-One rich object in a quiet room. Only the compass is built as an object (brass, glass, wear). Everything around it stays flat in form: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Don't copy real Royal Navy crests or insignia. The compass card, pins and insignia are code-drawn stand-ins until a human engraver or illustrator's artwork replaces them.
+One rich object in a quiet room. Only the compass is built as an object (brass, glass, wear). Everything around it stays flat in form: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Real Royal Navy crests and insignia aren't ours to use, so pins and insignia are original designs. The compass card, pins and insignia are code-drawn stand-ins until a human engraver or illustrator's artwork replaces them.
 
 Every visual change is a readout of a physical value: heading, tilt, the real sun or moon, the binnacle lamp, wear. Nothing animates on a loop and no light is painted on. One light lights everything, so the nameplate's sheen and the wool's shading follow the same sky as the compass. `docs/instrument.md` has the model and the rules.
 
