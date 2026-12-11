@@ -43,12 +43,17 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 # whether simctl's overrides add up. The status bar is only cosmetic, so a
 # failed override is a warning, not a failed run.
 status_bar () {
-  xcrun simctl status_bar "$UDID" override --time "$1" \
-    --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 && return
-  # simctl has refused "16:00" as a "non-ISO date/time string" while taking
-  # "12:50", so try once more with the same wall-clock time as an ISO string.
-  xcrun simctl status_bar "$UDID" override --time "2026-12-11T$1:00Z" \
-    --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  local t h12
+  # simctl has refused "16:00", and "2026-12-11T16:00:00Z", as a "non-ISO
+  # date/time string" while taking "12:50" and "21:41". So try the time as
+  # given, then as an ISO string with an offset, then in the 12-hour form the
+  # simulator's clock shows anyway.
+  h12=$(( (10#${1%%:*} + 11) % 12 + 1 )):${1##*:}
+  for t in "$1" "2026-12-11T$1:00+00:00" "$h12"; do
+    xcrun simctl status_bar "$UDID" override --time "$t" \
+      --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 && return
+  done
+  return 1
 }
 status_bar 21:41 || echo "::warning::status bar override failed"
 if [ -n "$SIZE" ]; then
