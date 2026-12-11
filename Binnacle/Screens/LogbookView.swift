@@ -22,7 +22,7 @@ struct LogbookView: View {
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
-            .background(WoolBackground())
+            .background(LitWool())
             .navigationTitle("Logbook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
@@ -291,7 +291,7 @@ struct PinDetailView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
-        .background(WoolBackground())
+        .background(LitWool())
         .task {
             if let earned { shareImage = ShareCards.pin(earned, serial: serial) }
         }

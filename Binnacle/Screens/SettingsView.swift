@@ -74,7 +74,7 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(WoolBackground())
+            .background(LitWool())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)

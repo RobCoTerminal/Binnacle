@@ -101,7 +101,8 @@ public struct Instrument: Sendable {
         /// vertical axis (positive tips the right edge away).
         public var cardTilt: Vector2
         /// How far the card and the bowl floor appear to slide under the glass
-        /// as your viewpoint changes (parallax).
+        /// as your viewpoint changes (parallax). Deeper layers slide toward
+        /// your eye, as a coin in a cup moves with your head against the rim.
         public var cardShift: Vector2
         public var floorShift: Vector2
         /// The bubble's centre and radius.
@@ -334,7 +335,10 @@ public struct Instrument: Sendable {
         } else {
             rest = restingUp ?? up
         }
-        restingUp = rest
+        // Only a real gravity reading may become the remembered grip: a frame
+        // before the first sample would otherwise seed it with a flat phone,
+        // and the view would slide for seconds once the real tilt arrives.
+        restingUp = input.gravity == nil ? nil : rest
         let eyeShift = input.calm ? .zero : ((up - rest).xy * (1 / max(up.z, 0.4))).clamped(to: 0.35)
         lastEyeShift = eyeShift
 
@@ -502,8 +506,8 @@ public struct Instrument: Sendable {
             card: card,
             pointer: pointer,
             cardTilt: tilt,
-            cardShift: eyeShift * -depths.card,
-            floorShift: eyeShift * -depths.floor,
+            cardShift: eyeShift * depths.card,
+            floorShift: eyeShift * depths.floor,
             bubble: bubble,
             bubbleRadius: bubbleRadius,
             light: light,

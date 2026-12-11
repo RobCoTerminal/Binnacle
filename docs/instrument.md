@@ -44,7 +44,7 @@ The glass is a spherical dome whose radius of curvature is 1.8 times the glass's
 - **The glint** is the key light's reflection. It sits where the dome faces halfway between the light and your eye.
 - **The rim catch** is a low light that misses the dome's face and catches its edge instead, as a bright arc on the light's side.
 - **The bubble** rests at the dome's highest point. Lying flat, that's the middle; held up to read, it rides against the rim at twelve o'clock.
-- **Parallax.** The card sits 0.05 below the glass and the bowl floor 0.10. When you change your grip they appear to slide, and the shift fades over about 2.5 s as the resting pose catches up. iOS's wallpaper parallax uses the same idea.
+- **Parallax.** The card sits 0.05 below the glass and the bowl floor 0.10. When you change your grip they appear to slide toward your eye, the way a coin in a cup moves with your head against the rim, and the shift fades over about 2.5 s as the resting pose catches up. iOS's wallpaper parallax uses the same idea. Only a real gravity reading becomes the remembered grip, so the view doesn't slide at launch.
 
 ## Sky and lamp
 
@@ -67,7 +67,7 @@ Tapping the glass is a knock, like tapping a barometer. The pivot frees, the car
 
 ## In the app
 
-`InstrumentDriver` (`Binnacle/Model`) owns the loop. A display link steps the instrument once a frame, at up to 120 Hz while the card moves and 30 Hz or less once it's at rest (60 at most in Low Power Mode or when the phone is hot). It reads gravity and rotation from Core Motion, heading from Core Motion's north-referenced attitude (true north when location is allowed), and recomputes the sky every 15 seconds. Only the small views that move read the per-frame pose. The wool background reads a slower, smoothed copy of the light.
+`InstrumentDriver` (`Binnacle/Model`) owns the loop. A display link steps the instrument once a frame: up to 120 Hz while the card moves, 60 Hz while it only drifts (under 3°/s), and 30 Hz or less once it has been still for 0.75 s. Low Power Mode or a hot phone caps it at 60. It reads gravity and rotation from Core Motion, heading from Core Motion's north-referenced attitude (true north when location is allowed), and recomputes the sky every 15 seconds and whenever it restarts. On a cold start it waits up to half a second for the first motion sample rather than draw a guessed pose. Only the small views that move read the per-frame pose. The nameplate reads a copy of the light that's republished only when it visibly changes, and the wool reads a slower, smoothed one.
 
 `CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`.
 

@@ -434,11 +434,19 @@ final class InstrumentTests: XCTestCase {
         _ = run(&instrument, seconds: 2, { _ in self.flat(0) })
         let tipped = Instrument.Input(heading: 0, gravity: gravity(towardYou: 12), lighting: noon)
         let first = instrument.step(tipped, dt: rate)
-        XCTAssertLessThan(first.cardShift.y, -0.005, "the card seems to slide down as the top comes up")
-        XCTAssertLessThan(first.floorShift.y, first.cardShift.y, "the floor is deeper, so it slides further")
+        XCTAssertGreaterThan(first.cardShift.y, 0.005, "you look in over the raised top, so the card seems to slide toward it")
+        XCTAssertGreaterThan(first.floorShift.y, first.cardShift.y, "the floor is deeper, so it slides further")
         var later = first
         for _ in 0..<(120 * 12) { later = instrument.step(tipped, dt: rate) }
         XCTAssertLessThan(later.cardShift.length, 0.001)
+    }
+
+    func testNoGripIsRememberedBeforeTheFirstGravityReading() {
+        var instrument = Instrument()
+        _ = instrument.step(Instrument.Input(heading: 0, gravity: nil, lighting: noon), dt: rate)
+        let held = instrument.step(Instrument.Input(heading: 0, gravity: gravity(towardYou: 38), lighting: noon), dt: rate)
+        XCTAssertEqual(held.cardShift.length, 0, accuracy: 1e-12, "the first real tilt is the grip, so nothing slides")
+        XCTAssertEqual(held.floorShift.length, 0, accuracy: 1e-12)
     }
 
     func testCalmHasNoParallaxOrRocking() {

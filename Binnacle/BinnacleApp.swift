@@ -3,16 +3,21 @@ import SwiftUI
 @main
 struct BinnacleApp: App {
     @State private var model: AppModel
+    /// One driver for the app: the onboarding compass and the compass screen
+    /// share it, so the card settles once, when it first appears.
+    @State private var instrument: InstrumentDriver
 
     init() {
         Preferences.register()
         _model = State(initialValue: AppModel())
+        _instrument = State(initialValue: InstrumentDriver())
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(instrument)
                 .preferredColorScheme(.dark)
                 .tint(Palette.brass)
         }
@@ -24,7 +29,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            WoolBackground()
+            LitWool()
             if (hasOnboarded || LaunchOptions.isDemo) && LaunchOptions.screen != "onboarding" {
                 CompassScreen()
                     .transition(.opacity)

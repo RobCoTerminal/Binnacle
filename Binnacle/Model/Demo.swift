@@ -44,9 +44,36 @@ enum Demo {
         ]
     }
 
+    /// The demo's own clock. The model's heading and the instrument both read it,
+    /// so the card and the on-course mark agree.
+    static let epoch = Date()
+
+    /// Seconds since the demo began.
+    static var clock: Double { Date().timeIntervalSince(epoch) }
+
     /// Sways around the bearing to the first pub so the needle has something to do.
     static func heading(at t: Double) -> Double {
         34 + 16 * sin(t * 0.45) + 3 * sin(t * 1.9)
+    }
+
+    /// Core Motion's gravity for a phone held to read, tipped about 38° and
+    /// swaying a little in the hand, so the light and the bubble move as they would.
+    static func gravity(at t: Double) -> Vector3 {
+        let rad = Double.pi / 180
+        let pitch = (38 + 4 * sin(0.37 * t) + 1.2 * sin(1.3 * t)) * rad
+        let roll = (3 * sin(0.29 * t + 1) + 0.8 * sin(1.7 * t)) * rad
+        return Vector3(sin(roll), -sin(pitch) * cos(roll), -cos(pitch) * cos(roll))
+    }
+
+    /// The moment the demo's sky is taken from. `-sky day` is an equinox noon
+    /// (the sun 34° up in the south), `-sky dusk` just after sunset (the sun 3°
+    /// down); otherwise a full moon 52° up over Leith, with the lamp lit.
+    static func skyDate(_ option: String?) -> Date {
+        switch option {
+        case "day": return Date(timeIntervalSince1970: 1_790_077_800) // 2026-09-22 11:50 UTC
+        case "dusk": return Date(timeIntervalSince1970: 1_797_004_800) // 2026-12-11 16:00 UTC
+        default: return Date(timeIntervalSince1970: 1_798_062_060) // 2026-12-23 21:41 UTC
+        }
     }
 
     static func logbook(now: Date) -> Logbook {

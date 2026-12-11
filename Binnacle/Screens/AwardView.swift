@@ -39,7 +39,7 @@ struct AwardView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(WoolBackground())
+        .background(LitWool())
         .presentationBackground(Palette.navyDeep)
         .task(id: index) { await reveal() }
     }

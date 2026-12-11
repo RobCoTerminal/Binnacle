@@ -57,7 +57,7 @@ struct ServiceRecordCard: View {
                     .foregroundStyle(Palette.brass)
                     .padding(.top, 40)
 
-                CompassView(cardAngle: -18, pointerAngle: nil, patina: record.patina, serial: record.serial)
+                CompassView(pose: .still(card: -18, pointer: nil), patina: record.patina, serial: record.serial, usesShaders: false)
                     .frame(width: 236, height: 236)
                     .padding(.top, 30)
                     .padding(.bottom, 26)

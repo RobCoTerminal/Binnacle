@@ -18,12 +18,12 @@ Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, 
 
 ## Building without Xcode
 
-No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only the Command Line Tools and nothing more will be installed on it. App builds, the strict-concurrency report and simulator screenshots all run in CI on GitHub's macOS runners. To check an app change:
+No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only the Command Line Tools and nothing more will be installed on it. App builds (in the Swift 6 language mode), simulator screenshots and a short demo video all run in CI on GitHub's macOS runners. To check an app change:
 
 1. Push to `main`, then follow the run with `gh run watch <id>`.
-2. Download the results with `gh run download <id> -n screenshots` and `-n build-log` (`build.log` and `strict.log`). Put them outside the repo and look at the images.
+2. Download the results with `gh run download <id> -n screenshots`, `-n video` and `-n build-log` (`build.log`). Put them outside the repo and look at the images and the video.
 
-A run takes 10–15 minutes plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
+A run takes 20–30 minutes plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
 
 ## Layout rules
 
@@ -55,6 +55,6 @@ Liquid Glass: system chrome and the two floating header buttons take it on iOS 2
 
 ## Repo
 
-- `main` is the only branch, and every push runs `.github/workflows/build.yml` (core tests, app build, demo screenshots at two text sizes).
+- `main` is the only branch, and every push runs `.github/workflows/build.yml` (core tests, app build, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, a few on an iPhone SE and a Pro Max, and a 15-second demo video).
 - The repo is public. Commit as `Claude <noreply@anthropic.com>` (set in the local git config), never under the owner's personal name or email, and never commit API keys. The Google Places key lives only in the Keychain.
 - Bundle id `com.example.binnacle` is a placeholder until the owner picks one.

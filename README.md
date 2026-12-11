@@ -8,9 +8,9 @@ Binnacle is a working name. The app is native SwiftUI for iOS 17 and later, iPho
 
 Read this first.
 
-- `BinnacleCore` passes all 34 of its tests, on Linux and on the macOS CI runner. It holds the geometry, pub ranking, logbook rules, rank, pins and Google Places decoding.
-- The app builds with zero errors and no compiler warnings in Xcode 26.3 against the iOS 26.2 SDK. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator, at the default and the accessibility extra-large text size. They're in each run's `screenshots` artifact.
-- It hasn't run on a real iPhone yet, so the compass heading, haptics and real-world logging are untested.
+- `BinnacleCore` passes all 81 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, Google Places decoding, and the compass's physics and sky (`docs/instrument.md`).
+- The app builds in Xcode 26.3 against the iOS 26.2 SDK, in the Swift 6 language mode. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator (at the default and the accessibility extra-large text size, and in day and dusk light), a few on an iPhone SE and a Pro Max, and a 15-second demo video. They're in each run's `screenshots` and `video` artifacts.
+- It hasn't run on a real iPhone yet, so the compass heading, the motion physics, haptics and real-world logging are untested.
 - `Binnacle.xcodeproj` was written by hand in the Xcode 16 format, and `xcodebuild` accepts it. If the Xcode app itself won't open it, see [If the project won't open](#if-the-project-wont-open).
 - No local Xcode is used. App builds, tests and screenshots all run in CI, and the owner tests on the phone through TestFlight. `CLAUDE.md` has the working rules.
 - `docs/plan.md` starts with where things stand, then sets out the remaining work, in order, up to TestFlight.
@@ -31,6 +31,7 @@ The shared scheme has two launch arguments, both switched off. Open Product → 
 
 - Tick `-demo` to run on five invented pubs around Leith. The heading sways gently and there's a 15-entry logbook to look at. Demo mode skips onboarding and leaves your real logbook alone.
 - Add `-screen logbook`, `-screen settings`, `-screen award`, `-screen arrival` or `-screen onboarding` to open that screen at launch.
+- Add `-sky day` or `-sky dusk` to light the demo compass by the noon sun or the afterglow instead of the moon, and `-tour` to have it knocked and retargeted on a timer.
 
 ## Where the pubs come from
 
@@ -110,7 +111,7 @@ Run the core tests on macOS or Linux with `swift test --package-path BinnacleCor
 - **Privacy label.** The logbook never leaves the phone. Every search sends your location to Apple, and to Google as well if Google Places is on. Read Apple's current guidance on what counts as collection before filling in the label. I haven't confirmed how Apple treats searches that go through MapKit.
 - **Privacy manifest.** `PrivacyInfo.xcprivacy` declares no tracking and gives the UserDefaults reason CA92.1.
 - **Icon.** The current icon is rendered from the mock-up. It's a placeholder until the commissioned artwork arrives.
-- **Screenshots.** The CI run takes them in demo mode, with the status bar clock set to 21:41.
+- **Screenshots.** The CI run takes them in demo mode, with the status bar clock matching the demo's light (21:41 at night).
 
 ## If the project won't open
 

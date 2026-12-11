@@ -4,108 +4,538 @@ import BinnacleCore
 /// The instrument. A spun-brass bezel that greens with use, a dark bowl, an
 /// ivory card that floats to north, and a brass pointer set on the card at the
 /// pub's bearing. Walk so the pointer sits under the red lubber line.
+///
+/// It draws one `Instrument.Pose` and keeps no state of its own: the card's
+/// swing, the light and every shadow come from the pose. The printed and
+/// engraved parts are separate views with plain stored properties, so a new
+/// pose only turns, moves and tints them; their drawing isn't redone each frame.
 struct CompassView: View {
-    /// Rotation of the card in degrees: minus your heading, unwrapped.
-    var cardAngle: Double
-    /// The pub's true bearing on the card, unwrapped. `nil` hides the pointer.
-    var pointerAngle: Double?
+    var pose: Instrument.Pose
     var isOnCourse: Bool = false
     /// 0 is new brass, 1 is a compass that has seen a lot of harbours.
     var patina: Double
     var serial: Int
+    /// false for ImageRenderer (share cards): no Metal shader effects.
+    var usesShaders: Bool = true
 
-    /// The card floats in liquid: heavy, a touch of overshoot, then settles.
-    static let cardSpring = Animation.interpolatingSpring(mass: 1.3, stiffness: 16, damping: 5.4)
-    static let pointerSpring = Animation.interpolatingSpring(mass: 1, stiffness: 26, damping: 6.6)
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The glass's radius (and the bowl's) as a fraction of the compass's full width.
+    static let glassFraction: CGFloat = 0.43
+
+    /// Heights over the surface below, as fractions of the compass's radius.
+    /// See "Heights" in docs/instrument.md.
+    private enum Height {
+        static let instrument = 0.10
+        static let wall = 0.06
+        static let card = 0.04
+        static let cap = 0.03
+        static let pointer = 0.018
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let d = min(proxy.size.width, proxy.size.height)
             let r = d / 2
             ZStack {
-                Circle()
-                    .fill(Color.black.opacity(0.6))
-                    .frame(width: d * 0.96, height: d * 0.96)
-                    .blur(radius: r * 0.07)
-                    .offset(y: r * 0.06)
+                instrumentShadow(d: d)
 
-                CompassBezel(patina: patina, serial: serial)
-                    .frame(width: d, height: d)
+                CompassBezel(
+                    patina: patina,
+                    serial: serial,
+                    sheenAngle: pose.sheenAngle,
+                    sheenContrast: pose.sheenContrast,
+                    lightAngle: pose.lightAngle,
+                    facing: pose.facing,
+                    onFace: Self.onFace(pose.light),
+                    lean: Self.lean(pose.light),
+                    brassLight: pose.brassLight
+                )
+                .frame(width: d, height: d)
 
-                CompassBowl()
-                    .frame(width: d * 0.86, height: d * 0.86)
+                underGlass(d: d)
 
-                // The card is round, so its shadow can stay put while the card turns:
-                // the light doesn't swing, and nothing is re-rendered per frame.
-                Circle()
-                    .fill(Color.black.opacity(0.4))
-                    .frame(width: d * 0.80, height: d * 0.80)
-                    .blur(radius: r * 0.025)
-                    .offset(y: r * 0.012)
+                BezelMark(lightAngle: pose.lightAngle, lean: Self.lean(pose.light))
+                    .frame(width: r * 0.075, height: r * 0.055)
+                    .offset(y: -r * 0.915)
+                    .colorMultiply(Color(rgb: pose.brassLight))
 
-                CompassCard()
-                    .frame(width: d * 0.80, height: d * 0.80)
-                    .rotationEffect(.degrees(cardAngle))
-                    .animation(Self.cardSpring, value: cardAngle)
+                crystalLayer(d: d)
 
-                if let pointerAngle {
-                    // Mounted on the card, so it turns with the card; the shadow
-                    // stays in screen space so the light doesn't swing round.
-                    PubPointer()
-                        .frame(width: d * 0.80, height: d * 0.80)
-                        .rotationEffect(.degrees(pointerAngle))
-                        .animation(Self.pointerSpring, value: pointerAngle)
-                        .rotationEffect(.degrees(cardAngle))
-                        .animation(Self.cardSpring, value: cardAngle)
-                        .shadow(color: .black.opacity(0.45), radius: r * 0.018, x: 0, y: r * 0.024)
-                        .transition(.opacity)
-                }
-
-                CenterCap()
-                    .frame(width: d * 0.13, height: d * 0.13)
-
-                LubberMark(isOnCourse: isOnCourse)
-                    .frame(width: d, height: d)
-
-                CompassGlass()
-                    .frame(width: d * 0.86, height: d * 0.86)
+                rimCatch(d: d)
             }
             .frame(width: d, height: d)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .animation(.easeInOut(duration: 0.4), value: pointerAngle == nil)
+    }
+
+    // MARK: Layers
+
+    /// The whole instrument's shadow on the wool, from its height over it.
+    private func instrumentShadow(d: CGFloat) -> some View {
+        let r = d / 2
+        let fall = pose.shadow(height: Height.instrument).screen(r)
+        let darkness = 0.6 * (0.35 + 0.65 * pose.shadowStrength)
+        let blur = r * CGFloat(0.05 + 0.06 * pose.softness)
+        return Circle()
+            .fill(Color.black.opacity(darkness))
+            .frame(width: d * 0.96, height: d * 0.96)
+            .blur(radius: blur)
+            .offset(fall)
+            .accessibilityHidden(true)
+    }
+
+    /// Everything seen through the glass, clipped to it and, with shaders,
+    /// bent by its thick edge. Only the edge bends: the card's face is left alone.
+    @ViewBuilder
+    private func underGlass(d: CGFloat) -> some View {
+        let glass = d * Self.glassFraction
+        let content = underGlassContent(d: d)
+            .frame(width: glass * 2, height: glass * 2)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+        if usesShaders {
+            let strength: CGFloat = (reduceTransparency || contrast == .increased) ? 0 : 0.018
+            let reach = glass * strength * 1.2 + 2
+            content.layerEffect(
+                ShaderLibrary.lens(
+                    .float2(glass, glass),
+                    .float(glass),
+                    .float(strength),
+                    .float(0.04)
+                ),
+                maxSampleOffset: CGSize(width: reach, height: reach),
+                isEnabled: strength > 0
+            )
+        } else {
+            content
+        }
+    }
+
+    private func underGlassContent(d: CGFloat) -> some View {
+        let r = d / 2
+        let glass = d * Self.glassFraction
+        let floorShift = pose.floorShift.screen(glass)
+        let cardFall = pose.shadow(height: Height.card).screen(r)
+        let shift = pose.cardShift.screen(glass)
+        let cardShade = 0.4 * (0.3 + 0.7 * pose.shadowStrength)
+        let cardBlur = r * CGFloat(0.015 + 0.03 * pose.softness)
+        return ZStack {
+            // The bowl's dark wall, so the floor can slide under it without a gap.
+            Circle().fill(Color.black)
+
+            CompassBowl()
+                .frame(width: glass * 2, height: glass * 2)
+                .offset(floorShift)
+
+            // The card's shadow on the bowl floor.
+            Circle()
+                .fill(Color.black.opacity(cardShade))
+                .frame(width: d * 0.80, height: d * 0.80)
+                .blur(radius: cardBlur)
+                .offset(x: cardFall.width + floorShift.width, y: cardFall.height + floorShift.height)
+
+            cardAssembly(d: d)
+                .offset(shift)
+
+            wallShadow(d: d)
+
+            lampLight(d: d)
+
+            LubberMark(isOnCourse: isOnCourse, light: pose.cardLight)
+                .frame(width: max(2, r * 0.02), height: r * 0.16)
+                .offset(x: shift.width, y: shift.height - r * 0.79)
+
+            bubbleLayer(d: d)
+        }
+    }
+
+    /// The card with the pointer and the pivot cap, which rock together on the
+    /// pivot and are lit together.
+    private func cardAssembly(d: CGFloat) -> some View {
+        let r = d / 2
+        let half = (pose.light + pose.eye).normalized
+        let capFall = pose.shadow(height: Height.cap).screen(r)
+        let capShade = 0.5 * (0.3 + 0.7 * pose.shadowStrength)
+        let capBlur = r * CGFloat(0.01 + 0.02 * pose.softness)
+        return ZStack {
+            CompassCard()
+                .frame(width: d * 0.80, height: d * 0.80)
+                .rotationEffect(.degrees(pose.card))
+
+            pointerLayer(d: d)
+
+            CenterCap(highlight: half.xy)
+                .frame(width: d * 0.13, height: d * 0.13)
+                .shadow(color: Color.black.opacity(capShade), radius: capBlur, x: capFall.width, y: capFall.height)
+        }
+        .colorMultiply(Color(rgb: pose.cardLight))
+        .rotation3DEffect(.degrees(-pose.cardTilt.x), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+        .rotation3DEffect(.degrees(pose.cardTilt.y), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+    }
+
+    /// Mounted on the card, so `pose.pointer` already includes the card's turn.
+    /// The shadow is added after the turn, so it falls away from the light
+    /// whichever way the pointer faces.
+    private func pointerLayer(d: CGFloat) -> some View {
+        let r = d / 2
+        let fall = pose.shadow(height: Height.pointer).screen(r)
+        let shade = 0.45 * (0.3 + 0.7 * pose.shadowStrength)
+        let blur = r * CGFloat(0.012 + 0.02 * pose.softness)
+        return ZStack {
+            if let pointer = pose.pointer {
+                PubPointer(bevel: Self.bevel(light: pose.light, pointer: pointer))
+                    .frame(width: d * 0.80, height: d * 0.80)
+                    .rotationEffect(.degrees(pointer))
+                    .shadow(color: Color.black.opacity(shade), radius: blur, x: fall.width, y: fall.height)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: pose.pointer == nil)
+    }
+
+    /// The bezel's wall shades a crescent of the bowl on the light's side: the
+    /// glass's circle less the same circle moved by the wall's shadow.
+    private func wallShadow(d: CGFloat) -> some View {
+        let r = d / 2
+        let glass = d * Self.glassFraction
+        let fall = pose.shadow(height: Height.wall).screen(r)
+        let blur = r * CGFloat(0.01 + 0.05 * pose.softness)
+        return ZStack {
+            // Wider than the glass, so the blur doesn't lift the shadow at the rim.
+            Circle()
+                .fill(Color.black)
+                .frame(width: glass * 2.6, height: glass * 2.6)
+            Circle()
+                .fill(Color.black)
+                .frame(width: glass * 2, height: glass * 2)
+                .offset(fall)
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .blur(radius: blur)
+        .opacity(0.32 * pose.shadowStrength)
+        .frame(width: glass * 2, height: glass * 2)
+        .allowsHitTesting(false)
+    }
+
+    /// Once the sun is down, the binnacle lamp at ten o'clock warms the near
+    /// side of the card and leaves the far side a little darker.
+    @ViewBuilder
+    private func lampLight(d: CGFloat) -> some View {
+        let glass = d * Self.glassFraction
+        if pose.lamp > 0.001 {
+            let near = Lighting.lampDirection.xy * 0.75
+            let far = near * -1
+            let lamp = Lighting.lampColor
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Color(rgb: lamp, opacity: 0.28 * pose.lamp), Color(rgb: lamp, opacity: 0)],
+                        center: near.unitPoint,
+                        startRadius: 0,
+                        endRadius: glass * 1.1
+                    ))
+                    .blendMode(.screen)
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Color.black.opacity(0.16 * pose.lamp), Color.black.opacity(0)],
+                        center: far.unitPoint,
+                        startRadius: 0,
+                        endRadius: glass * 1.2
+                    ))
+                    .blendMode(.multiply)
+            }
+            .frame(width: glass * 2, height: glass * 2)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// The air bubble, which rides to the highest point under the dome.
+    @ViewBuilder
+    private func bubbleLayer(d: CGFloat) -> some View {
+        let glass = d * Self.glassFraction
+        if pose.bubbleRadius > 0 {
+            GlassBubble(radius: max(1, glass * CGFloat(pose.bubbleRadius)), light: pose.light.xy * Self.onFace(pose.light))
+                .offset(pose.bubble.screen(glass))
+        }
+    }
+
+    /// The crystal over the bowl. With shaders it's the Metal dome, which
+    /// reflects the sky and shows the key light where it faces halfway between
+    /// the light and your eye. Without them (ImageRenderer) it's the painted
+    /// glass with the pose's glint laid on.
+    @ViewBuilder
+    private func crystalLayer(d: CGFloat) -> some View {
+        let glass = d * Self.glassFraction
+        if usesShaders {
+            Rectangle()
+                .fill(Color.white)
+                .frame(width: glass * 2, height: glass * 2)
+                .colorEffect(crystalShader(glass: glass))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            // The same tight core and faint halo as the Metal crystal, so a
+            // share card's glint matches the live one.
+            let halo = max(1, glass * CGFloat(pose.glintSize))
+            let core = max(1, glass * 0.035)
+            let at = pose.glint.screen(glass)
+            ZStack {
+                CompassGlass()
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Color.white.opacity(0.08 * pose.glintStrength), Color.white.opacity(0)],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: halo
+                    ))
+                    .frame(width: halo * 2, height: halo * 2)
+                    .offset(at)
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Color.white.opacity(min(1, 1.6 * pose.glintStrength)), Color.white.opacity(0)],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: core
+                    ))
+                    .frame(width: core * 2, height: core * 2)
+                    .offset(at)
+            }
+            .frame(width: glass * 2, height: glass * 2)
+            .clipShape(Circle())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The arguments match `crystal` in Materials.metal one for one.
+    private func crystalShader(glass: CGFloat) -> Shader {
+        let light = pose.light
+        let eye = pose.eye
+        let up = pose.up
+        let curvature: Double = 1 / Instrument.Tuning.standard.domeRatio
+        let sky = Color(rgb: pose.ambient * 1.35 + pose.keyColor * (0.18 * pose.keyIntensity))
+        let ground = Color(rgb: pose.ambient * 0.2)
+        // Reduce Transparency and Increase Contrast both thin the crystal's veil
+        // and soften its glint, so the card reads through it.
+        let clarity: Double = (reduceTransparency || contrast == .increased) ? 0.35 : 1
+        return ShaderLibrary.crystal(
+            .float2(glass, glass),
+            .float(glass),
+            .float(curvature),
+            .float3(light.x, light.y, light.z),
+            .float3(eye.x, eye.y, eye.z),
+            .float3(up.x, up.y, up.z),
+            .color(Color(rgb: pose.keyColor)),
+            .float(pose.keyIntensity),
+            .float(pose.softness),
+            .color(sky),
+            .color(ground),
+            .float(clarity)
+        )
+    }
+
+    /// A low sun or the moon misses the dome's face and catches its edge as a
+    /// short bright arc on the light's side.
+    @ViewBuilder
+    private func rimCatch(d: CGFloat) -> some View {
+        let glass = d * Self.glassFraction
+        let width = max(1.2, glass * 0.014)
+        if pose.rimCatch > 0.002 {
+            ZStack {
+                GlassRimArc(span: 50, lineWidth: width)
+                    .opacity(0.5)
+                GlassRimArc(span: 24, lineWidth: width)
+            }
+            .frame(width: glass * 2, height: glass * 2)
+            .rotationEffect(.degrees(pose.rimAngle))
+            .colorMultiply(Color(rgb: pose.keyColor))
+            .blur(radius: max(0.4, glass * 0.005))
+            .opacity(0.55 * pose.rimCatch)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: Light
+
+    /// How much of the key light reaches the face, 0…1: none from behind the
+    /// glass, all of it once the light is a little above the face. The same
+    /// rule the core uses for the glint.
+    static func onFace(_ light: Vector3) -> Double {
+        smoothstep(-0.05, 0.15, light.z)
+    }
+
+    /// How far the light leans off straight overhead, 0…1, and only while it
+    /// reaches the face. Anything drawn toward the light fades out as the
+    /// light comes overhead, where its direction on the screen stops meaning
+    /// anything and would flick about, and when it goes behind the glass.
+    static func lean(_ light: Vector3) -> Double {
+        smoothstep(0.02, 0.25, light.xy.length) * onFace(light)
+    }
+
+    /// Which of the pointer's two facets faces the light: the sine of the angle
+    /// from the blade to the light on screen, −1 with the light on its left to
+    /// 1 on its right, fading to 0 as the light comes overhead and both facets
+    /// catch it alike, or goes behind the glass. Stepped by 0.05, so the blade
+    /// is redrawn every few degrees of turn, not every frame.
+    static func bevel(light: Vector3, pointer: Double) -> Double {
+        let across = light.xy
+        let length = across.length
+        guard length > 1e-6 else { return 0 }
+        let a = pointer * .pi / 180
+        // The blade's right-hand side, device space (y up).
+        let right = Vector2(cos(a), -sin(a))
+        let side = across.dot(right) / length * smoothstep(0.05, 0.35, length) * onFace(light)
+        let stepped = (side * 20).rounded() / 20
+        return stepped == 0 ? 0 : stepped
+    }
+}
+
+/// The live compass: reads the driver from the environment, so only it redraws
+/// per frame. A tap anywhere on the glass knocks it, like tapping a barometer;
+/// a double tap takes a fresh bearing.
+struct LiveCompass: View {
+    var isOnCourse: Bool
+    var patina: Double
+    var serial: Int
+    var onDoubleTap: () -> Void = {}
+
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+
+    /// Without a driver (previews), the card rests at north under the studio light.
+    private static let resting = Instrument.Pose.still(card: 0, pointer: nil)
+
+    var body: some View {
+        let driver = instrument
+        let pose = driver?.pose ?? Self.resting
+        GeometryReader { proxy in
+            let glass = min(proxy.size.width, proxy.size.height) * CompassView.glassFraction
+            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            CompassView(pose: pose, isOnCourse: isOnCourse, patina: patina, serial: serial)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .contentShape(Circle())
+                // The double tap goes on first, inside, so it takes precedence;
+                // the knock is added outside it as a simultaneous gesture, so
+                // every tap knocks at once and a double tap still retakes the
+                // bearing (knocking twice on the way, like any two taps).
+                .onTapGesture(count: 2, perform: onDoubleTap)
+                .simultaneousGesture(
+                    SpatialTapGesture().onEnded { tap in
+                        guard let driver, glass > 0 else { return }
+                        // Device space: from the centre, y up, in fractions of the glass's radius.
+                        let x = Double((tap.location.x - center.x) / glass)
+                        let y = Double((center.y - tap.location.y) / glass)
+                        driver.knock(at: Vector2(x, y))
+                    }
+                )
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 }
 
 // MARK: - Bezel
 
+/// The spun-brass ring, lit by the pose. The bow-tie sheen turns to face the
+/// light, the broad fall of light follows it round, and the whole ring takes
+/// the light's colour and strength. The lathe rings, the engraving and the
+/// verdigris are fixed to the metal and aren't redrawn for a new light.
 struct CompassBezel: View {
     var patina: Double
     var serial: Int
+    /// The bow-tie's axis, degrees clockwise from three o'clock, and how sharp it is (0…1).
+    var sheenAngle: Double
+    var sheenContrast: Double
+    /// Where the light comes from on screen, degrees clockwise from three o'clock.
+    var lightAngle: Double
+    /// How squarely the light falls on the face, 0…1.
+    var facing: Double
+    /// How much of the key light reaches the face, 0…1 (`CompassView.onFace`).
+    var onFace: Double
+    /// How far the light leans off overhead, 0…1 (`CompassView.lean`).
+    var lean: Double
+    var brassLight: RGB
 
     var body: some View {
         GeometryReader { proxy in
             let r = min(proxy.size.width, proxy.size.height) / 2
+            let outer = max(1, r * 0.012)
+            let inner = max(1, r * 0.014)
             ZStack {
-                Circle().fill(Brass.spun)
-                Circle().fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.24), .clear, Color.black.opacity(0.38)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                Circle().fill(Palette.brass)
+                BezelSheen()
+                    .rotationEffect(.degrees(sheenAngle))
+                    .opacity(0.25 + 0.75 * sheenContrast * onFace)
+                // Light from overhead lights the spun face evenly.
+                Circle()
+                    .fill(Palette.brassLight)
+                    .opacity(0.22 * (1 - sheenContrast) * facing)
+                BezelFalloff()
+                    .rotationEffect(.degrees(lightAngle))
+                    .opacity((1 - 0.5 * facing) * lean)
                 LatheRings()
                 BezelEngraving(radius: r * 0.93, fontSize: max(5, r * 0.05), serial: serial)
                 PatinaLayer(level: patina, seed: UInt64(max(0, serial)))
-                Circle().strokeBorder(Brass.edgeLit, lineWidth: max(1, r * 0.012))
-                Circle()
-                    .stroke(Brass.edgeShaded, lineWidth: max(1, r * 0.014))
-                    .frame(width: r * 1.72 + r * 0.014, height: r * 1.72 + r * 0.014)
+
+                // The outer lip faces the light; the step down into the bowl faces away from it.
+                Circle().strokeBorder(Palette.brass, lineWidth: outer)
+                BezelEdge(lineWidth: outer, litTowardLight: true)
+                    .rotationEffect(.degrees(lightAngle))
+                    .opacity(lean)
+                ZStack {
+                    Circle().strokeBorder(Palette.brass, lineWidth: inner)
+                    BezelEdge(lineWidth: inner, litTowardLight: false)
+                        .rotationEffect(.degrees(lightAngle))
+                        .opacity(lean)
+                }
+                .frame(width: r * 1.72 + inner * 2, height: r * 1.72 + inner * 2)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .colorMultiply(Color(rgb: brassLight))
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Spun brass: the light catches the lathe's grooves in a bow-tie. Its bright
+/// lobes are at three and nine o'clock until it's turned to the light.
+private struct BezelSheen: View {
+    var body: some View {
+        Circle().fill(Brass.spun)
+    }
+}
+
+/// The broad fall of light across the bezel, bright at three o'clock until
+/// it's turned to the light. As long as the old diagonal, so it reads the same.
+private struct BezelFalloff: View {
+    var body: some View {
+        Circle().fill(LinearGradient(
+            colors: [Color.black.opacity(0.38), .clear, Color.white.opacity(0.24)],
+            startPoint: UnitPoint(x: 0.5 - 0.7071, y: 0.5),
+            endPoint: UnitPoint(x: 0.5 + 0.7071, y: 0.5)
+        ))
+    }
+}
+
+/// A turned edge of the bezel, drawn with the light at three o'clock.
+private struct BezelEdge: View {
+    var lineWidth: CGFloat
+    /// true when the edge is brightest on the light's side.
+    var litTowardLight: Bool
+
+    var body: some View {
+        let colors = litTowardLight ? [Palette.brassDeep, Palette.brassLight] : [Palette.brassLight, Palette.brassDeep]
+        Circle().strokeBorder(
+            LinearGradient(
+                colors: colors,
+                startPoint: UnitPoint(x: 0.5 - 0.7071, y: 0.5),
+                endPoint: UnitPoint(x: 0.5 + 0.7071, y: 0.5)
+            ),
+            lineWidth: lineWidth
+        )
     }
 }
 
@@ -232,6 +662,26 @@ struct PatinaLayer: View {
     }
 }
 
+/// The brass triangle on the bezel over the lubber line, bright on the
+/// light's side. With the light overhead it's evenly lit.
+private struct BezelMark: View {
+    /// Where the light comes from on screen, degrees clockwise from three o'clock.
+    var lightAngle: Double
+    /// How far the light leans off overhead, 0…1 (`CompassView.lean`).
+    var lean: Double
+
+    var body: some View {
+        ZStack {
+            DownTriangle().fill(Palette.brass)
+            DownTriangle()
+                .fill(Brass.edge(toward: lightAngle))
+                .opacity(lean)
+        }
+        .overlay(DownTriangle().stroke(Palette.brassDeep.opacity(0.7), lineWidth: 0.6))
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Bowl, card, pointer
 
 struct CompassBowl: View {
@@ -344,7 +794,11 @@ struct CompassCard: View {
 }
 
 /// A slender brass pointer with a navy inlay and an open eye at the tail.
+/// The blade is ground into two facets, and the one turned to the light is bright.
 struct PubPointer: View {
+    /// −1 lights the left facet, 1 the right, 0 both alike (`CompassView.bevel`).
+    var bevel: Double = -1
+
     var body: some View {
         Canvas { context, size in
             let r = min(size.width, size.height) / 2
@@ -372,10 +826,31 @@ struct PubPointer: View {
             let edge = GraphicsContext.Shading.color(Palette.brassDeep)
             let hairline = max(0.7, r * 0.007)
 
-            context.fill(eye, with: .linearGradient(Gradient(colors: [Palette.brassLight, Palette.brassDark]), startPoint: p(-0.075, 0.135), endPoint: p(0.075, 0.285)), style: FillStyle(eoFill: true))
+            // The eye is a ring lit evenly all round, and its bright side swings
+            // across toward the light as much as the blade's facets do.
+            let ring = FillStyle(eoFill: true)
+            let even = Gradient(colors: [Palette.brass, Palette.brassLight, Palette.brass])
+            context.fill(eye, with: .radialGradient(even, center: p(0, 0.21), startRadius: 0.038 * r, endRadius: 0.075 * r), style: ring)
+            if bevel != 0 {
+                var side = context
+                side.opacity = abs(bevel)
+                let toward: CGFloat = bevel > 0 ? 1 : -1
+                let across = Gradient(colors: [Palette.brassLight, Palette.brassDark])
+                side.fill(eye, with: .linearGradient(across, startPoint: p(0.075 * toward, 0.21), endPoint: p(-0.075 * toward, 0.21)), style: ring)
+            }
             context.stroke(eye, with: edge, lineWidth: hairline)
-            context.fill(left, with: .linearGradient(Gradient(colors: [Palette.brassLight, Palette.brass]), startPoint: p(-0.07, 0), endPoint: p(0, 0)))
-            context.fill(right, with: .linearGradient(Gradient(colors: [Palette.brass, Palette.brassDark]), startPoint: p(0, 0), endPoint: p(0.07, 0)))
+
+            // Each facet runs from its outer edge to the ridge: dark brass in
+            // shade, bright brass where it faces the light, blended by `bevel`.
+            let shade = Gradient(colors: [Palette.brassDark, Palette.brass])
+            let shine = Gradient(colors: [Palette.brassLight, Palette.brass])
+            var lit = context
+            context.fill(left, with: .linearGradient(shade, startPoint: p(-0.07, 0), endPoint: p(0, 0)))
+            lit.opacity = (1 - bevel) / 2
+            lit.fill(left, with: .linearGradient(shine, startPoint: p(-0.07, 0), endPoint: p(0, 0)))
+            context.fill(right, with: .linearGradient(shade, startPoint: p(0.07, 0), endPoint: p(0, 0)))
+            lit.opacity = (1 + bevel) / 2
+            lit.fill(right, with: .linearGradient(shine, startPoint: p(0.07, 0), endPoint: p(0, 0)))
 
             var outline = left
             outline.addPath(right)
@@ -393,46 +868,47 @@ struct PubPointer: View {
     }
 }
 
+/// The brass cap over the pivot. Its highlight sits where the dome faces
+/// halfway between the light and your eye.
 struct CenterCap: View {
-    var body: some View {
-        Circle()
-            .fill(EllipticalGradient(colors: [Palette.brassLight, Palette.brass, Palette.brassDark], center: UnitPoint(x: 0.35, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.75))
-            .overlay(Circle().strokeBorder(Palette.brassDeep.opacity(0.7), lineWidth: 0.8))
-            .overlay(
-                Circle()
-                    .fill(Color.white.opacity(0.55))
-                    .frame(width: 4, height: 4)
-                    .blur(radius: 1)
-                    .offset(x: -3, y: -3)
-            )
-            .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
-    }
-}
-
-/// The fixed mark that shows which way you're facing. Turns from red to lit
-/// brass when the pointer sits under it.
-struct LubberMark: View {
-    var isOnCourse: Bool
+    /// That halfway direction's lean, device space (y up): zero with the light
+    /// straight behind your eye.
+    var highlight = Vector2(-0.24, 0.3)
 
     var body: some View {
         GeometryReader { proxy in
-            let r = min(proxy.size.width, proxy.size.height) / 2
-            ZStack {
-                Capsule()
-                    .fill(isOnCourse ? Palette.brassLight : Palette.signal)
-                    .frame(width: max(2, r * 0.02), height: r * 0.16)
-                    .shadow(color: isOnCourse ? Palette.brassLight.opacity(0.95) : .clear, radius: 7)
-                    .offset(y: -r * 0.79)
-                DownTriangle()
-                    .fill(Brass.rim)
-                    .overlay(DownTriangle().stroke(Palette.brassDeep.opacity(0.7), lineWidth: 0.6))
-                    .frame(width: r * 0.075, height: r * 0.055)
-                    .offset(y: -r * 0.915)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .animation(.easeInOut(duration: 0.25), value: isOnCourse)
+            let radius = min(proxy.size.width, proxy.size.height) / 2
+            let center = UnitPoint(x: CGFloat(0.5 + 0.6 * highlight.x), y: CGFloat(0.5 - 0.6 * highlight.y))
+            Circle()
+                .fill(EllipticalGradient(colors: [Palette.brassLight, Palette.brass, Palette.brassDark], center: center, startRadiusFraction: 0, endRadiusFraction: 0.75))
+                .overlay(Circle().strokeBorder(Palette.brassDeep.opacity(0.7), lineWidth: 0.8))
+                .overlay(
+                    Circle()
+                        .fill(Color.white.opacity(0.55))
+                        .frame(width: 4, height: 4)
+                        .blur(radius: 1)
+                        .offset(highlight.screen(radius * 0.55))
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The fixed mark that shows which way you're facing, on the bowl at the
+/// card's level. Turns from red to lit brass when the pointer sits under it.
+struct LubberMark: View {
+    var isOnCourse: Bool
+    /// The light on the card. The red line takes it; lit brass glows on its own.
+    var light: RGB = .white
+
+    var body: some View {
+        Capsule()
+            .fill(isOnCourse ? Palette.brassLight : Palette.signal)
+            .colorMultiply(isOnCourse ? Color.white : Color(rgb: light))
+            .shadow(color: isOnCourse ? Palette.brassLight.opacity(0.95) : .clear, radius: isOnCourse ? 7 : 0)
+            .animation(.easeInOut(duration: 0.25), value: isOnCourse)
+            .accessibilityHidden(true)
     }
 }
 
@@ -447,6 +923,59 @@ struct DownTriangle: Shape {
     }
 }
 
+// MARK: - Glass
+
+/// An air bubble under the dome, seen from above: clear in the middle, a bright
+/// rim, a faint dark edge on the side away from the light where it bends the
+/// light away, and a point of the light itself on the near side.
+private struct GlassBubble: View {
+    var radius: CGFloat
+    /// Toward the key light, device space (y up), any length.
+    var light: Vector2
+
+    var body: some View {
+        let lean = min(1, light.length / 0.25)
+        let toward = light.length > 1e-6 ? light.normalized : Vector2(0, 1)
+        let spot = max(1, radius * 0.4)
+        ZStack {
+            Circle().strokeBorder(
+                LinearGradient(
+                    colors: [Color.black.opacity(0), Color.black.opacity(0), Color.black.opacity(0.3 * lean)],
+                    startPoint: toward.unitPoint,
+                    endPoint: (toward * -1).unitPoint
+                ),
+                lineWidth: max(0.8, radius * 0.34)
+            )
+            Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: max(0.6, radius * 0.16))
+            Circle()
+                .fill(Color.white.opacity(0.4 + 0.5 * lean))
+                .frame(width: spot, height: spot)
+                .blur(radius: spot * 0.2)
+                .offset((toward * lean).screen(radius * 0.45))
+        }
+        .frame(width: radius * 2, height: radius * 2)
+        .allowsHitTesting(false)
+    }
+}
+
+/// A short arc of light on the glass's edge, centred on three o'clock. The
+/// caller turns it to where the light catches.
+private struct GlassRimArc: View {
+    /// Degrees of arc.
+    var span: Double
+    var lineWidth: CGFloat
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: CGFloat(span / 360))
+            .stroke(Color.white, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            .rotationEffect(.degrees(-span / 2))
+            .padding(lineWidth)
+    }
+}
+
+/// The painted glass, for pictures drawn without shaders: a soft sheen and
+/// two thin reflections, lit from the upper left like `Lighting.studio`.
 struct CompassGlass: View {
     var body: some View {
         ZStack {
@@ -474,7 +1003,15 @@ struct CompassGlass: View {
 #Preview("Compass") {
     ZStack {
         WoolBackground()
-        CompassView(cardAngle: -20, pointerAngle: 28, isOnCourse: false, patina: 0.45, serial: 417)
+        CompassView(pose: .still(card: -20, pointer: 28), patina: 0.45, serial: 417)
+            .padding(28)
+    }
+}
+
+#Preview("Live, no driver") {
+    ZStack {
+        WoolBackground()
+        LiveCompass(isOnCourse: true, patina: 0.8, serial: 12)
             .padding(28)
     }
 }

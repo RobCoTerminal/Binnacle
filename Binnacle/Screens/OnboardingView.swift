@@ -2,16 +2,19 @@ import SwiftUI
 
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(DefaultsKey.hasOnboarded) private var hasOnboarded = false
     @State private var ofAge = false
-    @State private var settled = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 30) {
-                CompassView(cardAngle: settled ? -26 : 40, pointerAngle: 34, patina: 0, serial: model.logbook.serialNumber)
+                LiveCompass(isOnCourse: false, patina: 0, serial: model.logbook.serialNumber)
                     .frame(width: 214, height: 214)
                     .padding(.top, 36)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: 10) {
                     Text("Binnacle")
@@ -69,8 +72,24 @@ struct OnboardingView: View {
         }
         .scrollIndicators(.hidden)
         .onAppear {
-            withAnimation(.interpolatingSpring(mass: 1.3, stiffness: 10, damping: 3).delay(0.3)) { settled = true }
+            // A new compass, aimed at a fixed bearing until there's a pub. The card
+            // swings in and settles as it would when first picked up. The compass
+            // screen takes over the same driver, so leaving onboarding never stops
+            // it; only going to the background does, as on the compass screen.
+            guard let instrument else { return }
+            instrument.attach(model: nil, fixedBearing: 34)
+            instrument.calm = reduceMotion
+            instrument.patina = 0
+            instrument.start()
         }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: instrument?.start()
+            case .background: instrument?.stop()
+            default: break
+            }
+        }
+        .onChange(of: reduceMotion) { _, calm in instrument?.calm = calm }
     }
 }
 
@@ -101,9 +120,10 @@ private struct HouseRule: View {
 
 #Preview("Onboarding") {
     ZStack {
-        WoolBackground()
+        LitWool()
         OnboardingView()
     }
     .environment(AppModel(demo: true))
+    .environment(InstrumentDriver())
     .preferredColorScheme(.dark)
 }

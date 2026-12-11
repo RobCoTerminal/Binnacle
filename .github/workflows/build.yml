@@ -13,9 +13,10 @@ jobs:
   build:
     name: Test core, build app, take screenshots
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       BUNDLE_ID: com.example.binnacle
+      APP: build/Build/Products/Debug-iphonesimulator/Binnacle.app
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +27,34 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
           swift --version
+
+      # Since Xcode 26 the Metal compiler is a separate download, and runners
+      # have sometimes been without it. The app has a .metal file. This step
+      # only tries to make the compiler work; the build is the judge.
+      - name: Metal toolchain
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          xcodebuild -showComponent MetalToolchain || true
+          # Running the compiler is the real test: -showComponent has been
+          # seen to report "installed" while `metal` could not run.
+          for attempt in 1 2 3; do
+            if xcrun metal -v >/dev/null 2>&1; then break; fi
+            echo "No working Metal compiler; downloading the toolchain (attempt $attempt)"
+            if [ "$attempt" = 3 ]; then
+              sudo xcodebuild -downloadComponent MetalToolchain || true
+            else
+              xcodebuild -downloadComponent MetalToolchain || true
+            fi
+            xcrun -k || true
+            # A brief pause, so a passing network fault has time to clear.
+            if [ "$attempt" != 3 ]; then sleep 15; fi
+          done
+          if xcrun metal -v; then
+            xcodebuild -showComponent MetalToolchain || true
+          else
+            echo "::warning title=Metal toolchain::The Metal toolchain is still missing, so the build will likely fail at Materials.metal."
+          fi
 
       - name: Core tests
         run: swift test --package-path BinnacleCore
@@ -62,28 +91,166 @@ jobs:
           tail -3 build.log
           exit $STATUS
 
-      - name: Strict concurrency report
-        continue-on-error: true
-        run: |
-          set +e
-          xcodebuild \
-            -project Binnacle.xcodeproj \
-            -scheme Binnacle \
-            -configuration Debug \
-            -destination "id=$UDID" \
-            -derivedDataPath build-strict \
-            CODE_SIGNING_ALLOWED=NO \
-            SWIFT_STRICT_CONCURRENCY=complete \
-            build > strict.log 2>&1
-          STATUS=$?
-          grep -E "warning:|error:" strict.log | grep -v appintentsmetadataprocessor | sort -u | head -200
-          echo "strict build exit: $STATUS"
-
       - name: Demo screenshots
         run: |
-          APP=build/Build/Products/Debug-iphonesimulator/Binnacle.app
-          bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
-          bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
+          SHOTS="compass compass-day compass-dusk arrival logbook award settings onboarding" \
+            bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
+          SHOTS="compass arrival logbook award settings onboarding" \
+            bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
+
+      # About 14 seconds of the demo's tour (knocks on the glass and changes of
+      # pub) on the same phone, at the default text size.
+      - name: Demo video
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p video
+          LOG="$RUNNER_TEMP/record-video.log"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl ui "$UDID" content_size large
+          xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+          # A script's background jobs start with SIGINT ignored, so put it
+          # back to the default before the recorder starts; SIGINT is how it
+          # is told to stop.
+          python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' \
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force video/tour.mp4 > "$LOG" 2>&1 &
+          RECORDER=$!
+          # recordVideo announces when it has its first frame; launch after that.
+          for _ in $(seq 1 20); do
+            if grep -qs "Recording started" "$LOG"; then break; fi
+            sleep 0.5
+          done
+          # simctl prints "<bundle-id>: <pid>"; the pid is a process on this Mac.
+          APP_PID=
+          if LAUNCHED=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo -tour); then
+            APP_PID=${LAUNCHED##* }
+          else
+            echo "::warning title=Demo video::simctl launch failed"
+          fi
+          sleep 15
+          case $APP_PID in
+            ''|*[!0-9]*) ;;
+            *) kill -0 "$APP_PID" 2>/dev/null || echo "::error title=Demo video::Binnacle quit or crashed during the tour" ;;
+          esac
+          # SIGINT makes recordVideo finish the file; any other signal leaves
+          # it unplayable. Wait for it to write the file and exit, but not for
+          # ever: after 30 seconds the watchdog kills it.
+          kill -INT "$RECORDER" 2>/dev/null || echo "recordVideo had already exited"
+          ( sleep 30; kill -9 "$RECORDER" ) >/dev/null 2>&1 &
+          WATCHDOG=$!
+          STATUS=0
+          wait "$RECORDER" || STATUS=$?
+          kill "$WATCHDOG" 2>/dev/null || true
+          if [ "$STATUS" = 137 ]; then
+            echo "::warning title=Demo video::recordVideo did not stop within 30 seconds of SIGINT and was killed, so the file may be unplayable."
+          elif [ "$STATUS" != 0 ]; then
+            echo "recordVideo exited with status $STATUS"
+          fi
+          xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+          cat "$LOG"
+          ls -l video
+          test -s video/tour.mp4
+
+      # The smallest phone (the newest 4.7-inch iPhone SE) and the largest (the
+      # newest Pro Max), in the newest iOS runtime. Each is reused if the image
+      # has one, otherwise created. A missing device type is a warning, not a
+      # failure.
+      - name: Pick an iPhone SE and a Pro Max
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def simctl(*args):
+              return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True, text=True).stdout
+
+          def numbers(text):
+              return tuple(int(n) for n in re.findall(r"\d+", text or ""))
+
+          def warn(message):
+              print(f"::warning title=Phone sizes::{message}")
+
+          runtimes = [
+              rt for rt in json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
+              if rt.get("isAvailable") and (rt.get("platform") == "iOS" or rt.get("name", "").startswith("iOS "))
+          ]
+          if not runtimes:
+              warn("No available iOS simulator runtime, so no iPhone SE or Pro Max screenshots.")
+              raise SystemExit(0)
+          runtime = max(runtimes, key=lambda rt: numbers(rt.get("version")))
+          version = numbers(runtime.get("version"))
+          print(f"Newest iOS runtime: {runtime['name']} ({runtime['identifier']})")
+
+          supported = {t["identifier"] for t in runtime.get("supportedDeviceTypes", [])}
+
+          def runs_here(device_type):
+              if supported:
+                  return device_type["identifier"] in supported
+              low = numbers(device_type.get("minRuntimeVersionString")) or (0,)
+              high = numbers(device_type.get("maxRuntimeVersionString")) or (65535,)
+              return low <= version <= high
+
+          phones = [
+              t for t in json.loads(simctl("list", "devicetypes", "-j"))["devicetypes"]
+              if t.get("productFamily") == "iPhone" and runs_here(t)
+          ]
+          devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"].get(runtime["identifier"], [])
+
+          wanted = [
+              ("SE_UDID", "iPhone SE", lambda name: name.startswith("iPhone SE")),
+              ("MAX_UDID", "iPhone Pro Max", lambda name: re.fullmatch(r"iPhone \d+ Pro Max", name) is not None),
+          ]
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for key, label, matches in wanted:
+                  candidates = [t for t in phones if matches(t["name"])]
+                  if not candidates:
+                      warn(f"No {label} device type in {runtime['name']}, so no {label} screenshots.")
+                      continue
+                  device_type = max(candidates, key=lambda t: numbers(t["name"]))
+                  existing = [
+                      d for d in devices
+                      if d.get("deviceTypeIdentifier") == device_type["identifier"]
+                      or (not d.get("deviceTypeIdentifier") and d["name"] == device_type["name"])
+                  ]
+                  if existing:
+                      udid = existing[0]["udid"]
+                      print(f"{label}: using {device_type['name']} {udid}")
+                  else:
+                      try:
+                          udid = simctl("create", device_type["name"], device_type["identifier"], runtime["identifier"]).strip()
+                      except subprocess.CalledProcessError as error:
+                          reason = " ".join((error.stderr or "").split())
+                          warn(f"Could not create {device_type['name']} in {runtime['name']}: {reason}")
+                          continue
+                      print(f"{label}: created {device_type['name']} {udid}")
+                  if udid:
+                      env.write(f"{key}={udid}\n")
+          PY
+
+      - name: iPhone SE screenshots
+        if: env.SE_UDID != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          SHOTS: compass arrival logbook
+        run: |
+          # One simulator at a time: the runner is short of memory.
+          xcrun simctl shutdown all || true
+          xcrun simctl list devices | grep "$SE_UDID" || true
+          bash scripts/screenshots.sh "$SE_UDID" "$APP" screenshots/se large
+
+      - name: Pro Max screenshots
+        if: env.MAX_UDID != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          SHOTS: compass arrival logbook
+        run: |
+          xcrun simctl shutdown all || true
+          xcrun simctl list devices | grep "$MAX_UDID" || true
+          bash scripts/screenshots.sh "$MAX_UDID" "$APP" screenshots/pro-max large
 
       - name: Upload screenshots
         if: always()
@@ -93,12 +260,18 @@ jobs:
           path: screenshots/
           if-no-files-found: ignore
 
+      - name: Upload video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: video/
+          if-no-files-found: ignore
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: |
-            build.log
-            strict.log
+          path: build.log
           if-no-files-found: ignore

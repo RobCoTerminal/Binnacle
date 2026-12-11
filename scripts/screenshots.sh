@@ -6,6 +6,17 @@
 # content-size is optional and takes simctl's Dynamic Type names, for example
 # "large" (the default size) or "accessibility-extra-large".
 # SETTLE sets the seconds to wait before each shot (default 8).
+#
+# SHOTS chooses the shots, separated by spaces, in order. Each is saved as
+# <name>.png. "compass" is the compass screen under the demo's night sky,
+# "compass-<sky>" is the compass screen with -sky <sky> (day or dusk), and
+# any other name opens that screen with -screen <name>. The default is
+#   compass arrival logbook award settings onboarding
+#
+# LAUNCH_ARGS adds launch arguments to every shot, after -demo and the shot's
+# own (so the shot's own win), split on spaces. For example, the compass and
+# the arrival screen by daylight:
+#   SHOTS="compass arrival" LAUNCH_ARGS="-sky day" scripts/screenshots.sh ...
 set -eo pipefail
 
 UDID=$1
@@ -14,17 +25,28 @@ OUT=$3
 SIZE=$4
 BUNDLE_ID=${BUNDLE_ID:-com.example.binnacle}
 SETTLE=${SETTLE:-8}
+SHOTS=${SHOTS:-compass arrival logbook award settings onboarding}
 
 if [ -z "$UDID" ] || [ -z "$APP" ] || [ -z "$OUT" ]; then
   echo "usage: $0 <simulator-udid> <path/to/Binnacle.app> <out-dir> [content-size]" >&2
   exit 64
 fi
 
+read -r -a SHOT_NAMES <<< "$SHOTS" || true
+read -r -a EXTRA_ARGS <<< "${LAUNCH_ARGS:-}" || true
+
 mkdir -p "$OUT"
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b >/dev/null
-xcrun simctl status_bar "$UDID" override --time 21:41 \
-  --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+# The clock matches the demo's sky: 21:41 for its night, 12:50 for -sky day
+# and 16:00 for -sky dusk. Every flag goes in each call, so nothing depends on
+# whether simctl's overrides add up. The status bar is only cosmetic, so a
+# failed override is a warning, not a failed run.
+status_bar () {
+  xcrun simctl status_bar "$UDID" override --time "$1" \
+    --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+}
+status_bar 21:41 || echo "::warning::status bar override failed"
 if [ -n "$SIZE" ]; then
   xcrun simctl ui "$UDID" content_size "$SIZE"
 fi
@@ -32,18 +54,45 @@ xcrun simctl install "$UDID" "$APP"
 xcrun simctl privacy "$UDID" grant location "$BUNDLE_ID" 2>/dev/null || true
 
 shoot () {
-  local name=$1
+  local name=$1 sky='' prev='' arg pid
   shift
+  # The sky the app will use: the first -sky, as the app reads it.
+  for arg in "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
+    if [ "$prev" = -sky ] && [ -z "$sky" ]; then sky=$arg; fi
+    prev=$arg
+  done
+  case $sky in
+    day) status_bar 12:50 || true ;;
+    dusk) status_bar 16:00 || true ;;
+    *) status_bar 21:41 || true ;;
+  esac
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-  xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" >/dev/null
+  # The app reads the first of a repeated flag, so the shot's own come first.
+  # simctl prints "<bundle-id>: <pid>"; the pid is a process on this Mac.
+  pid=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | awk '{print $NF}')
   sleep "$SETTLE"
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
+  # A screenshot succeeds whatever is on screen, so check the app is still
+  # running: a crash would otherwise leave a home-screen picture and a green run.
+  case $pid in
+    ''|*[!0-9]*) echo "::warning::simctl launch gave no pid for $name, so it wasn't checked for a crash" ;;
+    *)
+      if ! kill -0 "$pid" 2>/dev/null; then
+        echo "::error title=App not running::Binnacle quit or crashed before $OUT/$name.png (-demo${*:+ $*})"
+        cp ~/Library/Logs/DiagnosticReports/Binnacle*.ips "$OUT"/ 2>/dev/null || true
+        exit 1
+      fi
+      ;;
+  esac
   echo "$OUT/$name.png"
 }
 
-shoot compass
-for screen in arrival logbook award settings onboarding; do
-  shoot "$screen" -screen "$screen"
+for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
+  case $shot in
+    compass) shoot "$shot" ;;
+    compass-*) shoot "$shot" -sky "${shot#compass-}" ;;
+    *) shoot "$shot" -screen "$shot" ;;
+  esac
 done
 
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true

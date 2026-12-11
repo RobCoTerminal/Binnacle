@@ -4,7 +4,9 @@ import BinnacleCore
 
 struct CompassScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(DefaultsKey.distanceStyle) private var distanceStyle: DistanceStyle = .nautical
     @State private var showLogbook = false
     @State private var showSettings = false
@@ -14,19 +16,8 @@ struct CompassScreen: View {
         VStack(spacing: 0) {
             header
             Spacer(minLength: 6)
-            CompassView(
-                cardAngle: model.cardAngle,
-                pointerAngle: model.target == nil ? nil : model.pointerAngle,
-                isOnCourse: model.isOnCourse,
-                patina: model.patina,
-                serial: model.logbook.serialNumber
-            )
-            .padding(.horizontal, 26)
-            .contentShape(Circle())
-            .onTapGesture(count: 2) { model.retakeBearing() }
-            .accessibilityElement()
-            .accessibilityLabel(accessibilitySummary)
-            .accessibilityHint("Double-tap to point at the nearest pub again.")
+            CompassDial(style: distanceStyle)
+                .padding(.horizontal, 26)
 
             statusLine
                 .frame(height: 30)
@@ -60,48 +51,76 @@ struct CompassScreen: View {
         }
         .onAppear {
             model.start()
+            startInstrument()
             openRequestedScreen()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.start()
-            case .background: model.stop()
+            case .active:
+                model.start()
+                instrument?.start()
+            case .background:
+                model.stop()
+                instrument?.stop()
             default: break
             }
         }
+        .onChange(of: reduceMotion) { _, calm in instrument?.calm = calm }
+        .onChange(of: model.patina) { _, patina in instrument?.patina = patina }
     }
 
+    /// Points the shared driver at this model's pubs and starts it. Onboarding
+    /// may already have it running, aimed at a fixed bearing.
+    private func startInstrument() {
+        guard let instrument else { return }
+        instrument.attach(model: model)
+        instrument.calm = reduceMotion
+        instrument.patina = model.patina
+        instrument.start()
+    }
+
+    /// The two floating buttons. Their glass goes on the buttons rather than
+    /// inside the labels, so a press dims the label and not the glass.
     private var header: some View {
-        HStack {
-            Button { showLogbook = true } label: {
-                HStack(spacing: 12) {
-                    RankInsignia(tier: model.rankProgress.current.tier, size: 38)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.rankProgress.current.title)
-                            .font(.system(.subheadline, design: .serif, weight: .semibold))
-                            .foregroundStyle(Palette.ivory)
-                        Text("Logbook")
-                            .capsLabel(.caption2)
-                            .foregroundStyle(Palette.seaGrey)
+        ChromeGlassGroup {
+            HStack {
+                Button { showLogbook = true } label: {
+                    HStack(spacing: 12) {
+                        RankInsignia(tier: model.rankProgress.current.tier, size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.rankProgress.current.title)
+                                .font(.system(.subheadline, design: .serif, weight: .semibold))
+                                .foregroundStyle(Palette.ivory)
+                            Text("Logbook")
+                                .capsLabel(.caption2)
+                                .foregroundStyle(Palette.seaGrey)
+                        }
                     }
+                    .padding(.leading, 5)
+                    .padding(.trailing, 16)
+                    .padding(.vertical, 4)
+                    .contentShape(Capsule())
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Logbook. Rank: \(model.rankProgress.current.title)")
+                .buttonStyle(.plain)
+                .chromeGlass(.capsule)
+                .accessibilityLabel("Logbook. Rank: \(model.rankProgress.current.title)")
 
-            Spacer()
+                Spacer()
 
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Palette.brass)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().strokeBorder(Palette.brass.opacity(0.45), lineWidth: 0.8))
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Palette.brass)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .chromeGlass(.circle)
+                .accessibilityLabel("Settings")
             }
-            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 20)
+        // The capsule's own leading inset keeps the insignia where it was.
+        .padding(.leading, 15)
+        .padding(.trailing, 20)
         .padding(.top, 6)
     }
 
@@ -149,9 +168,39 @@ struct CompassScreen: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.arrival?.pub.id)
     }
 
-    private var accessibilitySummary: String {
+    private func openRequestedScreen() {
+        switch LaunchOptions.screen {
+        case "logbook": showLogbook = true
+        case "settings": showSettings = true
+        case "award": model.presentSampleAward()
+        default: break
+        }
+    }
+}
+
+/// The live compass with its spoken summary. It's the only part of the screen
+/// that reads the heading, so a new heading redraws it and not the whole screen.
+private struct CompassDial: View {
+    var style: DistanceStyle
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        LiveCompass(
+            isOnCourse: model.isOnCourse,
+            patina: model.patina,
+            serial: model.logbook.serialNumber,
+            onDoubleTap: { model.retakeBearing() }
+        )
+        .accessibilityElement()
+        .accessibilityLabel(summary)
+        .accessibilityHint("Double-tap to point at the nearest pub again.")
+        .accessibilityAction(.default) { model.retakeBearing() }
+    }
+
+    private var summary: String {
         guard let target = model.target else { return "Compass. No pub set." }
-        let reading = DistanceText.reading(target.distance, style: distanceStyle)
+        let reading = DistanceText.reading(target.distance, style: style)
         var text = "Pointing to \(target.pub.name), \(reading.value) \(reading.unit) away."
         if let heading = model.heading {
             let off = Geo.signedDelta(from: heading, to: target.bearing)
@@ -162,15 +211,6 @@ struct CompassScreen: View {
             }
         }
         return text
-    }
-
-    private func openRequestedScreen() {
-        switch LaunchOptions.screen {
-        case "logbook": showLogbook = true
-        case "settings": showSettings = true
-        case "award": model.presentSampleAward()
-        default: break
-        }
     }
 }
 
@@ -222,7 +262,7 @@ struct BearingPlate: View {
         .padding(.horizontal, 22)
         .padding(.top, 20)
         .padding(.bottom, 18)
-        .background(BrassPlate())
+        .background(LitPlate())
         .animation(.easeInOut(duration: 0.25), value: target?.pub.id)
     }
 
@@ -286,10 +326,15 @@ struct BearingPlate: View {
                         statusText.fixedSize()
                     }
                 }
+                // At the largest text sizes, minutes and status wrap rather than truncate.
                 VStack(spacing: 4) {
                     distance
                     minutes
-                    statusText.multilineTextAlignment(.center)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    statusText
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .engraved()
@@ -340,9 +385,10 @@ struct BearingPlate: View {
 
 #Preview("Compass screen") {
     ZStack {
-        WoolBackground()
+        LitWool()
         CompassScreen()
     }
     .environment(AppModel(demo: true))
+    .environment(InstrumentDriver())
     .preferredColorScheme(.dark)
 }

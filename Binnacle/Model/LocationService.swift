@@ -1,4 +1,5 @@
 import CoreLocation
+import BinnacleCore
 
 /// Wraps CLLocationManager. Uses the system's fused true heading, not the raw
 /// magnetometer, and falls back to GPS course on devices without a compass.
@@ -8,6 +9,9 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private(set) var location: CLLocation?
     private(set) var heading: Double?
     private(set) var headingAccuracy: Double?
+    /// True north minus magnetic north here, in degrees (east positive), from
+    /// the last heading that had both. Turns a magnetic heading into a true one.
+    private(set) var declination: Double?
 
     var onLocation: (@MainActor () -> Void)?
     var onHeading: (@MainActor () -> Void)?
@@ -81,8 +85,13 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
         let accuracy = newHeading.headingAccuracy
         guard accuracy >= 0 else { return }
-        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        let trueHeading = newHeading.trueHeading
+        let magneticHeading = newHeading.magneticHeading
+        let value = trueHeading >= 0 ? trueHeading : magneticHeading
         MainActor.assumeIsolated {
+            if trueHeading >= 0, magneticHeading >= 0 {
+                self.declination = Geo.signedDelta(from: magneticHeading, to: trueHeading)
+            }
             self.heading = value
             self.headingAccuracy = accuracy
             self.onHeading?()

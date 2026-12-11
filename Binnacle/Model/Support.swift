@@ -35,14 +35,20 @@ enum Preferences {
     }
 }
 
-/// `-demo` runs on fixed data; `-screen logbook|settings|award|arrival|onboarding` opens a screen.
+/// `-demo` runs on fixed data; `-screen logbook|settings|award|arrival|onboarding` opens a screen;
+/// `-sky day|dusk` lights the compass by a fixed sky (the demo's own is a full moon);
+/// `-tour` (with `-demo`) knocks the glass and changes pub on a timetable, for the CI video.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
     static let isDemo = arguments.contains("-demo")
+    static let tour = arguments.contains("-tour")
 
-    static var screen: String? {
-        guard let i = arguments.firstIndex(of: "-screen"), i + 1 < arguments.count else { return nil }
+    static var screen: String? { value(after: "-screen") }
+    static var sky: String? { value(after: "-sky") }
+
+    private static func value(after flag: String) -> String? {
+        guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
     }
 }
@@ -143,6 +149,12 @@ final class Haptics {
     func onCourse() {
         guard Preferences.hapticsEnabled else { return }
         settle.impactOccurred(intensity: 1)
+    }
+
+    /// A tap on the glass: soft, like a knuckle on a barometer.
+    func knock() {
+        guard Preferences.hapticsEnabled else { return }
+        settle.impactOccurred(intensity: 0.55)
     }
 
     func selection() {

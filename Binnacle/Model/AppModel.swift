@@ -29,6 +29,12 @@ final class AppModel {
     private(set) var coordinate: Coordinate?
     private(set) var accuracy: Double?
     private(set) var heading: Double?
+    /// A heading has arrived at least once. Stored, so views that only need to
+    /// know there's a compass aren't redrawn with every new heading.
+    private(set) var hasCompass = false
+    /// True north minus magnetic north here, degrees. The instrument adds it to
+    /// Core Motion's heading when that's only magnetic.
+    private(set) var declination: Double?
     private(set) var compassNeedsSwinging = false
     private(set) var access: LocationAccess = .undetermined
 
@@ -37,9 +43,7 @@ final class AppModel {
     private(set) var bearings: [Bearing] = []
     private(set) var targetID: String?
 
-    // The instrument
-    private(set) var cardAngle: Double = 0
-    private(set) var pointerAngle: Double = 0
+    // The course. The card and pointer themselves move in InstrumentDriver.
     private(set) var isOnCourse = false
 
     // The log
@@ -64,8 +68,6 @@ final class AppModel {
     @ObservationIgnored private var demoTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var setOff: [String: Double] = [:]
-    @ObservationIgnored private var cardUnwrapper = AngleUnwrapper()
-    @ObservationIgnored private var pointerUnwrapper = AngleUnwrapper()
     @ObservationIgnored private var quadrant: Int?
 
     init(demo: Bool = LaunchOptions.isDemo) {
@@ -117,7 +119,6 @@ final class AppModel {
 
     var target: Bearing? { bearings.first { $0.pub.id == targetID } }
     var targetIndex: Int? { bearings.firstIndex { $0.pub.id == targetID } }
-    var hasCompass: Bool { heading != nil }
 
     /// A pub you're standing at, if the fix is good enough to say so.
     var arrival: Bearing? {
@@ -136,8 +137,11 @@ final class AppModel {
         RankLadder.progress(forDistinctPubs: logbook.distinctPubCount)
     }
 
+    /// In steps of 0.005, too small to see, so the verdigris isn't redrawn
+    /// every time it's read just because the compass is a moment older.
     var patina: Double {
-        Patina.level(distinctPubs: logbook.distinctPubCount, commissionedOn: logbook.commissionedOn, now: Date())
+        let level = Patina.level(distinctPubs: logbook.distinctPubCount, commissionedOn: logbook.commissionedOn, now: Date())
+        return (level * 200).rounded() / 200
     }
 
     var countriesVisited: Int {
@@ -157,7 +161,7 @@ final class AppModel {
         targetID = bearings[((index + step) % n + n) % n].pub.id
         noteSetOff()
         haptics.selection()
-        updatePointer()
+        updateCourse()
     }
 
     /// Point at whatever is best from here, now.
@@ -166,7 +170,7 @@ final class AppModel {
         targetID = first.pub.id
         noteSetOff()
         haptics.selection()
-        updatePointer()
+        updateCourse()
     }
 
     func refetch() {
@@ -268,7 +272,9 @@ final class AppModel {
     }
 
     private func headingDidChange() {
-        compassNeedsSwinging = (location.headingAccuracy ?? 0) > 30
+        let needsSwinging = (location.headingAccuracy ?? 0) > 30
+        if needsSwinging != compassNeedsSwinging { compassNeedsSwinging = needsSwinging }
+        if location.declination != declination { declination = location.declination }
         if let value = location.heading { apply(heading: value) }
     }
 
@@ -283,7 +289,7 @@ final class AppModel {
     private func apply(heading value: Double) {
         let h = Geo.normalize(value)
         heading = h
-        cardAngle = cardUnwrapper.feed(-h)
+        if !hasCompass { hasCompass = true }
 
         // A detent each time a cardinal point passes the lubber line,
         // with a few degrees of hysteresis so a wobble doesn't buzz.
@@ -347,27 +353,23 @@ final class AppModel {
             if target == nil { targetID = bearings[0].pub.id }
             noteSetOff()
         }
-        updatePointer()
+        updateCourse()
     }
 
     private func noteSetOff() {
         if let target, setOff[target.pub.id] == nil { setOff[target.pub.id] = target.distance }
     }
 
-    private func updatePointer() {
-        if let target { pointerAngle = pointerUnwrapper.feed(target.bearing) }
-        updateCourse()
-    }
-
     private func updateCourse() {
         guard let target, let heading else {
-            isOnCourse = false
+            if isOnCourse { isOnCourse = false }
             return
         }
         let off = abs(Geo.signedDelta(from: heading, to: target.bearing))
         let wasOnCourse = isOnCourse
-        isOnCourse = wasOnCourse ? off < 11 : off < 7
-        if isOnCourse, !wasOnCourse { haptics.onCourse() }
+        let onCourse = wasOnCourse ? off < 11 : off < 7
+        if onCourse != wasOnCourse { isOnCourse = onCourse }
+        if onCourse, !wasOnCourse { haptics.onCourse() }
     }
 
     // MARK: Demo
@@ -375,11 +377,11 @@ final class AppModel {
     private func startDemo() {
         guard demoTask == nil else { return }
         apply(Demo.start, accuracy: 8)
+        // The same clock the instrument reads each frame, so the on-course
+        // mark and the detents agree with the card.
         demoTask = Task { [weak self] in
-            var t = 0.0
             while !Task.isCancelled {
-                t += 0.1
-                self?.apply(heading: Demo.heading(at: t))
+                self?.apply(heading: Demo.heading(at: Demo.clock))
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }

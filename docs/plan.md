@@ -4,29 +4,32 @@ The app builds, and the core rules are tested. This plan covers the rest, in ord
 
 ## Where things stand
 
-Updated 10 December 2026. Read this first, and update it before ending a session.
+Updated 11 December 2026. Read this first, and update it before ending a session.
 
 - **Repo.** https://github.com/RobCoTerminal/Binnacle is public, and `main` is the only branch. More than one Claude session has pushed to it, so always fetch before you push.
-- **Last good build.** CI run 48669980046 (commit `1ce97df`) passed in Xcode 26.3 with the iOS 26.2 SDK on an iPhone 17 Pro simulator. It had zero errors and no compiler warnings. The first attempt failed only because GitHub had no free macOS runner; the re-run passed.
-- **Latest run.** CI run 48675098511 (commit `be9ae56`) passed.
-  - Its screenshots confirm the layout fixes at both text sizes. The distance no longer hyphenates. At large sizes the plate, the logbook stats, the pin grid and the award screen now stack or scroll instead of breaking. Settings has the brass caps headers.
-  - The strict-concurrency build had zero Swift warnings. The only warning line in the logs is a harmless App Intents tool notice.
+- **Last good build.** CI run 48675098511 (commit `be9ae56`) passed in Xcode 26.3 with the iOS 26.2 SDK, with no compiler warnings. That was before the live instrument.
+- **Since then.**
+  - `4d1ffb9` added the physical instrument to `BinnacleCore`: the card's physics, the real sun and moon, the binnacle lamp and wear (`docs/instrument.md`). The core has 81 tests, all passing on Linux.
+  - The next push puts it in the app: `InstrumentDriver` and `MotionSensor` run it from a display link and Core Motion, `CompassView` draws its pose with Metal glass, and the plate, wool and buttons take the same light. The app moves to the Swift 6 language mode. CI adds day and dusk shots, iPhone SE and Pro Max shots and a demo video, and drops the separate strict-concurrency build. The status line now wraps at the largest text size.
+  - Before that push, the whole app was type-checked in Swift 6 mode on Linux against stand-ins for Apple's frameworks, and reviewed. Nothing had compiled `Materials.metal` with Apple's compiler yet, and the display link's `@objc` target hadn't been checked either; the CI run is the first real test of both.
+  - A browser prototype of the compass (private, owner only) is used to judge the look before porting it to Metal. The ring and centre cap are being redone as lathe-turned brass, at the owner's request.
 - **Next, in order:**
-  1. Move the app to Swift 6 mode (`SWIFT_VERSION = 6.0`) and confirm a clean CI build. That closes phase 1.
-  2. One leftover from the screenshots: at the accessibility extra-large size, the compass screen's status line still truncates ("Open till 1:56 A…"). It's the last fallback layout in the `details` row of `BearingPlate` in `Binnacle/Screens/CompassScreen.swift`. Let that line wrap.
-  3. Phase 2: add the iPhone SE and Pro Max simulators to the CI screenshot step, then the other accessibility settings.
+  1. Confirm the CI run for the live instrument: a clean build, then the screenshots and the video.
+  2. Port the turned-brass ring and the heavy centre cap from the prototype to `Materials.metal` and `CompassView`.
+  3. Phase 2: the other accessibility settings (Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency).
   4. Phase 4's UI-test wiring can move earlier if it helps phase 2, since it adds Apple's accessibility audit to CI.
-  - Batch these into as few pushes as possible, because each CI run takes 10–15 minutes.
+  - Batch these into as few pushes as possible, because each CI run takes 20–30 minutes.
 - **Waiting on the owner:**
   - the app name ("Binnacle" is a working name) and a bundle identifier;
   - Apple Developer Program membership, needed for TestFlight;
   - commissioning a human engraver or illustrator for the compass card, pins and icon;
   - whether Google Places ships with a restricted key in the app, through a small server, or not at all;
   - whether the repo stays public. CI on macOS is free for public repos, but private repos spend paid minutes.
+  - whether to keep the house rule against home-screen widgets. The owner has asked for the compass as a Lock Screen or home-screen piece. A widget can't be live: it's a snapshot refreshed a few dozen times a day, without the sensors, and monochrome on the Lock Screen (see "What this can't do" in `docs/instrument.md`). The options that fit the rules are a "Take a bearing" Lock Screen control or Action-button intent that opens the compass, a "stand" mode in the app for a phone propped on a table, or a still image saved as wallpaper.
 - **Known risks.**
   - GPS inside pubs may be worse than the 65 m accuracy gate for logging.
   - Apple Maps' text search for "pub" may find little where the local word differs.
-  - Nothing has run on a real iPhone yet.
+  - Nothing has run on a real iPhone yet. In particular, whether Core Motion's own heading matches the compass heading when the phone is tilted needs checking on a device, and so do the taps, the frame-rate steps and the battery cost of the display link.
 
 ## What's needed from the owner
 
@@ -44,9 +47,10 @@ Goal: the app builds with zero errors and zero warnings, using the current Xcode
 **Status.**
 
 - Done: the CI build passes in Xcode 26.3 (iOS 26.2 SDK) with zero errors and no compiler warnings. The hand-written project file is accepted, so no rebuild of it was needed.
-- Done: the strict-concurrency build (`SWIFT_STRICT_CONCURRENCY=complete`) is clean, with zero Swift warnings. CI keeps running it on every push, without failing the run, and writes its output to `strict.log` in the `build-log` artifact.
+- Done: the strict-concurrency build (`SWIFT_STRICT_CONCURRENCY=complete`) was clean, with zero Swift warnings.
+- Done in code: the app is in the Swift 6 language mode (`SWIFT_VERSION = 6.0`), so CI no longer runs a separate strict build.
 
-Remaining step: move the app to the Swift 6 language mode (`SWIFT_VERSION = 6.0` in `project.pbxproj`) and confirm a clean CI build.
+Remaining step: confirm a clean CI build in Swift 6 mode.
 
 ## Phase 2: look and feel in the Simulator
 
@@ -56,11 +60,12 @@ Goal: every screen matches the mock-up, on every iPhone size, at every text size
 
 - The first CI screenshots (iPhone 17 Pro, default and accessibility extra-large text) matched the mock-up closely. System buttons took Liquid Glass cleanly.
 - Fixed from those screenshots, and confirmed in run 48675098511: the distance unit hyphenating, large-text layouts (plate, logbook stats, pin grid, award screen), and the Settings headers.
-- Left over: the compass screen's status line truncating at the accessibility extra-large size (see "Next").
+- Fixed in code, to confirm in the next run's screenshots: the compass screen's status line truncating at the accessibility extra-large size.
+- Added to CI: a few screenshots on an iPhone SE and a Pro Max, and day and dusk light on the iPhone 17 Pro.
 
 Remaining steps:
 
-- **Sizes.** Extend the CI screenshot step in `.github/workflows/build.yml` to an iPhone SE (4.7") and a Pro Max (6.9") simulator as well. `scripts/screenshots.sh` takes any simulator ID. On the SE, the compass must fit with the bearing plate and the button below it.
+- **Sizes.** Check the SE and Pro Max screenshots. On the SE, the compass must fit with the bearing plate and the button below it.
 - **The mock-up.** Compare the compass screen against `design/preview-compass.png`. Lettering, ring weights and shadows are where Canvas on iOS differs from the browser mock-up.
 - **Liquid Glass.** Let system chrome take it and keep our own surfaces opaque. Apple has said the opt-out flag is temporary, so don't build around it.
 - **Accessibility settings.**

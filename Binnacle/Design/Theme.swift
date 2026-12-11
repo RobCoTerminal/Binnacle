@@ -1,4 +1,5 @@
 import SwiftUI
+import BinnacleCore
 
 /// Navy wool, North Sea grey, brass and its verdigris. One accent, used sparingly.
 enum Palette {
@@ -16,6 +17,9 @@ enum Palette {
     static let brass = Color(hex: 0xB89458)
     static let brassDark = Color(hex: 0x71542E)
     static let brassDeep = Color(hex: 0x3D2B16)
+    /// Engraved lettering on brass: darker than `brassDeep`, so it keeps 4.5:1
+    /// on the plate's darkest band when the plate is dimmed at night.
+    static let engraving = Color(hex: 0x24190B)
     static let verdigris = Color(hex: 0x529581)
     static let verdigrisLight = Color(hex: 0x80B7A3)
     static let signal = Color(hex: 0xB23B2E)
@@ -68,6 +72,20 @@ enum Brass {
     static let edgeLit = LinearGradient(colors: [Palette.brassLight, Palette.brassDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let edgeShaded = LinearGradient(colors: [Palette.brassDeep, Palette.brassLight], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let glyph = LinearGradient(colors: [Palette.brassLight, Palette.brass], startPoint: .top, endPoint: .bottom)
+
+    /// An edge lit from `angle` (degrees clockwise from three o'clock on screen,
+    /// as `SurfaceLight.lightAngle` gives it): bright on the light's side, in
+    /// shadow on the far side.
+    static func edge(toward angle: Double) -> LinearGradient {
+        let a = angle * Double.pi / 180
+        let dx = CGFloat(0.5 * cos(a))
+        let dy = CGFloat(0.5 * sin(a))
+        return LinearGradient(
+            colors: [Palette.brassLight, Palette.brassDeep],
+            startPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy),
+            endPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy)
+        )
+    }
 }
 
 // MARK: - Type
@@ -85,12 +103,28 @@ struct CapsLabel: ViewModifier {
     }
 }
 
-/// Text cut into brass: dark in the groove, a hairline of light on the lower lip.
+/// Text cut into brass: dark in the groove, and a hairline of light where the
+/// groove's far wall faces the light. That wall is on the side away from the
+/// light, so the hairline sits along the shadow's direction. It takes the
+/// brass's own light and fades as the light falls lower across the plate.
+/// With the light overhead it settles just below the letters.
 struct Engraved: ViewModifier {
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+
     func body(content: Content) -> some View {
+        let light = instrument?.plate ?? .studio
+        let lip = Self.lip(light)
         content
-            .foregroundStyle(Palette.brassDeep)
-            .shadow(color: Color.white.opacity(0.38), radius: 0, x: 0, y: 0.8)
+            .foregroundStyle(Palette.engraving)
+            .shadow(color: Color(rgb: light.brassLight, opacity: 0.38 * light.facing), radius: 0, x: lip.width, y: lip.height)
+    }
+
+    /// The hairline's offset on screen, 0.8 pt away from the light.
+    static func lip(_ light: SurfaceLight) -> CGSize {
+        let away = light.shadow(height: 1)
+        let lean = smoothstep(0.05, 0.3, away.length)
+        let direction = (away.normalized * lean + Vector2(0, -1) * (1 - lean)).normalized
+        return direction.screen(0.8)
     }
 }
 
@@ -101,31 +135,82 @@ extension View {
 
 // MARK: - Surfaces
 
-/// Navy wool: a deep vignette with the faintest twill.
+/// Navy wool: a deep vignette with the faintest twill, in the room's light.
+/// The bright middle leans a little toward the key light, and the whole cloth
+/// lifts or dims a few percent with the light from everywhere. The cloth's own
+/// colours are scaled rather than greyed, so at night it stays navy.
 struct WoolBackground: View {
     var fillsScreen = true
+    var room: SurfaceLight = .studio
 
     var body: some View {
+        let level = Self.level(in: room)
+        let lean = Self.lean(in: room)
         ZStack {
             RadialGradient(
-                colors: [Palette.navyLift, Palette.navy, Palette.navyDeep],
-                center: UnitPoint(x: 0.5, y: 0.36),
+                colors: Self.cloth.map { Color(rgb: $0 * level) },
+                center: UnitPoint(x: CGFloat(0.5 + lean.x), y: CGFloat(0.36 - lean.y)),
                 startRadius: 10,
                 endRadius: 720
             )
-            Canvas { context, size in
-                var twill = Path()
-                var x = -size.height
-                while x < size.width {
-                    twill.move(to: CGPoint(x: x, y: 0))
-                    twill.addLine(to: CGPoint(x: x + size.height, y: size.height))
-                    x += 3
-                }
-                context.stroke(twill, with: .color(.white.opacity(0.017)), lineWidth: 0.5)
-            }
+            WoolTwill()
         }
         .allowsHitTesting(false)
         .ignoresSafeArea(edges: fillsScreen ? .all : [])
+    }
+
+    /// `Palette.navyLift`, `navy` and `navyDeep`, centre to edge, as light
+    /// levels the room can scale.
+    private static let cloth = [
+        RGB(0x1A / 255, 0x27 / 255, 0x3C / 255),
+        RGB(0x11 / 255, 0x1C / 255, 0x2E / 255),
+        RGB(0x07 / 255, 0x0D / 255, 0x16 / 255),
+    ]
+
+    /// 1 under the studio light, a few percent darker under a night sky and a
+    /// touch brighter by day.
+    private static func level(in room: SurfaceLight) -> Double {
+        let change = 0.3 * (room.ambient.luma - SurfaceLight.studio.ambient.luma)
+        return min(1.05, max(0.93, 1 + change))
+    }
+
+    /// How far the bright middle leans toward the light: device space (y up),
+    /// fractions of the screen, never more than 6 %. A faint key light hardly
+    /// moves it.
+    private static func lean(in room: SurfaceLight) -> Vector2 {
+        room.light.xy.clamped(to: 1) * (0.06 * min(1, max(0, room.keyIntensity)))
+    }
+}
+
+/// The twill on its own, with nothing to change, so a new light doesn't redraw it.
+private struct WoolTwill: View {
+    var body: some View {
+        Canvas { context, size in
+            var twill = Path()
+            var x = -size.height
+            while x < size.width {
+                twill.move(to: CGPoint(x: x, y: 0))
+                twill.addLine(to: CGPoint(x: x + size.height, y: size.height))
+                x += 3
+            }
+            context.stroke(twill, with: .color(.white.opacity(0.017)), lineWidth: 0.5)
+        }
+    }
+}
+
+/// The wool in the driver's slow room light. Without a driver (previews,
+/// still pictures) it takes the studio light.
+struct LitWool: View {
+    var fillsScreen: Bool
+
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+
+    init(fillsScreen: Bool = true) {
+        self.fillsScreen = fillsScreen
+    }
+
+    var body: some View {
+        WoolBackground(fillsScreen: fillsScreen, room: instrument?.room ?? .studio)
     }
 }
 
@@ -151,13 +236,38 @@ struct BrushedLines: View {
     }
 }
 
+/// The flat brass around the compass: how far it stands off the wool, and how
+/// dark it may get. Heights are fractions of `scale` points, about the
+/// compass's own radius, so a plate's shadow falls the same way and as far as
+/// the compass's would at that height.
+private enum Relief {
+    static let scale: CGFloat = 180
+    /// The nameplate's height is the one in "Heights" in docs/instrument.md.
+    static let plate = 0.05
+    static let button = 0.033
+    static let pressedButton = 0.012
+    static let screw = 0.003
+
+    /// What to multiply flat brass by. The nameplate and the buttons carry
+    /// engraved text, so like the card they're never lit below a floor that
+    /// keeps it readable at night; the bezel, which carries none, can go darker.
+    static func tint(_ light: SurfaceLight) -> Color {
+        Color(rgb: light.brassLight.clamped(0.9, 1.15))
+    }
+}
+
 struct ScrewHead: View {
     var slotAngle: Double
     var size: CGFloat = 9
+    var light: SurfaceLight = .studio
 
     var body: some View {
+        // The domed head's highlight sits on the side facing the light.
+        let toward = light.light.xy.clamped(to: 1)
+        let highlight = UnitPoint(x: CGFloat(0.5 + 0.3 * toward.x), y: CGFloat(0.5 - 0.3 * toward.y))
+        let shadow = light.shadow(height: Relief.screw).screen(Relief.scale)
         Circle()
-            .fill(EllipticalGradient(colors: [Palette.brassLight, Palette.brass, Palette.brassDark], center: UnitPoint(x: 0.35, y: 0.3), startRadiusFraction: 0, endRadiusFraction: 0.7))
+            .fill(EllipticalGradient(colors: [Palette.brassLight, Palette.brass, Palette.brassDark], center: highlight, startRadiusFraction: 0, endRadiusFraction: 0.7))
             .overlay(Circle().strokeBorder(Palette.brassDeep.opacity(0.6), lineWidth: 0.6))
             .overlay(
                 Capsule()
@@ -166,27 +276,97 @@ struct ScrewHead: View {
                     .rotationEffect(.degrees(slotAngle))
             )
             .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.35), radius: 0.5, y: 0.5)
+            .shadow(color: .black.opacity(0.46 * (0.35 + 0.65 * light.shadowStrength)), radius: 0.5, x: shadow.width, y: shadow.height)
     }
 }
 
-/// A screwed-on brass nameplate.
+/// A brass edge lit by `light`: bright where it faces the light, dark
+/// opposite, and lit all round when the light is straight overhead.
+private struct PlateEdge<EdgeShape: InsettableShape>: View {
+    var shape: EdgeShape
+    var light: SurfaceLight
+    var lineWidth: CGFloat = 1.2
+
+    var body: some View {
+        let contrast = smoothstep(0.05, 0.45, light.light.xy.length)
+        ZStack {
+            shape.strokeBorder(Palette.brass, lineWidth: lineWidth)
+            shape.strokeBorder(Brass.edge(toward: light.lightAngle), lineWidth: lineWidth)
+                .opacity(contrast)
+        }
+    }
+}
+
+/// A screwed-on brass nameplate, in the same light as the compass. Brushing
+/// across the grain spreads a highlight along it, so the plate shows a soft
+/// upright band of light on the light's side, fading as the light moves off
+/// toward its edge. The edge facing the light catches it, and the shadow falls
+/// on the wool the way the compass's does.
 struct BrassPlate: View {
     var cornerRadius: CGFloat = 18
+    var light: SurfaceLight = .studio
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shadow = light.shadow(height: Relief.plate).screen(Relief.scale)
         shape
             .fill(Brass.plate)
             .overlay(BrushedLines().clipShape(shape))
+            .overlay(sheen.clipShape(shape))
             .overlay(shape.inset(by: 7).stroke(Palette.brassDark.opacity(0.55), lineWidth: 0.8))
             .overlay(shape.inset(by: 7.8).stroke(Palette.brassLight.opacity(0.45), lineWidth: 0.5))
-            .overlay(shape.strokeBorder(Brass.edgeLit, lineWidth: 1.2))
-            .overlay(alignment: .topLeading) { ScrewHead(slotAngle: 35).padding(12) }
-            .overlay(alignment: .topTrailing) { ScrewHead(slotAngle: -20).padding(12) }
-            .overlay(alignment: .bottomLeading) { ScrewHead(slotAngle: 80).padding(12) }
-            .overlay(alignment: .bottomTrailing) { ScrewHead(slotAngle: 10).padding(12) }
-            .shadow(color: .black.opacity(0.5), radius: 16, y: 9)
+            .overlay(PlateEdge(shape: shape, light: light))
+            .overlay(alignment: .topLeading) { ScrewHead(slotAngle: 35, light: light).padding(12) }
+            .overlay(alignment: .topTrailing) { ScrewHead(slotAngle: -20, light: light).padding(12) }
+            .overlay(alignment: .bottomLeading) { ScrewHead(slotAngle: 80, light: light).padding(12) }
+            .overlay(alignment: .bottomTrailing) { ScrewHead(slotAngle: 10, light: light).padding(12) }
+            .colorMultiply(Relief.tint(light))
+            .shadow(
+                color: .black.opacity(0.66 * (0.35 + 0.65 * light.shadowStrength)),
+                radius: CGFloat(10 + 12 * light.softness),
+                x: shadow.width,
+                y: shadow.height
+            )
+    }
+
+    /// The band of light across the brushing, in the key light's colour. It
+    /// slides toward the light and needs the light in front of the plate.
+    private var sheen: LinearGradient {
+        let across = min(1, max(-1, light.light.x))
+        let centre = 0.5 + 0.4 * across
+        let strength = max(0, light.keyIntensity) * (1 - abs(across)) * smoothstep(-0.05, 0.25, light.light.z)
+        return LinearGradient(
+            colors: [
+                Color(rgb: light.keyColor, opacity: 0),
+                Color(rgb: light.keyColor, opacity: 0.3 * strength),
+                Color(rgb: light.keyColor, opacity: 0),
+            ],
+            startPoint: UnitPoint(x: CGFloat(centre - 0.22), y: 0.5),
+            endPoint: UnitPoint(x: CGFloat(centre + 0.22), y: 0.5)
+        )
+    }
+}
+
+/// The nameplate in the compass's own light, so its sheen and shadow move with
+/// the instrument's. The driver republishes that light only when it visibly
+/// changes, so the plate isn't redrawn for every frame. Without a driver, the
+/// studio light.
+struct LitPlate: View {
+    var cornerRadius: CGFloat
+
+    @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+
+    init(cornerRadius: CGFloat = 18) {
+        self.cornerRadius = cornerRadius
+    }
+
+    var body: some View {
+        BrassPlate(cornerRadius: cornerRadius, light: light)
+    }
+
+    private var light: SurfaceLight {
+        guard let instrument else { return .studio }
+        return instrument.plate
     }
 }
 
@@ -197,11 +377,23 @@ struct BrassButtonStyle: ButtonStyle {
         BrassButtonBody(configuration: configuration)
     }
 
+    /// A brass push button in the room's light. Pressed, it sinks toward the
+    /// wool: it moves down, its shadow shortens and tightens, it darkens a
+    /// little, and a light tap is felt as it goes down.
     private struct BrassButtonBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+        @AppStorage(DefaultsKey.haptics) private var hapticsOn = true
 
         var body: some View {
+            let pressed = configuration.isPressed
+            let light = instrument?.room ?? .studio
+            let height = pressed ? Relief.pressedButton : Relief.button
+            let shadow = light.shadow(height: height).screen(Relief.scale)
+            let blur = pressed ? 2.5 + 3 * light.softness : 6 + 8 * light.softness
+            let darkness = (pressed ? 0.7 : 0.6) * (0.35 + 0.65 * light.shadowStrength)
+            let feel = hapticsOn
             configuration.label
                 .font(.system(.headline, design: .serif, weight: .semibold))
                 .engraved()
@@ -213,14 +405,16 @@ struct BrassButtonStyle: ButtonStyle {
                         .fill(Brass.plate)
                         .overlay(BrushedLines().clipShape(Capsule()))
                         .overlay(Capsule().inset(by: 4).stroke(Palette.brassDark.opacity(0.5), lineWidth: 0.7))
-                        .overlay(Capsule().strokeBorder(Brass.edgeLit, lineWidth: 1.2))
+                        .overlay(PlateEdge(shape: Capsule(), light: light))
+                        .colorMultiply(Relief.tint(light))
                 )
-                .brightness(configuration.isPressed ? -0.08 : 0)
-                .scaleEffect(configuration.isPressed ? 0.985 : 1)
+                .brightness(pressed ? -0.06 : 0)
+                .offset(y: pressed ? 1.5 : 0)
                 .saturation(isEnabled ? 1 : 0.15)
                 .opacity(isEnabled ? 1 : 0.45)
-                .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
-                .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+                .shadow(color: .black.opacity(darkness), radius: CGFloat(blur), x: shadow.width, y: shadow.height)
+                .animation(.easeOut(duration: 0.14), value: pressed)
+                .sensoryFeedback(.impact(weight: .light), trigger: pressed, condition: { _, isDown in isDown && feel })
         }
     }
 }
@@ -251,4 +445,51 @@ struct SectionTitle: View {
             Rectangle().fill(Palette.brass.opacity(0.25)).frame(height: 0.7)
         }
     }
+}
+
+// MARK: - Chrome
+
+/// The floating header buttons share one Liquid Glass container on iOS 26 and
+/// later, so their glass is rendered together. Earlier, just the buttons.
+struct ChromeGlassGroup<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer { content }
+        } else {
+            content
+        }
+    }
+}
+
+enum ChromeShape {
+    case circle, capsule
+}
+
+/// System glass for a floating header button, untinted. Before iOS 26 the
+/// round button keeps its brass hairline ring and the capsule has nothing behind it.
+private struct ChromeGlass: ViewModifier {
+    var shape: ChromeShape
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: shape == .circle ? AnyShape(Circle()) : AnyShape(Capsule()))
+        } else {
+            content.background {
+                if shape == .circle {
+                    Circle().strokeBorder(Palette.brass.opacity(0.45), lineWidth: 0.8)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func chromeGlass(_ shape: ChromeShape) -> some View { modifier(ChromeGlass(shape: shape)) }
 }
