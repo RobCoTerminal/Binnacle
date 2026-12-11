@@ -14,4 +14,4 @@ gpg --batch --trust-model always --encrypt --recipient 4EECBF3A5174FA1C63B14380E
   --output fonts/SuffixSerif-Regular.otf.gpg SuffixSerif-Regular.otf
 ```
 
-Weights here, each with its italic: Light (300), Regular (400), Medium (500), Semibold (600) and Bold (800). The figures are proportional old-style in every weight, with no tabular or lining set (checked: no `tnum`, `lnum` or digit alternates), so readouts that change live (the heading, distances) need even spacing done by the app or a face with even figures.
+Weights here, each with its italic: Thin (100), Light (300), Regular (400), Medium (500), Semibold (600) and Bold (800): the whole family as the owner has it. The figures are proportional old-style in every weight, with no tabular or lining set (checked: no `tnum`, `lnum` or digit alternates), so readouts that change live (the heading, distances) need even spacing done by the app or a face with even figures.
