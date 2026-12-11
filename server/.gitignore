@@ -1,0 +1,8 @@
+# Wrangler's local state and secrets for `wrangler dev`
+.wrangler/
+.dev.vars
+
+# A filled-in copy of wrangler.toml, if you'd rather not commit the domain and database ID
+wrangler.deploy.toml
+
+node_modules/

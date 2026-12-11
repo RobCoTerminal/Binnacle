@@ -1,0 +1,12 @@
+{
+  "name": "binnacle-harbour",
+  "private": true,
+  "description": "The harbour: Binnacle's opt-in social server, a Cloudflare Worker with D1.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  }
+}

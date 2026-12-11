@@ -1,0 +1,87 @@
+# The harbour's Worker. This is a template: it holds no account, database or
+# domain. Fill in the three places marked FILL IN when the domain is bought,
+# following server/README.md. Nothing is deployed until the owner says so.
+#
+# The Cloudflare account isn't named here. `wrangler login` picks the account
+# you sign in with; if you have more than one, wrangler asks, or you can set
+# CLOUDFLARE_ACCOUNT_ID in your shell for the session. Keep it out of this file.
+
+name = "binnacle-harbour"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Only the custom domain serves the harbour: the Cache API works there and not
+# on workers.dev, and links and the contact address need the domain anyway.
+workers_dev = false
+preview_urls = false
+
+routes = [
+  # FILL IN: harbour.<your domain>. The domain must be on this Cloudflare account.
+  { pattern = "harbour.example.com", custom_domain = true },
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "binnacle-harbour"
+# FILL IN: the database_id printed by `wrangler d1 create binnacle-harbour --location weur`.
+database_id = "FILL-IN-database-id"
+
+# The bring-aboard landing page. Files here are served without running the
+# Worker, and static asset requests are free.
+[assets]
+directory = "./public"
+html_handling = "auto-trailing-slash"
+
+# Two of the free plan's five Cron Triggers, in UTC. src/rules.js names them.
+[triggers]
+crons = ["*/10 * * * *", "0 12 * * *"]
+
+# No Workers Logs, no traces and no request bodies anywhere.
+[observability]
+enabled = false
+
+[vars]
+ATTEST = "off"            # off, optional or required (App Attest; see README)
+APP_ID = ""               # "<team ID>.<bundle ID>" once both exist
+ATTEST_ENV = "production" # or "development" for Xcode debug builds
+MIN_CLIENT = "0"          # the lowest app build number allowed; 0 allows any
+CLOSED = "false"          # "true" closes the harbour (503) except Leave
+
+# Secrets, never in this file: `wrangler secret put TOKEN_KEY` and
+# `wrangler secret put CHALLENGE_KEY` (see README).
+
+# Staging: the same Worker on its own subdomain and database, deployed first
+# with `wrangler deploy --env staging`. The database and vars aren't inherited
+# by an environment, so they're repeated; the rest is repeated to keep it
+# plain. Its two crons make four of the account's five.
+[env.staging]
+name = "binnacle-harbour-staging"
+workers_dev = false
+preview_urls = false
+routes = [
+  # FILL IN: harbour-staging.<your domain>
+  { pattern = "harbour-staging.example.com", custom_domain = true },
+]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "binnacle-harbour-staging"
+# FILL IN: from `wrangler d1 create binnacle-harbour-staging --location weur`.
+database_id = "FILL-IN-staging-database-id"
+
+[env.staging.assets]
+directory = "./public"
+html_handling = "auto-trailing-slash"
+
+[env.staging.triggers]
+crons = ["*/10 * * * *", "0 12 * * *"]
+
+[env.staging.observability]
+enabled = false
+
+[env.staging.vars]
+ATTEST = "off"
+APP_ID = ""
+ATTEST_ENV = "production"
+MIN_CLIENT = "0"
+CLOSED = "false"

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Binnacle Compass · True bearing to the pub</title>
+<meta name="description" content="A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub.">
+<meta name="theme-color" content="#111C2E">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Binnacle Compass">
+<meta property="og:description" content="True bearing to the pub. A brass ship's compass for iPhone.">
+<!-- FILL IN once the app is on the App Store: its ID, for Safari's banner.
+<meta name="apple-itunes-app" content="app-id=0000000000">
+-->
+<style>
+  :root { color-scheme: dark; }
+  html { background: #070D16; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(120% 80% at 50% 0%, #1A273C 0%, #111C2E 45%, #070D16 100%);
+    color: #D1D5D9;
+    font: 17px/1.5 ui-serif, "New York", Georgia, serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  main {
+    max-width: 22rem;
+    padding: 3rem 1.75rem calc(3rem + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+  .rose {
+    width: 4.5rem;
+    height: 4.5rem;
+    margin: 0 auto 2rem;
+    display: block;
+  }
+  h1 {
+    margin: 0;
+    font-weight: 400;
+    font-size: 1.9rem;
+    letter-spacing: 0.02em;
+    color: #ECE3CE;
+  }
+  .subtitle {
+    margin: 0.35rem 0 2.25rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #B89458;
+  }
+  p { margin: 0 0 1rem; color: #8A949E; }
+  a.store {
+    display: inline-block;
+    margin-top: 1.25rem;
+    padding: 0.8rem 1.6rem;
+    border: 1px solid #71542E;
+    border-radius: 999px;
+    color: #EAD59D;
+    text-decoration: none;
+    letter-spacing: 0.04em;
+  }
+  a.store:focus-visible { outline: 2px solid #EAD59D; outline-offset: 3px; }
+  .small { margin-top: 2.5rem; font-size: 0.8rem; color: #4A5560; }
+</style>
+</head>
+<body>
+<main>
+  <svg class="rose" viewBox="0 0 100 100" role="img" aria-label="A compass rose">
+    <circle cx="50" cy="50" r="46" fill="none" stroke="#71542E" stroke-width="1.5"/>
+    <circle cx="50" cy="50" r="38" fill="none" stroke="#3D2B16" stroke-width="1"/>
+    <path d="M50 8 L56 50 L50 92 L44 50 Z" fill="#B89458"/>
+    <path d="M8 50 L50 44 L92 50 L50 56 Z" fill="#71542E"/>
+    <path d="M50 8 L56 50 L44 50 Z" fill="#EAD59D"/>
+    <circle cx="50" cy="50" r="3" fill="#070D16" stroke="#B89458" stroke-width="1"/>
+  </svg>
+  <h1>Binnacle Compass</h1>
+  <p class="subtitle">True bearing to the pub</p>
+  <p>A friend has asked you aboard their crew in Binnacle.</p>
+  <p>Get Binnacle on your iPhone, then open this link again. You'll both see the same three words before anyone comes aboard.</p>
+  <!-- FILL IN once the app is on the App Store: its link. -->
+  <a class="store" href="https://apps.apple.com/">Find Binnacle on the App Store</a>
+  <p class="small">The code in this link stays on your phone. It never reaches our server.</p>
+</main>
+</body>
+</html>

@@ -128,7 +128,11 @@ docs/plan.md            the plan from first build to TestFlight
 docs/instrument.md      how the compass moves and how it's lit
 docs/metal-spec.md      the turned brass: model, shaders, checks
 docs/engraver-brief.md  what the engraver is asked for: the card, the pins' emblems, the marks
-docs/social.md          the harbour: a proposal for seeing who's heading to a pub or at anchor there, not built
+docs/social.md          the harbour: seeing who's heading to a pub or at anchor there (the build spec)
+docs/harbour-api.md     the harbour's API between the app and the server
+docs/type.md            Suffix Serif: every option in the family, and a suggested role map
+docs/decisions.md       the owner's own calls, newest first
+server/                 the harbour's Cloudflare Worker and its tests (node --test), not deployed
 scripts/screenshots.sh  demo-mode screenshots of every screen on one simulator
 .github/workflows/      CI: core tests, app build, demo screenshots
 ```
