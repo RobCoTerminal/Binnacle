@@ -14,7 +14,7 @@ xcodebuild -project Binnacle.xcodeproj -scheme Binnacle \
 scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacle.app shots/default
 ```
 
-Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched) and `-screen logbook|settings|award|arrival|onboarding`.
+Launch arguments: `-demo` (five invented pubs around Leith, a 15-entry logbook, real logbook untouched), `-screen logbook|settings|award|arrival|onboarding`, `-sky day|dusk` (the demo's light; night by default) and `-tour` (knocks and target changes on a timer, for the CI video).
 
 ## Building without Xcode
 
@@ -27,7 +27,8 @@ A run takes 10–15 minutes plus the wait for a free runner, so batch related ch
 
 ## Layout rules
 
-- `BinnacleCore/` is platform-free: no UIKit, SwiftUI, MapKit or CoreLocation. Anything that can be tested without a device goes here with tests. It must keep building on Linux.
+- `BinnacleCore/` is platform-free: no UIKit, SwiftUI, MapKit or CoreLocation. Anything that can be tested without a device goes here with tests, including the compass's physics and the sky. It must keep building on Linux, where Swift 6.2 lives at `/opt/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin` in cloud sessions.
+- The app builds in the Swift 6 language mode. Code that touches UI, sensors or the display link is `@MainActor`; sensors are polled from the display link, not read through completion handlers.
 - `Binnacle/` is the app. The project uses Xcode 16 synchronized folders (`objectVersion = 77`), so new files under `Binnacle/` join the target without editing `project.pbxproj`.
 - `BinnacleUITests/` isn't in the project yet. Plan phase 4 wires it in.
 - `design/mock.html` is a browser mock-up of the look. `design/preview-compass.png` is the reference the compass screen is judged against.
@@ -46,7 +47,11 @@ Thresholds live in `ServiceRules` in `BinnacleCore/Sources/BinnacleCore/Logbook.
 
 ## Design
 
-One rich object in a quiet room. Only the compass looks physical (brass, glass, wear). Everything around it stays flat: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Don't copy real Royal Navy crests or insignia. The compass card, pins and insignia are code-drawn stand-ins until a human engraver or illustrator's artwork replaces them. Liquid Glass: let system chrome take it, keep our own surfaces opaque.
+One rich object in a quiet room. Only the compass is built as an object (brass, glass, wear). Everything around it stays flat in form: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Don't copy real Royal Navy crests or insignia. The compass card, pins and insignia are code-drawn stand-ins until a human engraver or illustrator's artwork replaces them.
+
+Every visual change is a readout of a physical value: heading, tilt, the real sun or moon, the binnacle lamp, wear. Nothing animates on a loop and no light is painted on. One light lights everything, so the nameplate's sheen and the wool's shading follow the same sky as the compass. `docs/instrument.md` has the model and the rules.
+
+Liquid Glass: system chrome and the two floating header buttons take it on iOS 26 and later. The compass crystal is content, so it's our own Metal glass (`Binnacle/Design/Materials.metal`), not system glass. Keep our other surfaces opaque.
 
 ## Repo
 

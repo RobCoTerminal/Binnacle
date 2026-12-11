@@ -15,6 +15,14 @@ The physics and the light are worked out in `BinnacleCore` (`Instrument.swift`, 
 7. **Light changes like eyes adapt.** Changes of light take about a second when it's getting darker and half a second when it's getting brighter.
 8. **Calm and legible.** Under Reduce Motion the card is critically damped, the card doesn't rock, there's no parallax, and the light follows only the slow resting pose. The card is never lit below 62 % of full, so it stays readable at night.
 
+## Pace
+
+A ship's binnacle compass is tuned slow on purpose, so the roll of the ship doesn't throw the card about: its card takes something like 15 s to a minute to settle. A hand-bearing compass settles in a couple of seconds. Binnacle keeps the hand compass's pace (natural frequency 3.4 rad/s, damping ratio 0.55: about 13 % overshoot, settled in about 2 s), because you carry it while walking, not steering. The look is the binnacle; the timing is the hand compass.
+
+## Wear
+
+A bubble in a real compass is a fault: the liquid has shrunk or seeped out over the years. So a new Binnacle has none. The bubble appears once the patina passes 0.12 and grows with it (`Instrument.bubbleRadius(patina:)`).
+
 ## Heights
 
 As fractions of the compass's radius *r* (half its full width):
@@ -56,6 +64,14 @@ The app's demo mode lights the compass as Leith at 21:41 on 23 December 2026: a 
 ## Touch
 
 Tapping the glass is a knock, like tapping a barometer. The pivot frees, the card jumps a little and rocks toward where you pressed, and the bubble is pushed away from your finger. A double tap still takes a fresh bearing.
+
+## In the app
+
+`InstrumentDriver` (`Binnacle/Model`) owns the loop. A display link steps the instrument once a frame, at up to 120 Hz while the card moves and 30 Hz or less once it's at rest (60 at most in Low Power Mode or when the phone is hot). It reads gravity and rotation from Core Motion, heading from Core Motion's north-referenced attitude (true north when location is allowed), and recomputes the sky every 15 seconds. Only the small views that move read the per-frame pose. The wool background reads a slower, smoothed copy of the light.
+
+`CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`.
+
+Demo mode drives the same loop with a hand-held sway (`Demo.gravity(at:)`) and a fixed sky. `-tour` adds two knocks and two target changes on a timer, for the CI video.
 
 ## What this can't do
 
