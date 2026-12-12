@@ -627,10 +627,18 @@ struct ThrowSwitchView: View {
                 station(left, side: .left, stacked: true)
                 station(right, side: .right, stacked: true)
             }
+            // When even that doesn't fit (longer words, as the harbour's Seen
+            // by, at the largest sizes), each on a line of its own, still at
+            // its own end, its word free to wrap. The board's own words never
+            // come to this.
+            VStack(spacing: 4) {
+                station(left, side: .left, stacked: false, ownLine: true)
+                station(right, side: .right, stacked: false, ownLine: true)
+            }
         }
     }
 
-    private func station(_ s: Station, side: ThrowSwitch.Side, stacked: Bool) -> some View {
+    private func station(_ s: Station, side: ThrowSwitch.Side, stacked: Bool, ownLine: Bool = false) -> some View {
         let lit = side == litSide
         let quiet = contrast == .increased ? Palette.mist : Palette.seaGrey
         let icon = SwitchGlyph(icon: s.icon, size: min(32, iconMetric))
@@ -638,7 +646,9 @@ struct ThrowSwitchView: View {
         let word = Text(s.word)
             .capsLabel(.caption)
             .foregroundStyle(lit ? Palette.ivory : quiet)
-            .fixedSize()
+            .multilineTextAlignment(side == .left ? .leading : .trailing)
+            // Whole on a shared row; on its own line it may wrap rather than spill.
+            .fixedSize(horizontal: !ownLine, vertical: true)
             .overlay(alignment: .bottom) {
                 if lit, contrast == .increased {
                     Rectangle().fill(Palette.brass).frame(height: 1.5).offset(y: 3)

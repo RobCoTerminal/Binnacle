@@ -28,6 +28,17 @@
 # pairings a, b and c, or suffix, for comparing with the plain shot of the
 # same screen. "compass-type-<pairing>" is the compass itself (the app opens
 # nothing for -screen compass).
+# The harbour's shots (docs/social.md), on its demo data (-harbour demo, or
+# riding: at anchor with the riding light up; demo only, never saved):
+# "harbour-compass" is the compass with the lantern and the plate's harbour
+# row, "harbour-arrival" the arrival screen with Drop anchor, "harbour-sheet"
+# the harbour sheet, "harbour-you" the sheet at its You section (riding),
+# "harbour-join" the join card (no -harbour: as before joining),
+# "harbour-aboard" bring aboard at the compared words, "harbour-settings"
+# Settings with the joined Harbour section, and "harbour-stand" the riding
+# light's stand view (riding, the demo phone lying face up; it shows after
+# 3 s still). They start "harbour-" because "compass-harbour" would be read
+# as a sky.
 #
 # LAUNCH_ARGS adds launch arguments to every shot, after -demo and the shot's
 # own (so the shot's own win), split on spaces. For example, the compass and
@@ -154,6 +165,14 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     award-day) shoot "$shot" -screen award -sky day ;;
     keepsake-post) shoot "$shot" -screen keepsake -format post ;;
     cards) shoot "$shot" -export-cards; copy_cards ;;
+    harbour-compass) shoot "$shot" -harbour demo ;;
+    harbour-arrival) shoot "$shot" -screen arrival -harbour demo ;;
+    harbour-sheet) shoot "$shot" -screen harbour -harbour demo ;;
+    harbour-you) shoot "$shot" -screen harbour-you -harbour riding ;;
+    harbour-join) shoot "$shot" -screen harbour-join ;;
+    harbour-aboard) shoot "$shot" -screen bring-aboard -harbour demo ;;
+    harbour-settings) shoot "$shot" -screen settings -harbour demo ;;
+    harbour-stand) shoot "$shot" -screen riding-light -harbour riding ;;
     *) shoot "$shot" -screen "$shot" ;;
   esac
 done

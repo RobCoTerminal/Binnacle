@@ -17,6 +17,9 @@ final class MotionSensor {
         var heading: Double?
         /// The heading is from true north; otherwise it's magnetic.
         var isTrueNorth: Bool
+        /// The hand's push on the phone, gravity taken out, in g: from the
+        /// same sample, for the riding light's stand view (`HarbourStand`).
+        var userAcceleration = Vector3(0, 0, 0)
     }
 
     static let shared = MotionSensor()
@@ -27,6 +30,13 @@ final class MotionSensor {
     /// Whether the running frame was asked to be true north.
     private var askedForTrueNorth = false
     private var interval: TimeInterval = 1.0 / 100
+    /// Whether `reading` carries user acceleration: only while the riding
+    /// light's stand detector runs (`InstrumentDriver.standArmed`), so no frame
+    /// reads it before then.
+    var wantsAcceleration = false
+
+    /// The running frame turns magnetic north into true north itself.
+    var knowsTrueNorth: Bool { frame == .xTrueNorthZVertical }
 
     private init() {
         // The app shows its own hint ("swing the compass") instead of the system's.
@@ -59,9 +69,11 @@ final class MotionSensor {
     }
 
     /// A hundred samples a second while the card moves; thirty when it rests,
-    /// which is plenty to notice it being picked up and saves power.
-    func setResting(_ resting: Bool) {
-        let wanted: TimeInterval = resting ? 1.0 / 30 : 1.0 / 100
+    /// which is plenty to notice it being picked up and saves power; ten while
+    /// the riding light's stand view shows, the phone lying still on a table
+    /// (a default, to measure on a phone).
+    func setResting(_ resting: Bool, stand: Bool = false) {
+        let wanted: TimeInterval = stand ? 1.0 / 10 : resting ? 1.0 / 30 : 1.0 / 100
         guard wanted != interval else { return }
         interval = wanted
         manager.deviceMotionUpdateInterval = wanted
@@ -76,12 +88,17 @@ final class MotionSensor {
         let heading = motion.heading
         let g = motion.gravity
         let w = motion.rotationRate
-        return Reading(
+        var reading = Reading(
             gravity: Vector3(g.x, g.y, g.z),
             rotationRate: Vector3(w.x, w.y, w.z),
             heading: knowsNorth && heading >= 0 ? heading : nil,
             isTrueNorth: isTrueNorth
         )
+        if wantsAcceleration {
+            let a = motion.userAcceleration
+            reading.userAcceleration = Vector3(a.x, a.y, a.z)
+        }
+        return reading
     }
 
     /// True north needs a position; magnetic north needs a magnetometer. Without

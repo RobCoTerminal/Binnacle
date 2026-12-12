@@ -139,7 +139,9 @@ struct AppleMapsProvider: PubProvider {
             name: name,
             coordinate: Coordinate(latitude: c.latitude, longitude: c.longitude),
             address: street.isEmpty ? item.placemark.locality : street,
-            source: .appleMaps
+            source: .appleMaps,
+            // The harbour counts by Apple's Place ID (iOS 18).
+            placeID: item.identifier?.rawValue
         )
     }
 }

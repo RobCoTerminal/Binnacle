@@ -216,9 +216,10 @@ struct ShipShape: Shape {
     }
 }
 
-/// Which mark stands for which setting.
+/// Which mark stands for which setting. `crew` and `harbour` are the
+/// harbour sheet's Seen by (its marks are in `HarbourMarks.swift`).
 enum SwitchIcon {
-    case pint, north, welly, ship
+    case pint, north, welly, ship, crew, harbour
 
     init(_ needle: NeedleMode) { self = needle == .pub ? .pint : .north }
     init(_ passage: PassageMode) { self = passage == .foot ? .welly : .ship }
@@ -229,6 +230,8 @@ enum SwitchIcon {
         case .north: AnyShape(NorthMarkShape())
         case .welly: AnyShape(WellyShape())
         case .ship: AnyShape(ShipShape())
+        case .crew: AnyShape(CrewRingsShape())
+        case .harbour: AnyShape(AnchorShape())
         }
     }
 }

@@ -123,6 +123,23 @@ final class AppModel {
     /// The tour asks the board to open (true) or shut; CompassScreen does it and clears this.
     var boardRequest: Bool?
 
+    // The harbour
+    /// A crew member's pub the needle is steered for (the harbour sheet's
+    /// Steer for), until "Back to the nearest", a retaken bearing, a choice
+    /// by hand on the plate, or 06:00. It's pinned among the bearings, the
+    /// charted pub with the same Place ID if there is one, and the needle stays on it.
+    private(set) var steering: HarbourPub?
+    @ObservationIgnored private var steeringUntil: Date?
+    /// Set by `HarbourModel` once someone has joined (or the demo harbour is
+    /// on), nil otherwise, so none of this costs anything before then.
+    /// Called when the plate's pubs or the needle's pub may have changed.
+    @ObservationIgnored var onPlateChanged: (() -> Void)?
+    /// Called with each fix taken while the screen's in use. Set only while
+    /// you're at anchor, so the harbour can renew or weigh it.
+    @ObservationIgnored var onFix: ((HarbourFix) -> Void)?
+    /// The pubs and the needle's pub as the harbour last heard of them.
+    @ObservationIgnored private var plateSignature: Int?
+
     // The log
     private(set) var logbook: Logbook
     private(set) var earned: [BadgeID: EarnedBadge]
@@ -278,6 +295,7 @@ final class AppModel {
         if !isActive { awayFor = stoppedAt.map { Date().timeIntervalSince($0) } }
         isActive = true
         checkNight()
+        checkSteering()
         if isDemo {
             startDemo()
         } else {
@@ -383,6 +401,8 @@ final class AppModel {
         // one still to be looked at again once the chart stands.
         if pickPending { cancelPick() }
         pickCutShort = nil
+        // A choice by hand ends steering for a crew member's pub.
+        endSteering()
         let n = bearings.count
         let index = targetIndex ?? 0
         targetID = bearings[((index + step) % n + n) % n].pub.id
@@ -391,13 +411,96 @@ final class AppModel {
         updateCourse()
         // A carried pub kept only because the needle was on it goes now.
         settleChart()
+        notePlate()
     }
 
     /// Point at whatever is best from here, now: a fresh pick, which may wait
     /// a moment for routes. Nothing to retake in north mode.
     func retakeBearing() {
         guard needle == .pub, !bearings.isEmpty else { return }
+        endSteering()
         startPick(.retake, waivingGap: true)
+    }
+
+    // MARK: Steering for crew
+
+    /// Steer for a crew member's pub (the harbour's Steer for): the needle
+    /// goes to it at once and stays there, whatever's nearer, until "Back to
+    /// the nearest", a retaken bearing, a choice by hand, or `until` (06:00).
+    /// The pub is the one its Place ID names (`CrewNote.pub(lookedUp:)`), and
+    /// the charted pub with that ID stands for it, so the log counts it once.
+    func steer(for pub: HarbourPub, until end: Date) {
+        guard HarbourAPI.isPlaceID(pub.place) else { return }
+        if pickPending { cancelPick() }
+        pickCutShort = nil
+        steering = pub
+        steeringUntil = end
+        let before = targetID
+        rerank()
+        if targetID != before { haptics.selection() }
+    }
+
+    /// "Back to the nearest": the needle takes a fresh pick, as a retaken bearing does.
+    func stopSteering() {
+        guard steering != nil else { return }
+        endSteering()
+        rerank()
+        if needle == .pub, !bearings.isEmpty {
+            startPick(.retake, waivingGap: true)
+        } else if let first = bearings.first, first.pub.id != targetID {
+            targetID = first.pub.id
+            updateCourse()
+            notePlate()
+        }
+    }
+
+    private func endSteering() {
+        guard steering != nil else { return }
+        steering = nil
+        steeringUntil = nil
+    }
+
+    /// The pub made from a crew member's note when their pub is past the
+    /// survey's reach: pinned among the bearings, never asked about.
+    static func isFromCrewNote(_ pub: Pub) -> Bool { pub.id.hasPrefix(crewNotePrefix) }
+    private static let crewNotePrefix = "harbour:"
+
+    /// The riding light's stand view: the phone lies still on the table, so
+    /// the location takes fewer fixes, and the compass's heading comes from
+    /// Core Motion alone where it knows true north (`LocationService.setStand`).
+    func setStandProfile(_ on: Bool) {
+        location.setStand(on, keepHeading: !MotionSensor.shared.knowsTrueNorth)
+    }
+
+    /// One fresh fix, for the harbour's renewal while the stand view shows.
+    func askForFreshFix() {
+        location.askForFreshFix()
+    }
+
+    /// Steering ends at 06:00. Checked at each start and each fix.
+    private func checkSteering() {
+        guard let until = steeringUntil, Date() >= until else { return }
+        endSteering()
+        rerank()
+    }
+
+    /// The bearing to the pub being steered for, if it's among the bearings.
+    private var steeredBearing: Bearing? {
+        guard let steering else { return nil }
+        return bearings.first { $0.pub.placeID == steering.place }
+    }
+
+    /// Tells the harbour when the plate's pubs or the needle's pub changed,
+    /// once per change. Nothing to do, and nothing worked out, before anyone joins.
+    private func notePlate() {
+        guard let onPlateChanged else { return }
+        var hasher = Hasher()
+        hasher.combine(targetID)
+        for b in bearings { hasher.combine(b.pub.id) }
+        let signature = hasher.finalize()
+        guard signature != plateSignature else { return }
+        plateSignature = signature
+        onPlateChanged()
     }
 
     // MARK: The switches
@@ -680,6 +783,7 @@ final class AppModel {
 
     private func apply(_ here: Coordinate, accuracy: Double, fresh: Bool) {
         checkNight()
+        checkSteering()
         let lastFix = coordinate
         let firstSinceStart = !hasFix
         let leftPending = pickPending
@@ -691,6 +795,8 @@ final class AppModel {
         rerank()
         surveyIfNeeded()
         if firstSinceStart { reopened(from: lastFix, to: here, leftPending: leftPending) }
+        // At anchor, the harbour renews or weighs it from this fix.
+        onFix?(HarbourFix(coordinate: here, accuracy: accuracy, fresh: fresh))
     }
 
     /// The first fix taken since the screen came back. A pick left waiting
@@ -988,7 +1094,7 @@ final class AppModel {
         guard let here = coordinate, let chart, chart.soundings > 0 else { return }
         guard chart.need(from: here, now: Date()).standsFirm else { return }
         letGoOfCarried()
-        guard !pickPending, let chosenFrom = pickCutShort else { return }
+        guard !pickPending, steering == nil, let chosenFrom = pickCutShort else { return }
         pickCutShort = nil
         if let best = bearings.first, best.pub.id != targetID, !chosenFrom.contains(best.pub.id) {
             targetID = best.pub.id
@@ -996,6 +1102,7 @@ final class AppModel {
             noteSetOff()
             updateCourse()
             refreshRoutesIfNeeded()
+            notePlate()
         }
         updateProgress()
     }
@@ -1189,17 +1296,38 @@ final class AppModel {
         let source = figureSource
         let mode = passage
         let book = routes
-        let charted = chart?.candidates(from: here, now: now) ?? []
-        bearings = PubSelector.rank(charted, from: here, now: now, maxDistance: Survey.reach, passage: mode) { pub, straight in
+        var charted = chart?.candidates(from: here, now: now) ?? []
+        // Steering for a crew member's pub: the charted pub with its Place ID,
+        // or one made from the harbour's, pinned even past the survey's reach.
+        var steered: Pub?
+        if let steering {
+            if let match = charted.first(where: { $0.placeID == steering.place }) {
+                steered = match
+            } else {
+                let pub = Pub(id: Self.crewNotePrefix + steering.place, name: steering.name, coordinate: steering.coordinate,
+                              source: .appleMaps, placeID: steering.place)
+                charted.append(pub)
+                steered = pub
+            }
+        }
+        var ranked = PubSelector.rank(charted, from: here, now: now, maxDistance: Survey.reach, passage: mode) { pub, straight in
             source.figures(for: pub, mode: mode, from: here, straightLine: straight, now: now, book: book, demoDetours: Demo.roadDetour)
         }
+        if let steered, !ranked.contains(where: { $0.pub.id == steered.id }) {
+            let straight = Geo.distance(from: here, to: steered.coordinate)
+            ranked.append(Bearing(pub: steered, distance: straight, bearing: Geo.bearing(from: here, to: steered.coordinate),
+                                  passage: mode.estimate(straightLine: straight)))
+        }
+        bearings = ranked
 
         if bearings.isEmpty {
             targetID = nil
             updateSearchState()
         } else {
             search = .ready
-            if targetID == nil {
+            if let steered {
+                if targetID != steered.id { targetID = steered.id }
+            } else if targetID == nil {
                 // A first bearing: a fresh pick, which may wait a moment for routes.
                 if !pickPending { startPick(.first, waivingGap: false) }
             } else if target == nil {
@@ -1210,6 +1338,7 @@ final class AppModel {
         }
         updateCourse()
         refreshRoutesIfNeeded()
+        notePlate()
     }
 
     /// With no bearings: still searching while there's no chart, no sounding
@@ -1330,12 +1459,13 @@ final class AppModel {
         pickPending = false
         let reason = pickReason
         pickReason = nil
-        if let best = bearings.first {
+        if let best = steeredBearing ?? bearings.first {
             let previous = targetID
             targetID = best.pub.id
             if let previous, previous != best.pub.id { haptics.selection() }
             noteSetOff()
             updateCourse()
+            notePlate()
         }
         // Taken before the chart stood firm (the deadline, or the budget held
         // the survey): the firm disc is sounded on, and the pick looked at

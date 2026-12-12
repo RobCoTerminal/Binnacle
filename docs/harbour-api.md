@@ -8,7 +8,7 @@ The HTTP API between Binnacle and the harbour server, version 1. `docs/social.md
 - JSON in and out, UTF-8. Request bodies are at most 16 KB.
 - Binary values (keys, tags, boxes, slots, signatures) are base64url without padding.
 - Times are whole seconds since 1970, UTC. The server never needs local time: the phone works out 06:00 and noon itself, and the server only caps durations.
-- Every request carries `Binnacle-Client: <version> (<build>)`. It isn't stored. Builds below the server's minimum get 426.
+- Every request carries `Binnacle-Client: <version> (<build>)`. It isn't stored. Builds below the server's minimum get 426, except on `DELETE /v1/mooring` and `POST /v1/leave`: a phone told to update can still go dark at once, and leave.
 - Every request except install, challenge, attest and token carries `Authorization: Bearer <token>`. On leave it's optional.
 - Bodies are strict. A field the server doesn't expect is refused with 400 `field_not_allowed`, which names it. So a coordinate, accuracy, speed, heading or time field can't be stored by mistake.
 - Every `/v1/` response carries `Cache-Control: no-store`. The server's own caching is internal (see "Caching and jitter").
@@ -51,7 +51,7 @@ An error body is `{"error": "<code>"}`, with `"retryAfter": <seconds>` and a `Re
 | 409 | `slot_used` | A slot already asked, or already open | |
 | 413 | `too_large` | Over 16 KB, a box over 400 bytes, or a report over its length | |
 | 422 | `rule` | A riding light while under way; more than 4 squares, 24 tags or 24 notes | |
-| 426 | `upgrade` | Build below the minimum | "Update Binnacle to use the harbour." |
+| 426 | `upgrade` | Build below the minimum (never on going dark or leaving) | "Update Binnacle to use the harbour." Going dark still works; lowering the riding light goes dark |
 | 429 | `rate_limited` | A limit below | Waits `retryAfter`, plus jitter |
 | 500 | `not_configured`, `server_error` | A secret missing, or a bug | "No word from the harbour" |
 | 503 | `harbour_closed` | D1's daily limit reached (`retryAfter` runs to the next 00:00 UTC); any other D1 failure (60 s); or the owner's `CLOSED` switch (3600 s) | "No word from the harbour" until then |

@@ -21,6 +21,15 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private var wantsUpdates = false
     /// Metres moved between fixes, once a fresh one has come.
     private static let distanceFilter: CLLocationDistance = 4
+    /// The same while the riding light's stand view shows: the phone lies on
+    /// a table, and indoors a fix wanders tens of metres, so a smaller filter
+    /// would wake the app (and swing the needle at a pub a few metres off)
+    /// for noise. A default, to measure on a phone.
+    private static let standFilter: CLLocationDistance = 30
+    /// The filter once a fresh fix has come: the usual one, or the stand view's.
+    private var settledFilter = LocationService.distanceFilter
+    /// The stand view turned heading updates off (Core Motion has true north).
+    private var headingPaused = false
 
     override init() {
         let manager = CLLocationManager()
@@ -59,7 +68,32 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         // no other.
         manager.distanceFilter = kCLDistanceFilterNone
         manager.startUpdatingLocation()
-        if hasCompass { manager.startUpdatingHeading() }
+        if hasCompass, !headingPaused { manager.startUpdatingHeading() }
+    }
+
+    /// The riding light's stand view, on or off: a wider distance filter, and
+    /// no heading updates when `keepHeading` is false (Core Motion's true
+    /// north turns the card). Accuracy stays as it is, so a fix still renews
+    /// an anchor (`ServiceRules.arrivalAccuracy`).
+    func setStand(_ on: Bool, keepHeading: Bool) {
+        settledFilter = on ? Self.standFilter : Self.distanceFilter
+        // Waiting for a fresh fix keeps every fix until it comes.
+        if manager.distanceFilter != kCLDistanceFilterNone { manager.distanceFilter = settledFilter }
+        let pause = on && !keepHeading
+        guard pause != headingPaused else { return }
+        headingPaused = pause
+        if pause {
+            manager.stopUpdatingHeading()
+        } else if wantsUpdates, isAuthorized, hasCompass {
+            manager.startUpdatingHeading()
+        }
+    }
+
+    /// Every fix until a fresh one comes, then the settled filter again: for
+    /// the stand view's anchor renewal.
+    func askForFreshFix() {
+        guard wantsUpdates, isAuthorized else { return }
+        manager.distanceFilter = kCLDistanceFilterNone
     }
 
     func stop() {
@@ -84,8 +118,8 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         MainActor.assumeIsolated {
             self.location = latest
             if ServiceRules.isFresh(fixTakenAt: latest.timestamp, now: Date()),
-               self.manager.distanceFilter != Self.distanceFilter {
-                self.manager.distanceFilter = Self.distanceFilter
+               self.manager.distanceFilter != self.settledFilter {
+                self.manager.distanceFilter = self.settledFilter
             }
             if !self.hasCompass, latest.course >= 0, latest.speed > 0.8 {
                 self.heading = latest.course

@@ -158,6 +158,31 @@ jobs:
           done
           exit $STATUS
 
+      # The harbour (docs/social.md) on its demo data (-harbour demo|riding,
+      # demo only): the compass with the lantern and the plate's row, Drop
+      # anchor, the sheet and its You section, the join card, bring aboard,
+      # Settings, and the riding light's stand view. A step of its own, as the
+      # type specimen is, so a crash in code only these shots reach is
+      # reported without stopping the shots, the video and the phone sizes
+      # after it. Each shot is its own run of the script, so one crashing
+      # doesn't take the others' shots with it.
+      - name: Harbour screenshots
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          STATUS=0
+          for shot in harbour-compass harbour-arrival harbour-sheet harbour-you harbour-join harbour-aboard harbour-settings harbour-stand; do
+            SHOTS="$shot" \
+              bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default large || STATUS=1
+          done
+          # At AX-XL too: the You section's switches and the join card, the
+          # screens most at risk at large sizes.
+          for shot in harbour-compass harbour-sheet harbour-arrival harbour-you harbour-join; do
+            SHOTS="$shot" \
+              bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large || STATUS=1
+          done
+          exit $STATUS
+
       # About 14 seconds of the demo's tour (knocks on the glass, changes of
       # pub, then the board rising and the needle thrown to north) on the same
       # phone, at the default text size.
@@ -303,6 +328,13 @@ jobs:
           xcrun simctl shutdown all || true
           xcrun simctl list devices | grep "$SE_UDID" || true
           bash scripts/screenshots.sh "$SE_UDID" "$APP" screenshots/se large
+          # The harbour's after the others, each its own run, so a crash in
+          # them stops none of the shots above or each other.
+          STATUS=0
+          for shot in harbour-compass harbour-arrival harbour-join; do
+            SHOTS="$shot" bash scripts/screenshots.sh "$SE_UDID" "$APP" screenshots/se large || STATUS=1
+          done
+          exit $STATUS
 
       - name: Pro Max screenshots
         if: env.MAX_UDID != ''

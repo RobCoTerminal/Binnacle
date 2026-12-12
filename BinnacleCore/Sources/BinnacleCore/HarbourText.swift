@@ -76,18 +76,36 @@ public enum HarbourText {
     public static let nothingToReport = "Nothing to report"
     public static let noWord = "No word from the harbour"
     public static let uncharted = "Not in the harbour's charts"
+    /// The plate row while the app has no harbour to ask; the plate sets it in capitals.
+    public static let notOpen = "The harbour isn't open yet"
     public static let demo = "DEMO"
 
     /// The plate's harbour row, left and right, for a pub. Never a name or a
     /// callsign: it takes neither. The anchor and the riding light are
     /// engraved beside the words by the view; the words are always there.
     public struct PlateRow: Hashable, Sendable {
+        /// A mark engraved before a side's words, saying what they count.
+        public enum Mark: Hashable, Sendable {
+            /// A count at anchor, or crew at anchor.
+            case anchor
+            /// A count heading in.
+            case headingIn
+        }
+
         public var left: String
         public var right: String?
-        /// Whether the right side carries the engraved riding light.
+        /// Whether the row ends with the engraved riding light, whatever the
+        /// right side holds (the pub shows one).
         public var ridingLight: Bool
         /// One sentence for VoiceOver.
         public var spoken: String
+        /// The mark before the left words: the anchor for a count at anchor
+        /// or crew at anchor, heading in for a count heading in, none for a
+        /// line about the harbour itself ("Nothing to report", "No word").
+        public var leftMark: Mark? = nil
+        /// The mark before the right words: the anchor when crew hold the left
+        /// and the count at anchor moves right ("A few").
+        public var rightMark: Mark? = nil
     }
 
     public static func plateRow(_ reading: TallyReading, crewAtAnchor: Bool) -> PlateRow {
@@ -115,11 +133,22 @@ public enum HarbourText {
             }
             if t.riding { spokenParts.append(aRidingLight.lowercased()) }
             let right = rightParts.isEmpty ? nil : rightParts.joined(separator: " · ")
+            let leftMark: PlateRow.Mark?
+            if crewAtAnchor || t.anchored != .nothing {
+                leftMark = .anchor
+            } else if t.heading != .nothing {
+                leftMark = .headingIn
+            } else {
+                leftMark = nil
+            }
+            let rightMark: PlateRow.Mark? = crewAtAnchor && anchoredShort(t.anchored) != nil ? .anchor : nil
             return PlateRow(left: left, right: right, ridingLight: t.riding,
-                            spoken: "Harbour: " + spokenParts.joined(separator: ", ") + ".")
+                            spoken: "Harbour: " + spokenParts.joined(separator: ", ") + ".",
+                            leftMark: leftMark, rightMark: rightMark)
         case .nothingToReport, .waiting:
             if crewAtAnchor {
-                return PlateRow(left: Self.crewAtAnchor, right: nil, ridingLight: false, spoken: "Harbour: crew at anchor.")
+                return PlateRow(left: Self.crewAtAnchor, right: nil, ridingLight: false, spoken: "Harbour: crew at anchor.",
+                                leftMark: .anchor)
             }
             if case .waiting = reading { return PlateRow(left: "", right: nil, ridingLight: false, spoken: "Harbour.") }
             return PlateRow(left: nothingToReport, right: nil, ridingLight: false, spoken: "Harbour: nothing to report.")
@@ -127,6 +156,8 @@ public enum HarbourText {
             return PlateRow(left: noWord, right: nil, ridingLight: false, spoken: "Harbour: no word.")
         case .uncharted:
             return PlateRow(left: uncharted, right: nil, ridingLight: false, spoken: "Harbour: not in its charts.")
+        case .notOpen:
+            return PlateRow(left: notOpen, right: nil, ridingLight: false, spoken: "Harbour: not open yet.")
         }
     }
 
@@ -358,6 +389,62 @@ public enum HarbourText {
     public static func held(until time: String) -> String { "Saved. The harbour takes it at \(time)." }
     public static let heldForTheNight = "The harbour has taken all the changes it can from this phone tonight."
 
+    // MARK: Before the harbour opens, and waiting
+
+    /// The sheet, bring aboard and Report while the app has no harbour to ask.
+    public static let notOpenYet = notOpen + "."
+    /// Under Join while the harbour isn't open: joining is consent on this
+    /// phone only, so it can come first.
+    public static let notOpenYetJoin = "You can join now. The harbour opens later."
+    public static let cameraOff = "Binnacle needs the camera to scan a code. Turn it on in Settings."
+    /// A's code is up and no one has scanned it.
+    public static let waitingForScan = "Waiting for your friend to scan it."
+    /// One side has answered and waits for the other phone.
+    public static let waitingForReply = "Waiting for their phone."
+    /// Left while offline: the phone forgot everything at once, and the
+    /// server's copy goes when the leave reaches it.
+    public static let leavePending = "You've left. The harbour's copy is deleted when this phone is next online."
+
+    // MARK: The screens' own words (H3)
+
+    /// Menu buttons, as the rest of the app words them.
+    public static let done = "Done"
+    public static let cancel = "Cancel"
+    public static let save = "Save"
+    public static let send = "Send"
+    public static let openSettings = "Open Settings"
+    /// A brass toggle's value for VoiceOver.
+    public static let switchOn = "On"
+    public static let switchOff = "Off"
+    /// The hint on the board-style switches in the sheet.
+    public static let switchHint = "Swipe up or down to throw it."
+    /// The header lantern's VoiceOver hint.
+    public static let lanternHint = "Opens the harbour."
+    /// The demo's VoiceOver prefix, beside the engraved DEMO: "Demo. Harbour. You're dark."
+    public static func spokenDemo(_ line: String) -> String { "Demo. " + line }
+    /// A crew row whose pub is the plate's; the sheet sets it in capitals.
+    public static let here = "Here"
+    /// The sheet's counts while the first look is out, and a bring-aboard
+    /// step on its way to the harbour.
+    public static let askingTheHarbour = "Asking the harbour."
+    /// The words in `consentLine` that open the terms (How the harbour works until the lawyer's terms exist).
+    public static let harbourTerms = "Harbour terms"
+    /// Under the code: "Islay · good for 5 minutes".
+    public static func codeCaption(name: String, minutes: Int) -> String {
+        "\(name) · good for \(minutes) minute\(minutes == 1 ? "" : "s")"
+    }
+    public static let scanHint = "Point the camera at your friend's code."
+    /// Drop anchor's VoiceOver hint. `pub` is its name.
+    public static func dropAnchorHint(_ pub: String) -> String { "Shows you at anchor at \(pub)." }
+    public static let weighAnchorHint = "Goes dark at once."
+    /// The report's category picker.
+    public static let reportAbout = "About"
+    /// Report and bring aboard in the demo, which sends nothing.
+    public static let demoSendsNothing = "The demo harbour sends nothing."
+    /// Settings' Demo harbour switch while you're showing: the demo would
+    /// put invented state in front of yours while yours stays live (a default).
+    public static let demoNeedsDark = "Go dark first. The demo can't stand in for you while you're showing."
+
     /// Every fixed line and a sample of each made one, for the tests that keep them clean.
     public static var all: [String] {
         let pub = "The Ship's Lantern"
@@ -379,7 +466,12 @@ public enum HarbourText {
                      endedNotThem, codeRanOut, crewFull, linkInvitation,
                      howItWorks, reportProblem, demoHarbour, leave, goDarkFooter, reportsFooter, leaveFooter, leaveConfirm,
                      leaveButton, stay, removeConfirm("Rona"), updateNeeded, reportPrompt, replyAddress, reportSent,
-                     held(until: "22:00"), heldForTheNight]
+                     held(until: "22:00"), heldForTheNight,
+                     notOpen, notOpenYet, notOpenYetJoin, cameraOff, waitingForScan, waitingForReply, leavePending,
+                     done, cancel, save, send, openSettings, switchOn, switchOff, switchHint, lanternHint,
+                     spokenDemo(spokenLantern(.dark, seenBy: .crew)), here, askingTheHarbour, harbourTerms,
+                     codeCaption(name: "Islay", minutes: 5), codeCaption(name: "Islay", minutes: 15), scanHint,
+                     dropAnchorHint(pub), weighAnchorHint, reportAbout, demoSendsNothing, demoNeedsDark]
         lines += joinFacts + howParagraphs
         if let grey { lines.append(tonight(grey)) }
         lines += [nil, .underWay, .anchored].map(position)
@@ -416,7 +508,7 @@ public enum HarbourText {
 
     /// Every reading the plate row can be asked for.
     public static var plateReadings: [TallyReading] {
-        var readings: [TallyReading] = [.nothingToReport, .waiting, .noWord, .uncharted]
+        var readings: [TallyReading] = [.nothingToReport, .waiting, .noWord, .uncharted, .notOpen]
         for a in AnchoredCount.allCases {
             for h in HeadingCount.allCases {
                 for r in [false, true] {

@@ -499,10 +499,13 @@ extension Text {
 /// its caps face, spaced by a fraction of its size.
 struct CapsLabel: ViewModifier {
     var style: Font.TextStyle
+    /// Below 1, the caps set smaller, letters and spacing together, so a row
+    /// of several words can shrink as one (the plate's harbour row).
+    var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
         content
-            .modifier(CapsFace(style: style))
+            .modifier(CapsFace(style: style, scale: scale))
             .textCase(.uppercase)
             // Engraved labels are secondary; past AX1 they crowd out what they label.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -513,20 +516,27 @@ struct CapsLabel: ViewModifier {
 /// spacing stops growing where the letters do.
 private struct CapsFace: ViewModifier {
     let style: Font.TextStyle
+    let scale: CGFloat
     /// The caps' size at the current text size.
     @ScaledMetric private var size: CGFloat
     @Environment(\.legibilityWeight) private var legibility
 
-    init(style: Font.TextStyle) {
+    init(style: Font.TextStyle, scale: CGFloat) {
         self.style = style
+        self.scale = scale
         _size = ScaledMetric(wrappedValue: TypeRole.size(of: style), relativeTo: style)
     }
 
     @ViewBuilder func body(content: Content) -> some View {
         if let faces = Typography.faces, let name = faces.capsFace(bolder: legibility == .bold) {
             content
-                .font(.custom(name, size: TypeRole.size(of: style), relativeTo: style))
-                .tracking(size * faces.capsTracking)
+                .font(.custom(name, size: TypeRole.size(of: style) * scale, relativeTo: style))
+                .tracking(size * faces.capsTracking * scale)
+        } else if scale < 1 {
+            // The style's size now, scaled: the same face, smaller.
+            content
+                .font(.system(size: size * scale, weight: .semibold).width(.expanded))
+                .tracking(1.4 * scale)
         } else {
             content
                 .font(.system(style, weight: .semibold).width(.expanded))
@@ -598,7 +608,9 @@ struct Balanced: Layout {
 }
 
 extension View {
-    func capsLabel(_ style: Font.TextStyle = .caption2) -> some View { modifier(CapsLabel(style: style)) }
+    func capsLabel(_ style: Font.TextStyle = .caption2, scale: CGFloat = 1) -> some View {
+        modifier(CapsLabel(style: style, scale: scale))
+    }
     func engraved() -> some View { modifier(Engraved()) }
     /// A role's face (`TypeRole`) on this view and the words in it.
     func typeface(_ role: TypeRole) -> some View { modifier(Typeface(role: role)) }
@@ -924,19 +936,32 @@ struct BrassButtonStyle: ButtonStyle {
     }
 }
 
-/// A quieter button: brass hairline on navy.
+/// A quieter button: brass hairline on navy. `compact` is the harbour
+/// sheet's row button (Steer for): its own width, in the subheadline serif.
 struct GhostButtonStyle: ButtonStyle {
+    var compact = false
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .typeface(.button(bold: false))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(Palette.brassLight)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 15)
-            .frame(maxWidth: .infinity)
-            .background(Capsule().strokeBorder(Palette.brass.opacity(0.6), lineWidth: 0.9))
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+        GhostButtonBody(configuration: configuration, compact: compact)
+    }
+
+    private struct GhostButtonBody: View {
+        let configuration: ButtonStyleConfiguration
+        let compact: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .typeface(compact ? .serif(.subheadline) : .button(bold: false))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Palette.brassLight)
+                .padding(.horizontal, compact ? 14 : 20)
+                .padding(.vertical, compact ? 8 : 15)
+                .frame(maxWidth: compact ? nil : .infinity)
+                .background(Capsule().strokeBorder(Palette.brass.opacity(0.6), lineWidth: 0.9))
+                .contentShape(Capsule())
+                .opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.45)
+        }
     }
 }
 
@@ -945,9 +970,12 @@ struct GhostButtonStyle: ButtonStyle {
 /// A switch's shoe: a flat brass block that slides in its slot, the same
 /// brass as the nameplate and the push buttons, in the room's light. Its lit
 /// edge faces the light and its shadow lies on the slot's floor away from it.
-/// Three engraved grip lines.
+/// Three engraved grip lines. The harbour's short toggles take a narrower
+/// shoe with one (`BrassToggle`).
 struct BrassShoe: View {
     static let size = CGSize(width: 88, height: 26)
+    var width: CGFloat = BrassShoe.size.width
+    var grips = 3
 
     @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
     @Environment(\.colorSchemeContrast) private var contrast
@@ -975,13 +1003,13 @@ struct BrassShoe: View {
                     y: shadow.height
                 )
             HStack(spacing: 3.8) {
-                ForEach(0..<3, id: \.self) { _ in
+                ForEach(0..<grips, id: \.self) { _ in
                     Rectangle().frame(width: 1.2, height: 12)
                 }
             }
             .engraved()
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: width, height: Self.size.height)
         .accessibilityHidden(true)
     }
 }

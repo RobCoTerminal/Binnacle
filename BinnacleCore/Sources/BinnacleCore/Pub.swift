@@ -20,6 +20,9 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
     /// `nextOpenTime`); nil when it was open, or the source doesn't know.
     public var opensAt: Date?
     public var source: Source
+    /// Apple's Place ID (`MKMapItem.identifier`, iOS 18), which the harbour
+    /// counts by. Nil for Google's pubs and the old JSON that predates it.
+    public var placeID: String?
 
     public init(
         id: String,
@@ -31,7 +34,8 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
         isOpen: Bool? = nil,
         closesAt: Date? = nil,
         opensAt: Date? = nil,
-        source: Source
+        source: Source,
+        placeID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -43,6 +47,7 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
         self.closesAt = closesAt
         self.opensAt = opensAt
         self.source = source
+        self.placeID = placeID
     }
 
     /// The pub as it stands at `now`, from hours charted earlier in the

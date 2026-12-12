@@ -19,6 +19,27 @@ enum DefaultsKey {
     static let passengerTermsAcceptedAt = "passengerTermsAcceptedAt"
     /// The keepsake sheet's last format, Story or Post.
     static let keepsakeFormat = "keepsakeFormat"
+
+    // The harbour (`HarbourVault`). Read only once someone has joined, apart
+    // from `harbourJoined` and `harbourLeavePending`, one read each at launch.
+    /// The `HarbourRules.consentVersion` joined under; 0 (registered) until someone joins.
+    static let harbourJoined = "harbour.joined"
+    static let harbourJoinedAt = "harbour.joinedAt"
+    /// A leave that couldn't reach the server is waiting in the Keychain.
+    static let harbourLeavePending = "harbour.leavePending"
+    /// Your state (`HarbourSelf`, with Seen by), saved settled: nothing in it outlasts 06:00.
+    static let harbourSelf = "harbour.self"
+    static let harbourCallsign = "harbour.callsign"
+    /// Your name for new crew, offered once at each bring-aboard.
+    static let harbourOfferedName = "harbour.offeredName"
+    /// `WriteBudget`, for the token in hand.
+    static let harbourBudget = "harbour.budget"
+    /// Until when the server may still hold a state from this phone: a go-dark
+    /// owed while offline is sent on the next activation, until then.
+    static let harbourServerHolds = "harbour.serverHolds"
+    static let harbourClosedUntil = "harbour.closedUntil"
+    /// The server's clock less the phone's, from a refused signed time.
+    static let harbourServerOffset = "harbour.serverOffset"
 }
 
 enum PlacesSource: String, CaseIterable, Identifiable {
@@ -38,6 +59,8 @@ enum Preferences {
             DefaultsKey.needle: NeedleMode.pub.rawValue,
             DefaultsKey.passage: PassageMode.foot.rawValue,
             DefaultsKey.passengerTerms: 0,
+            DefaultsKey.harbourJoined: 0,
+            DefaultsKey.harbourLeavePending: false,
         ])
     }
 
@@ -95,7 +118,9 @@ enum Preferences {
 /// the demo's share cards as PNGs to `Library/Caches/Cards/`; `-tour` (with `-demo`) knocks the
 /// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video;
 /// `-type now|a|b|c|suffix` (with `-demo`) sets the menus, the board, the plate and the card in one of
-/// the type study's pairings or the owner's Suffix Serif (`TypePairing`; `now`, the default, is today's type).
+/// the type study's pairings or the owner's Suffix Serif (`TypePairing`; `now`, the default, is today's type);
+/// `-harbour demo|riding` (with `-demo`) runs the demo harbour (`HarbourDemo`): joined and dark, or at
+/// anchor at The Ship's Lantern with the riding light up; never saved, and it sends nothing.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -112,11 +137,22 @@ enum LaunchOptions {
     static let exportCards = arguments.contains("-export-cards")
     /// With `-demo` only, never saved.
     static var typePairing: TypePairing? { isDemo ? value(after: "-type").flatMap(TypePairing.init(rawValue:)) : nil }
+    /// With `-demo` only, never saved.
+    static let harbour: HarbourLaunch? = isDemo ? value(after: "-harbour").flatMap(HarbourLaunch.init(rawValue:)) : nil
 
     private static func value(after flag: String) -> String? {
         guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
     }
+}
+
+/// `-harbour`'s values.
+enum HarbourLaunch: String {
+    /// Joined and dark: counts on the demo pubs, four crew, callsigns new each night.
+    case demo
+    /// As `demo`, at anchor at The Ship's Lantern, seen by crew and harbour,
+    /// with the riding light up and tonight's callsign "Grey Fulmar".
+    case riding
 }
 
 /// The log lives in Application Support as a small JSON file.
@@ -187,6 +223,37 @@ enum Keychain {
         var item = base
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    // The harbour's items: this device only, so a backup never restores
+    // them to another phone, and readable after the first unlock.
+
+    static func data(for account: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    /// Stores `data` on this device only, or deletes the item for nil.
+    static func setData(_ data: Data?, for account: String) {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(base as CFDictionary)
+        guard let data else { return }
+        var item = base
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(item as CFDictionary, nil)
     }
 }

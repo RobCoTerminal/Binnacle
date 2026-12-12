@@ -36,6 +36,10 @@ public enum HarbourSchedule {
     public static let hailSlow: TimeInterval = 10
     public static let hailFastFor: TimeInterval = 60
     public static let hailSpread: TimeInterval = 0.5
+    /// A change to your state (other than going dark, which goes at once)
+    /// waits this long for the next before it's written, so a switch thrown
+    /// back and forth costs one write (a default).
+    public static let writeCoalesce: TimeInterval = 1.5
 
     /// Where the app is, as far as looking goes.
     public enum Screen: Hashable, Sendable {
@@ -72,6 +76,26 @@ public enum HarbourSchedule {
         }
         let next = HarbourClock.stepStart(HarbourClock.seconds(last)) + HarbourClock.step
         return HarbourClock.date(next).addingTimeInterval(stepSpread * u)
+    }
+
+    /// The least time between two looks from the look loop, so it always
+    /// waits between them: a guard, never the pace.
+    public static let lookGap: TimeInterval = 1
+
+    /// When the look loop looks next, after a look (or a turn with nothing to
+    /// ask) at `now`: a retry's time while it's still ahead, otherwise the pace
+    /// after the last look (`nextLook`). A retry whose time has passed is spent
+    /// and never comes back, so a retry followed by nothing to ask can't keep
+    /// the loop turning; and it's never sooner than `lookGap` from now.
+    public static func nextLookDue(retryAt: Date?, lastLook: Date?, withCrew: Bool, darkLooks: Int, lowPower: Bool,
+                                   unit: Double, now: Date) -> Date {
+        let due: Date
+        if let retryAt, retryAt > now {
+            due = retryAt
+        } else {
+            due = nextLook(after: lastLook ?? now, withCrew: withCrew, darkLooks: darkLooks, lowPower: lowPower, unit: unit)
+        }
+        return max(due, now.addingTimeInterval(lookGap))
     }
 
     /// Whether to look on opening the compass or the sheet (or lifting the
@@ -136,6 +160,23 @@ public enum HarbourSchedule {
         let fast = Int(hailFastFor / hailFast)
         let slot = poll <= fast ? TimeInterval(poll) * hailFast : hailFastFor + TimeInterval(poll - fast) * hailSlow
         return slot - hailSpread + 2 * hailSpread * clampUnit(unit)
+    }
+
+    /// The poll to send after poll `poll`, `elapsed` seconds after the code
+    /// was shown: the first whose time is still ahead. Polls that fell due
+    /// meanwhile (a slow answer, a 429's wait, or time in the background) are
+    /// skipped, never sent one after another. Past the last, `hailPolls + 1`,
+    /// for which `hailPoll` answers nil.
+    public static func nextHailPoll(after poll: Int, elapsed: TimeInterval) -> Int {
+        let fast = Int(hailFastFor / hailFast)
+        var next = max(poll, 0) + 1
+        while next <= hailPolls {
+            let slot = next <= fast ? TimeInterval(next) * hailFast : hailFastFor + TimeInterval(next - fast) * hailSlow
+            // Its earliest time, jitter and all, is still ahead.
+            if slot - hailSpread > elapsed { return next }
+            next += 1
+        }
+        return hailPolls + 1
     }
 
     // MARK: Tokens

@@ -90,6 +90,41 @@ final class HarbourTextTests: XCTestCase {
         XCTAssertEqual(T.plateRow(.nothingToReport, crewAtAnchor: false).left, "Nothing to report")
         XCTAssertEqual(T.plateRow(.noWord, crewAtAnchor: false).left, "No word from the harbour")
         XCTAssertEqual(T.plateRow(.waiting, crewAtAnchor: false).left, "", "keeps its height, empty")
+        let notOpen = T.plateRow(.notOpen, crewAtAnchor: true)
+        XCTAssertEqual(notOpen.left, "The harbour isn't open yet")
+        XCTAssertNil(notOpen.right)
+        XCTAssertFalse(notOpen.ridingLight)
+        XCTAssertEqual(notOpen.spoken, "Harbour: not open yet.")
+        XCTAssertEqual(T.notOpenYet, "The harbour isn't open yet.")
+    }
+
+    func testThePlateRowsMarksReadWhatTheWordsCount() {
+        // The anchor only beside a count at anchor (or crew at anchor).
+        let few = T.plateRow(.tally(PlaceTally(anchored: .few, heading: .some, riding: true)), crewAtAnchor: false)
+        XCTAssertEqual(few.leftMark, .anchor)
+        XCTAssertNil(few.rightMark)
+        let crew = T.plateRow(.tally(PlaceTally(anchored: .few, heading: .some, riding: false)), crewAtAnchor: true)
+        XCTAssertEqual(crew.leftMark, .anchor)
+        XCTAssertEqual(crew.rightMark, .anchor, "the count at anchor moved right, with its anchor")
+        let crewOnlyThere = T.plateRow(.tally(PlaceTally(anchored: .nothing, heading: .some, riding: false)), crewAtAnchor: true)
+        XCTAssertEqual(crewOnlyThere.leftMark, .anchor)
+        XCTAssertNil(crewOnlyThere.rightMark, "no count at anchor on the right, so no anchor there")
+        XCTAssertEqual(T.plateRow(.waiting, crewAtAnchor: true).leftMark, .anchor)
+        // Heading in on the left gets its own mark.
+        let heading = T.plateRow(.tally(PlaceTally(anchored: .nothing, heading: .several, riding: false)), crewAtAnchor: false)
+        XCTAssertEqual(heading.left, "Several heading in")
+        XCTAssertEqual(heading.leftMark, .headingIn)
+        // Lines about the harbour itself carry none.
+        for reading in [TallyReading.nothingToReport, .noWord, .uncharted, .notOpen, .tally(.nothing)] {
+            let row = T.plateRow(reading, crewAtAnchor: false)
+            XCTAssertNil(row.leftMark, row.left)
+            XCTAssertNil(row.rightMark, row.left)
+        }
+        // A lit pub with nobody heading in: no right words, and the riding light still ends the row.
+        let lit = T.plateRow(.tally(PlaceTally(anchored: .few, heading: .nothing, riding: true)), crewAtAnchor: false)
+        XCTAssertNil(lit.right)
+        XCTAssertTrue(lit.ridingLight)
+        XCTAssertEqual(lit.spoken, "Harbour: a few at anchor, a riding light.")
     }
 
     func testEveryStateHasAVoiceOverSentence() {
@@ -142,6 +177,15 @@ final class HarbourTextTests: XCTestCase {
         XCTAssertEqual(T.joinFacts.count, 4)
         XCTAssertEqual(HarbourAPI.ReportCategory.allCases.map(T.reportCategory),
                        ["Someone in my crew", "Someone I think is under 18", "A safety worry", "Something else"])
+    }
+
+    func testTheScreensWords() {
+        // The join card opens the terms from these words in the consent line.
+        XCTAssertTrue(T.consentLine.contains(T.harbourTerms))
+        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 5), "Islay · good for 5 minutes")
+        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 1), "Islay · good for 1 minute")
+        XCTAssertEqual(T.spokenDemo(T.spokenLantern(.dark, seenBy: .crew)), "Demo. Harbour. You're dark.")
+        XCTAssertTrue(T.spokenDemo("Harbour: nothing to report.").hasSuffix("."))
     }
 
     func testEveryLineIsTidy() {

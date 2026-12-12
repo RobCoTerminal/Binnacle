@@ -73,7 +73,7 @@ Logs are off (`[observability] enabled = false`), and the Worker never logs a re
 | `ATTEST` | Variable | `off` (the starter build's install keys only), `optional` (either), `required` (App Attest only) |
 | `APP_ID` | Variable | `<team ID>.<bundle ID>`, once both exist. App Attest checks it, and it makes `/.well-known/apple-app-site-association` for the bring-aboard links |
 | `ATTEST_ENV` | Variable | `production`, or `development` for keys from Xcode debug builds |
-| `MIN_CLIENT` | Variable | The lowest app build allowed; older builds get 426 "Update Binnacle". `0` allows any |
+| `MIN_CLIENT` | Variable | The lowest app build allowed; older builds get 426 "Update Binnacle" on everything but going dark (`DELETE /v1/mooring`) and leaving. `0` allows any |
 | `CLOSED` | Variable | `true` closes the harbour: every call but Leave answers 503, and the app reads "No word from the harbour" |
 
 Variables can be changed in the dashboard (Workers → binnacle-harbour → Settings → Variables) or in `wrangler.toml` and deployed again.

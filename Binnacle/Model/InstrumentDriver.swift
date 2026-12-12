@@ -40,6 +40,25 @@ final class InstrumentDriver {
     /// only the resting pose. Set by the screens.
     @ObservationIgnored var calm = false
 
+    /// The riding light's stand view (docs/social.md): set by the harbour
+    /// while the light is up, the compass is on screen and the scene is
+    /// active. Until then the only stand work a frame does is reading this.
+    @ObservationIgnored var standArmed = false {
+        didSet {
+            // The hand's push is read only while the detector runs.
+            if standArmed != oldValue { MotionSensor.shared.wantsAcceleration = standArmed }
+            guard !standArmed, oldValue else { return }
+            stand = HarbourStand()
+            standShowing = false
+        }
+    }
+    /// Told when the phone has lain face up and still for 3 s, and when it's
+    /// lifted: the harbour shows the stand view and keeps the screen awake.
+    @ObservationIgnored var onStandChanged: ((Bool) -> Void)?
+    @ObservationIgnored private var stand = HarbourStand()
+    /// The stand view shows: the lamp is turned up and the pace is the stand's.
+    @ObservationIgnored private var standShowing = false
+
     /// How weathered the compass is. An old one has a small bubble under its glass.
     var patina: Double {
         get { patinaLevel }
@@ -154,6 +173,7 @@ final class InstrumentDriver {
         var headingIsTrue = false
         var gravity: Vector3?
         var rotation: Vector3?
+        var shake = 0.0
         if demo {
             MotionSensor.shared.stop()
             let t = Demo.clock
@@ -167,6 +187,7 @@ final class InstrumentDriver {
             if let reading {
                 heldGravity = reading.gravity
                 rotation = reading.rotationRate
+                if standArmed { shake = reading.userAcceleration.length }
             }
             gravity = heldGravity
             if let reading, let north = reading.heading {
@@ -186,8 +207,22 @@ final class InstrumentDriver {
             bearing = fixedBearing
         }
 
+        // The stand view: comparisons only (`HarbourStand.feed`), and only
+        // while the harbour has armed it.
+        if standArmed, let gravity {
+            let showing = stand.feed(gravity: gravity, shake: shake, at: Date(timeIntervalSinceReferenceDate: time),
+                                     ridingLightUp: true, sceneActive: true)
+            if showing != standShowing {
+                standShowing = showing
+                onStandChanged?(showing)
+            }
+        }
+
         // Eyes adapt: a second to a darker light, half a second to a brighter one.
-        let target = skyLighting(at: time, model: model)
+        var target = skyLighting(at: time, model: model)
+        // The stand view turns the binnacle lamp up, so the compass glows on
+        // the table; the eye's adaptation is how it rises.
+        if standShowing { target.lamp = max(target.lamp, HarbourStand.lampLevel) }
         let lit: Lighting
         if let current = lighting {
             let tau = Self.brightness(target) < Self.brightness(current) ? 1.0 : 0.5
@@ -294,7 +329,7 @@ final class InstrumentDriver {
     private func setPace(atRest: Bool, steady: Bool, at time: CFTimeInterval, sensing: Bool) {
         let resting = Self.held(atRest, since: &restingSince, for: 0.75, at: time)
         let drifting = Self.held(steady, since: &steadySince, for: 0.3, at: time)
-        if sensing { MotionSensor.shared.setResting(resting) }
+        if sensing { MotionSensor.shared.setResting(resting, stand: standShowing) }
         if throttleCheckedAt.map({ time - $0 >= 1 }) ?? true {
             let info = ProcessInfo.processInfo
             let heat = info.thermalState
@@ -302,7 +337,9 @@ final class InstrumentDriver {
             throttleCheckedAt = time
         }
         let wanted: Pace
-        if resting {
+        if standShowing {
+            wanted = .stand
+        } else if resting {
             wanted = .resting
         } else if throttled {
             wanted = .capped
@@ -382,9 +419,11 @@ final class InstrumentDriver {
 
     // MARK: The display link
 
-    /// How often the display link fires.
+    /// How often the display link fires. `stand` is the riding light's stand
+    /// view, the phone lying still on a table: its lowest rate (a default,
+    /// to measure on a phone).
     private enum Pace {
-        case moving, steady, capped, resting
+        case moving, steady, capped, resting, stand
 
         var range: CAFrameRateRange {
             switch self {
@@ -392,6 +431,7 @@ final class InstrumentDriver {
             case .steady: return CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
             case .capped: return CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
             case .resting: return CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+            case .stand: return CAFrameRateRange(minimum: 10, maximum: 15, preferred: 10)
             }
         }
     }

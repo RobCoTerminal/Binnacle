@@ -70,8 +70,10 @@ export function makeWorker(deps = {}) {
       if (!handler) throw fail(405, 'method_not_allowed');
 
       // Leaving always goes through: whatever the build, and while closed.
+      // Going dark goes through whatever the build, so a phone told to update
+      // can still hide at once instead of showing until its state lapses.
       if (handler !== leave) {
-        checkClient(request, env);
+        if (handler !== unmoor) checkClient(request, env);
         if (env.CLOSED === 'true') throw fail(503, 'harbour_closed', { retryAfter: 3600 });
       }
 

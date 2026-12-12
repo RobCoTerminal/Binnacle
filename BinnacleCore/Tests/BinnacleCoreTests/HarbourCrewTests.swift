@@ -106,6 +106,22 @@ final class HarbourPairingTests: XCTestCase {
         XCTAssertNotEqual(m, HarbourCrypto.tagMessage(senderKey: [1, 2, 3], night: "2026-12-12"))
         XCTAssertNotEqual(HarbourCrypto.pairKeyInfo, HarbourCrypto.wordsInfo)
     }
+
+    func testThePairKeysInfoPutsTheOpenerFirst() {
+        let a = [UInt8](repeating: 1, count: 32), b = [UInt8](repeating: 2, count: 32)
+        XCTAssertEqual(HarbourCrypto.pairInfo(opener: a, asker: b), Array("binnacle crew v1".utf8) + a + b)
+        XCTAssertNotEqual(HarbourCrypto.pairInfo(opener: a, asker: b), HarbourCrypto.pairInfo(opener: b, asker: a))
+    }
+
+    func testSealedBoxesAuthenticateWhereTheyBelong() {
+        let tag = [UInt8](0..<16), slot = [UInt8](repeating: 9, count: 16)
+        XCTAssertEqual(HarbourCrypto.noteContext(tag: tag), Array("binnacle note v1".utf8) + [0] + tag)
+        XCTAssertEqual(HarbourCrypto.aboardContext(slot: slot, part: .ask), Array("binnacle aboard v1".utf8) + [0] + slot + [0] + Array("ask".utf8))
+        let parts = HarbourCrypto.AboardPart.allCases.map { HarbourCrypto.aboardContext(slot: slot, part: $0) }
+        XCTAssertEqual(Set(parts).count, 3, "a box can't pass as another part")
+        XCTAssertNotEqual(HarbourCrypto.aboardContext(slot: slot, part: .reply), HarbourCrypto.aboardContext(slot: tag, part: .reply))
+        XCTAssertNotEqual(HarbourCrypto.noteContext(tag: tag), HarbourCrypto.noteContext(tag: slot))
+    }
 }
 
 final class HarbourNoteTests: XCTestCase {

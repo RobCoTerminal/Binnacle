@@ -146,3 +146,108 @@ public enum BoardThrow {
         (frequency * frequency, 2 * (calm ? calmDamping : damping) * frequency)
     }
 }
+
+/// The harbour sheet's three-position switch (Dark · Under way · At anchor):
+/// one shoe in one slot with three stops, and an over-centre detent between
+/// each pair, each following `ThrowSwitch`'s law: it gives way at half the
+/// gap, the shoe takes `ThrowSwitch.give` of the finger's travel before it
+/// does, rebounds `ThrowSwitch.bounce` off a stop, and has the same
+/// hysteresis. A haptic plays at each detent passed, but the app changes the
+/// model only when the throw settles (the finger lifts, or a tap's throw
+/// ends), so a throw from Dark straight to At anchor is one change, never
+/// Under way on the way.
+public enum ThreeWayThrow {
+    /// The stations' stops, as shares of the shoe's travel, first to last.
+    public static let stops: [Double] = [0, 0.5, 1]
+    /// The distance between neighbouring stops.
+    public static let gap = 0.5
+    public static var last: Int { stops.count - 1 }
+
+    /// A station's stop; a station out of range is held to the nearest end.
+    public static func stop(_ station: Int) -> Double { stops[min(max(station, 0), last)] }
+
+    /// One drag on the switch. The finger's travel is a share of the shoe's
+    /// whole travel (first stop to last), positive toward the last station.
+    public struct Drag: Sendable {
+        public let start: Int
+        /// The station the shoe is held at now.
+        public private(set) var station: Int
+        /// Which way the last detent was passed: +1 toward the last station,
+        /// −1 back, 0 before any. A detent just passed is harder to pass back
+        /// (`ThrowSwitch.returnPoint`), so a finger resting on it can't chatter.
+        private var lastStep = 0
+
+        public init(from start: Int) {
+            let s = min(max(start, 0), ThreeWayThrow.last)
+            self.start = s
+            station = s
+        }
+
+        /// Where the shoe goes, and how many detents it passed this time
+        /// (a haptic for each). A fast drag can pass two at once.
+        public mutating func move(fingerTravel travel: Double) -> (position: Double, detents: Int) {
+            let finger = ThreeWayThrow.stop(start) + travel
+            let fresh = ThrowSwitch.breakaway
+            let back = 1 - ThrowSwitch.returnPoint
+            var passed = 0
+            while true {
+                let u = (finger - ThreeWayThrow.stop(station)) / ThreeWayThrow.gap
+                if station < ThreeWayThrow.last, lastStep == -1 ? u > back : u >= fresh {
+                    station += 1
+                    lastStep = 1
+                    passed += 1
+                } else if station > 0, lastStep == 1 ? u < -back : u <= -fresh {
+                    station -= 1
+                    lastStep = -1
+                    passed += 1
+                } else {
+                    break
+                }
+            }
+            let u = (finger - ThreeWayThrow.stop(station)) / ThreeWayThrow.gap
+            // Once over a detent the shoe stays at its stop while the finger
+            // drifts back toward it, as `ThrowSwitch` holds it over.
+            var lean = lastStep == 1 ? max(0, u) : lastStep == -1 ? min(0, u) : u
+            // Pushed against an end stop it barely moves.
+            if station == 0 { lean = max(-0.02, lean) }
+            if station == ThreeWayThrow.last { lean = min(0.02, lean) }
+            return (ThreeWayThrow.stop(station) + lean * ThrowSwitch.give * ThreeWayThrow.gap, passed)
+        }
+    }
+
+    /// One step of a tap's throw: run `duration` seconds to `position` (an
+    /// absolute share of the travel) with `curve`; `detent` is a haptic at its end.
+    public struct Step: Hashable, Sendable {
+        public var duration: Double
+        public var position: Double
+        public var curve: ThrowSwitch.Step.Curve
+        public var detent: Bool
+    }
+
+    /// How long the shoe takes to run through the middle station on a throw
+    /// across both gaps, from the first detent to loading the second.
+    public static let runThrough = 0.12
+
+    /// A tap's throw from one station to another: each gap as `ThrowSwitch`'s
+    /// tap, the first detent's give, the run through, the second detent's
+    /// give, the stop and its rebound (none under Reduce Motion). Empty when
+    /// `from == to`.
+    public static func tapSteps(from: Int, to: Int, calm: Bool) -> [Step] {
+        let a = min(max(from, 0), last), b = min(max(to, 0), last)
+        guard a != b else { return [] }
+        let d: Double = b > a ? 1 : -1
+        let base = ThrowSwitch.tapSteps(calm: calm)
+        // The last gap's steps after its detent, onto that gap.
+        let lastGapFrom = stop(b) - d * gap
+        let tail = base.dropFirst().map {
+            Step(duration: $0.duration, position: lastGapFrom + d * gap * $0.position, curve: $0.curve, detent: false)
+        }
+        let first = Step(duration: base[0].duration, position: stop(a) + d * gap * ThrowSwitch.loaded,
+                         curve: base[0].curve, detent: true)
+        if abs(b - a) == 1 { return [first] + tail }
+        // Across both gaps: on through the middle station to load the second detent.
+        let middle = Step(duration: runThrough, position: lastGapFrom + d * gap * ThrowSwitch.loaded,
+                          curve: .linear, detent: true)
+        return [first, middle] + tail
+    }
+}

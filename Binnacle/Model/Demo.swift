@@ -32,7 +32,8 @@ enum Demo {
                 ratingCount: reviews,
                 isOpen: true,
                 closesAt: lastOrders,
-                source: .googlePlaces
+                source: .googlePlaces,
+                placeID: placeIDs["demo:" + id]
             )
         }
         return [
@@ -43,6 +44,16 @@ enum Demo {
             pub("kelpie", "The Kelpie", north: 900, east: 640, rating: 4.7, reviews: 95),
         ]
     }
+
+    /// Invented Apple Place IDs for the demo's pubs (`HarbourAPI.isPlaceID`),
+    /// so the demo harbour can count them and crew can steer for them.
+    static let placeIDs: [String: String] = [
+        "demo:lantern": "I63802885C8189B2B",
+        "demo:customs": "I5F1E0A7C2B9D4411",
+        "demo:harbour": "I0A4B7C2D9E3F6158",
+        "demo:anchor": "I7E2C5A9B1D4F8036",
+        "demo:kelpie": "I3D9F1B6E8A2C5047",
+    ]
 
     /// The demo's road detours, for its stand-in routes by road. In the invented
     /// town the Ship's Lantern is over a footbridge, so the road goes the long
@@ -57,14 +68,22 @@ enum Demo {
     /// Seconds since the demo began.
     static var clock: Double { Date().timeIntervalSince(epoch) }
 
-    /// Sways around the bearing to the first pub so the needle has something to do.
+    /// Sways around the bearing to the first pub so the needle has something
+    /// to do; still while the phone lies face up (`liesFaceUp`).
     static func heading(at t: Double) -> Double {
-        34 + 16 * sin(t * 0.45) + 3 * sin(t * 1.9)
+        if liesFaceUp { return 34 }
+        return 34 + 16 * sin(t * 0.45) + 3 * sin(t * 1.9)
     }
 
+    /// `-screen riding-light`: the phone laid face up and still on the table,
+    /// for the riding light's stand view (`HarbourStand`).
+    static let liesFaceUp = LaunchOptions.isDemo && LaunchOptions.screen == "riding-light"
+
     /// Core Motion's gravity for a phone held to read, tipped about 38° and
-    /// swaying a little in the hand, so the light and the bubble move as they would.
+    /// swaying a little in the hand, so the light and the bubble move as they
+    /// would; or lying face up on a table, quite still.
     static func gravity(at t: Double) -> Vector3 {
+        if liesFaceUp { return Vector3(0, 0, -1) }
         let rad = Double.pi / 180
         let pitch = (38 + 4 * sin(0.37 * t) + 1.2 * sin(1.3 * t)) * rad
         let roll = (3 * sin(0.29 * t + 1) + 0.8 * sin(1.7 * t)) * rad

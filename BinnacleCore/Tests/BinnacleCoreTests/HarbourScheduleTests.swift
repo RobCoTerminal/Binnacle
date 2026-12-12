@@ -115,6 +115,50 @@ final class HarbourScheduleTests: XCTestCase {
         XCTAssertEqual(firstMinute.count, 20)
     }
 
+    func testMissedPollsAreSkippedNotSentInABurst() {
+        // In step: each poll is followed by the next.
+        XCTAssertEqual(S.nextHailPoll(after: 1, elapsed: 3.2), 2)
+        XCTAssertEqual(S.nextHailPoll(after: 20, elapsed: 60.4), 21)
+        // Away from 10 s to 130 s: one poll on return, then the first still ahead.
+        let back = S.nextHailPoll(after: 3, elapsed: 130)
+        XCTAssertEqual(back, 28, "the poll due at 140 s")
+        XCTAssertGreaterThan(S.hailPoll(back, unit: 0)!, 130)
+        // A 429's wait is honoured by asking from when it ends.
+        XCTAssertEqual(S.nextHailPoll(after: 5, elapsed: 15 + 20), 12)
+        // Past the last, nothing.
+        XCTAssertEqual(S.nextHailPoll(after: 30, elapsed: 400), S.hailPolls + 1)
+        XCTAssertNil(S.hailPoll(S.nextHailPoll(after: 44, elapsed: 0), unit: 0.5))
+        // Whatever the jitter, the next poll is always ahead of `elapsed`.
+        var rng = SeededRandom(seed: 9)
+        for _ in 0..<500 {
+            let elapsed = rng.unit() * 310
+            let after = Int(rng.unit() * 44)
+            let next = S.nextHailPoll(after: after, elapsed: elapsed)
+            XCTAssertGreaterThan(next, after)
+            if let t = S.hailPoll(next, unit: rng.unit()) { XCTAssertGreaterThan(t, elapsed) }
+        }
+    }
+
+    func testASpentRetryNeverKeepsTheLookLoopTurning() {
+        // A retry still ahead is when to look.
+        let retry = t0.addingTimeInterval(30)
+        XCTAssertEqual(S.nextLookDue(retryAt: retry, lastLook: t0, withCrew: false, darkLooks: 0, lowPower: false, unit: 0.5, now: t0), retry)
+        // Retry passed and nothing to ask (the look was skipped at `now`): the pace, from now.
+        let now = t0.addingTimeInterval(45)
+        let due = S.nextLookDue(retryAt: retry, lastLook: now, withCrew: true, darkLooks: 0, lowPower: false, unit: 0, now: now)
+        XCTAssertEqual(due, now.addingTimeInterval(90))
+        // Never no wait at all, whatever it's given.
+        var rng = SeededRandom(seed: 11)
+        for _ in 0..<500 {
+            let now = t0.addingTimeInterval(rng.unit() * 3600)
+            let retryAt: Date? = rng.unit() < 0.5 ? now.addingTimeInterval(rng.unit() * 600 - 300) : nil
+            let lastLook: Date? = rng.unit() < 0.8 ? now.addingTimeInterval(-rng.unit() * 7200) : nil
+            let due = S.nextLookDue(retryAt: retryAt, lastLook: lastLook, withCrew: rng.unit() < 0.5, darkLooks: Int(rng.unit() * 5),
+                                    lowPower: rng.unit() < 0.5, unit: rng.unit(), now: now)
+            XCTAssertGreaterThanOrEqual(due.timeIntervalSince(now), S.lookGap)
+        }
+    }
+
     func testTokens() {
         let zone = HarbourFixtures.london
         let evening = HarbourFixtures.local(2026, 12, 11, 20)

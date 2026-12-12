@@ -133,14 +133,19 @@ test('CLOSED closes the harbour but never stops leaving', async () => {
   assert.equal((await p.leave()).status, 204);
 });
 
-test('builds below MIN_CLIENT get 426, except to leave', async () => {
+test('builds below MIN_CLIENT get 426, except to go dark or leave', async () => {
   const h = harbour();
   const p = await h.phone();
+  assert.equal((await p.anchor()).status, 200);
   h.env.MIN_CLIENT = '200';
   const r = await p.look({});
   assert.equal(r.status, 426);
   assert.equal(r.body.error, 'upgrade');
+  assert.equal((await p.anchor()).status, 426, 'no new state from an old build');
   const newer = await h.request('POST', '/v1/look', { token: p.token, body: {}, headers: { 'Binnacle-Client': '2.0 (200)' } });
   assert.equal(newer.status, 200);
+  // An old build can still hide at once.
+  assert.equal((await p.dark()).status, 204);
+  assert.equal(h.d1.rows('mooring')[0].state, 0, 'dark on the server');
   assert.equal((await p.leave()).status, 204);
 });

@@ -93,6 +93,9 @@ public enum TallyReading: Hashable, Sendable {
     case noWord
     /// The pub has no Apple Place ID, so the harbour can't count it.
     case uncharted
+    /// The harbour's server isn't there yet (the app still has the
+    /// placeholder address), so nothing is asked and nothing is known.
+    case notOpen
 }
 
 /// One square's answer, as of a step.

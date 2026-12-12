@@ -36,6 +36,37 @@ public enum HarbourCrypto {
         m += night.utf8
         return m
     }
+
+    /// HKDF's info for the pair key: `pairKeyInfo`, then the public key of
+    /// the phone that showed the code or made the link (A), then the one that
+    /// scanned it (B). Both phones put them in this order.
+    public static func pairInfo(opener: [UInt8], asker: [UInt8]) -> [UInt8] {
+        pairKeyInfo + opener + asker
+    }
+
+    /// What a crew note's sealed box authenticates besides its contents
+    /// (ChaChaPoly's additional data): its own label, a zero byte and the
+    /// tag it's filed under, so a box can't be replayed under another tag.
+    public static func noteContext(tag: [UInt8]) -> [UInt8] {
+        Array("binnacle note v1".utf8) + [0] + tag
+    }
+
+    /// The three sealed boxes of a bring-aboard exchange.
+    public enum AboardPart: String, CaseIterable, Sendable {
+        /// B's offered name, with B's key.
+        case ask
+        /// A's offered name and answer.
+        case reply
+        /// B's answer.
+        case confirm
+    }
+
+    /// What a bring-aboard box authenticates: its label, a zero byte, the
+    /// slot, a zero byte and the part, so a box can't be moved to another
+    /// slot or passed off as another part of the exchange.
+    public static func aboardContext(slot: [UInt8], part: AboardPart) -> [UInt8] {
+        Array("binnacle aboard v1".utf8) + [0] + slot + [0] + Array(part.rawValue.utf8)
+    }
 }
 
 // MARK: - The three words

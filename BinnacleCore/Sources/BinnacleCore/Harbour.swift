@@ -72,6 +72,14 @@ public enum HarbourRules {
     /// A report's text and reply address, characters.
     public static let reportTextLimit = 2000
     public static let replyToLimit = 254
+
+    // MARK: Consent
+
+    /// What joining agrees to, by version: the join card's facts and the
+    /// Harbour terms. Raise it when they change in a way someone should
+    /// agree to again; a phone that joined under an older version is put
+    /// behind the join card again. 0 means not joined.
+    public static let consentVersion = 1
 }
 
 // MARK: - Clock
@@ -224,6 +232,14 @@ public struct HarbourPub: Codable, Hashable, Sendable {
     }
 
     public var square: HarbourSquare { HarbourSquare(pub: self) }
+
+    /// A charted pub as the harbour knows it, or nil when it has no Apple
+    /// Place ID the API would take (Google's pubs, or one Apple gave none):
+    /// the harbour can't count it, anchor at it or name it to crew.
+    public init?(_ pub: Pub) {
+        guard let place = pub.placeID, HarbourAPI.isPlaceID(place) else { return nil }
+        self.init(place: place, name: pub.name, coordinate: pub.coordinate)
+    }
 }
 
 /// Under way to a pub, or at anchor at one. Dark is having neither. The raw
@@ -499,6 +515,15 @@ public struct HarbourStand: Hashable, Sendable {
     /// Still means user acceleration under this, g; more than `liftShake` ends it.
     public static let stillShake = 0.04
     public static let liftShake = 0.15
+    /// The cosines of `flatTilt` and `liftTilt`, worked out once, so `feed`
+    /// compares gravity's z with them instead of taking an arccosine every
+    /// frame. Cosine falls as the tilt grows, so the comparisons turn round.
+    static let flatCosine = cos(flatTilt * .pi / 180)
+    static let liftCosine = cos(liftTilt * .pi / 180)
+    /// The binnacle lamp while the stand view shows, on `Lighting.lamp`'s
+    /// scale (1 is the lamp at night): turned up so the compass glows on the
+    /// table. A default, to be tuned from the stand view's CI shot.
+    public static let lampLevel = 1.5
 
     /// When the phone came to rest face up, if it's resting.
     public private(set) var restingSince: Date?
@@ -520,20 +545,23 @@ public struct HarbourStand: Hashable, Sendable {
     /// or a jolt past `liftShake`) returns to the compass at once.
     @discardableResult
     public mutating func feed(gravity: Vector3, shake: Double, at now: Date, ridingLightUp: Bool, sceneActive: Bool) -> Bool {
-        let tilt = Self.tilt(gravity: gravity)
         guard ridingLightUp, sceneActive else {
             restingSince = nil
             isShowing = false
             return false
         }
+        // The cosine of the tilt, as `tilt(gravity:)` reads it: comparisons
+        // only, with no arccosine.
+        let l = gravity.length
+        let up = l > 1e-6 ? -gravity.z / l : 0
         if isShowing {
-            if tilt > Self.liftTilt || shake > Self.liftShake {
+            if up < Self.liftCosine || shake > Self.liftShake {
                 isShowing = false
                 restingSince = nil
             }
             return isShowing
         }
-        if tilt <= Self.flatTilt && shake <= Self.stillShake {
+        if up >= Self.flatCosine && shake <= Self.stillShake {
             let since = restingSince ?? now
             restingSince = since
             isShowing = now.timeIntervalSince(since) >= Self.settle

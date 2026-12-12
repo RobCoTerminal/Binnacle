@@ -404,4 +404,55 @@ final class HarbourStandTests: XCTestCase {
         XCTAssertEqual(HarbourStand.tilt(gravity: flat), 0, accuracy: 1e-9)
         XCTAssertEqual(HarbourStand.tilt(gravity: Vector3(0, -1, 0)), 90, accuracy: 1e-9)
     }
+
+    /// `feed` compares cosines rather than taking an arccosine each frame;
+    /// it must decide as the tilt in degrees would.
+    func testTheCosineComparisonsMatchTheTilt() {
+        var rng = SeededRandom(seed: 12)
+        for _ in 0..<5000 {
+            let g = Vector3(Double.random(in: -1...1, using: &rng), Double.random(in: -1...1, using: &rng),
+                            Double.random(in: -1.2...0.2, using: &rng))
+            let tilt = HarbourStand.tilt(gravity: g)
+            // Clear of the edges by a hair, where rounding could tip either way.
+            guard abs(tilt - HarbourStand.flatTilt) > 1e-6, abs(tilt - HarbourStand.liftTilt) > 1e-6 else { continue }
+            let l = g.length
+            let up = l > 1e-6 ? -g.z / l : 0
+            XCTAssertEqual(up >= HarbourStand.flatCosine, tilt <= HarbourStand.flatTilt, "\(g)")
+            XCTAssertEqual(up < HarbourStand.liftCosine, tilt > HarbourStand.liftTilt, "\(g)")
+        }
+        // A face-up phone settles and a tilt past 25° lifts it, through `feed`.
+        var stand = HarbourStand()
+        _ = feed(&stand, Vector3(sin(11 * .pi / 180), 0, -cos(11 * .pi / 180)), at: 0)
+        XCTAssertTrue(feed(&stand, Vector3(sin(11 * .pi / 180), 0, -cos(11 * .pi / 180)), at: 3), "11° is face up")
+        XCTAssertTrue(feed(&stand, Vector3(sin(24 * .pi / 180), 0, -cos(24 * .pi / 180)), at: 4), "24° holds")
+        XCTAssertFalse(feed(&stand, Vector3(sin(26 * .pi / 180), 0, -cos(26 * .pi / 180)), at: 5), "26° lifts it")
+        XCTAssertFalse(feed(&stand, Vector3(sin(13 * .pi / 180), 0, -cos(13 * .pi / 180)), at: 6))
+        XCTAssertFalse(feed(&stand, Vector3(sin(13 * .pi / 180), 0, -cos(13 * .pi / 180)), at: 10), "13° isn't face up")
+        XCTAssertFalse(feed(&stand, .zero, at: 11), "no gravity reads as upright")
+    }
+
+    func testTheLampIsTurnedUp() {
+        XCTAssertGreaterThan(HarbourStand.lampLevel, 1, "brighter than the lamp at night")
+    }
+}
+
+final class HarbourPubTests: XCTestCase {
+    func testOldPubsDecodeWithoutAPlaceID() throws {
+        let old = #"{"id":"apple:x","name":"The Ship","coordinate":{"latitude":55.9,"longitude":-3.1},"source":"appleMaps"}"#
+        let pub = try JSONDecoder().decode(Pub.self, from: Data(old.utf8))
+        XCTAssertNil(pub.placeID)
+        XCTAssertNil(HarbourPub(pub), "no Place ID, so the harbour can't count it")
+        var placed = pub
+        placed.placeID = "I63802885C8189B2B"
+        let back = try JSONDecoder().decode(Pub.self, from: JSONEncoder().encode(placed))
+        XCTAssertEqual(back, placed)
+        XCTAssertEqual(HarbourPub(placed), HarbourPub(place: "I63802885C8189B2B", name: "The Ship", coordinate: pub.coordinate))
+        placed.placeID = "not a place id"
+        XCTAssertNil(HarbourPub(placed), "only what the API would take")
+    }
+
+    func testConsentAndCoalescing() {
+        XCTAssertGreaterThanOrEqual(HarbourRules.consentVersion, 1, "0 means not joined")
+        XCTAssertEqual(HarbourSchedule.writeCoalesce, 1.5)
+    }
 }

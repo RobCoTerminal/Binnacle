@@ -5,8 +5,10 @@ import BinnacleCore
 struct CompassScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(InstrumentDriver.self) private var instrument: InstrumentDriver?
+    @Environment(HarbourModel.self) private var harbour: HarbourModel?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(DefaultsKey.distanceStyle) private var distanceStyle: DistanceStyle = .nautical
     @State private var showLogbook = false
     @State private var showSettings = false
@@ -16,10 +18,24 @@ struct CompassScreen: View {
     @State private var showSpecimens = false
     /// The open board reaches the status line (on the SE).
     @State private var statusCovered = false
+    /// Where the harbour sheet opens: at the top, at You, or with bring
+    /// aboard over it (the last two for `-screen harbour-you` and `bring-aboard`).
+    @State private var harbourOpening: HarbourSheet.Opening = .top
     @ScaledMetric(relativeTo: .headline) private var arrivalMetric: CGFloat = 64
 
     /// Room for Log arrival: 52 pt with 6 above and below, up to 84 at the largest sizes.
-    private var arrivalHeight: CGFloat { min(84, max(64, arrivalMetric)) }
+    /// Once you've joined the harbour, from xLarge up, room for two rows
+    /// (Log arrival over Drop anchor) whether or not you're at a pub, so
+    /// arriving never moves the plate (a default).
+    private var arrivalHeight: CGFloat {
+        let one = min(84, max(64, arrivalMetric))
+        return anchorStacks ? 2 * one - 2 : one
+    }
+    /// Drop anchor goes under Log arrival rather than beside it: from xLarge
+    /// up, where side by side their labels would wrap on the SE and soon
+    /// after on the larger phones (a default; the owner can trade it for a
+    /// bigger dial at those sizes).
+    private var anchorStacks: Bool { typeSize >= .xLarge && harbour?.isActive == true }
     /// The shut board's lip, kept clear under the arrival area. It stays 44 pt
     /// at every text size: its words are caps labels, which stop growing at
     /// AX1, and they fit its 36 pt band there. Any more would come out of the
@@ -56,6 +72,7 @@ struct CompassScreen: View {
                 sounding: model.surveyProgress,
                 // Read only when it's shown, so walking doesn't redraw the screen for it.
                 soundRadius: model.search == .empty ? AppModel.distanceText(model.surveyReadout.soundRadius, style: distanceStyle) : "",
+                harbour: plateHarbour,
                 onPrevious: { model.cycleTarget(-1) },
                 onNext: { model.cycleTarget(1) }
             )
@@ -84,11 +101,18 @@ struct CompassScreen: View {
             }
         }
         .overlay { passengerOrder }
+        .overlay { joinCard }
         .sheet(isPresented: $showLogbook) {
             LogbookView().environment(model)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView().environment(model)
+            SettingsView().environment(model).environment(harbour)
+        }
+        .sheet(isPresented: harbourSheetUp, onDismiss: { harbourOpening = .top }) {
+            HarbourSheet(opening: harbourOpening)
+                .environment(harbour)
+                .environment(model)
+                .environment(instrument)
         }
         .sheet(item: $model.award) { award in
             AwardView(keepsakes: award.keepsakes, record: ServiceRecord(model: model))
@@ -102,6 +126,7 @@ struct CompassScreen: View {
         }
         .onAppear {
             model.start()
+            harbour?.start()
             startInstrument()
             openRequestedScreen()
             if model.isDemo && LaunchOptions.exportCards { ShareCards.exportForCI(model: model) }
@@ -110,13 +135,16 @@ struct CompassScreen: View {
             switch phase {
             case .active:
                 model.start()
+                harbour?.start()
                 instrument?.start()
             case .background:
                 model.stop()
+                harbour?.stop()
                 instrument?.stop()
             default: break
             }
         }
+        .onChange(of: harbourScreen) { _, screen in harbour?.setScreen(screen) }
         .onChange(of: reduceMotion) { _, calm in instrument?.calm = calm }
         .onChange(of: model.patina) { _, patina in instrument?.patina = patina }
         .onChange(of: model.boardRequest) { _, request in
@@ -125,6 +153,66 @@ struct CompassScreen: View {
             boardOpen = request
             model.boardRequest = nil
         }
+        // A harbour line (a refusal, a lapse) stays four seconds, as the model's do.
+        .task(id: harbour?.notice) {
+            guard harbour?.notice != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            harbour?.clearNotice()
+        }
+    }
+
+    /// The harbour sheet, from the lantern.
+    private var harbourSheetUp: Binding<Bool> {
+        Binding(get: { harbour?.sheetUp == true }, set: { harbour?.sheetUp = $0 })
+    }
+
+    /// What the plate shows of the harbour: nil until you join or the demo
+    /// is on, and the plate is exactly as it was. Read from values the harbour
+    /// keeps, so the plate does no new work per frame.
+    private var plateHarbour: HarbourPlateContent? {
+        guard let harbour, harbour.isActive else { return nil }
+        var row: HarbourText.PlateRow?
+        if let pub = model.target?.pub {
+            row = harbour.plateRow(for: pub)
+        } else if !harbour.isDemo, !HarbourEndpoint.isOpen {
+            row = HarbourText.plateRow(.notOpen, crewAtAnchor: false)
+        }
+        var stand: HarbourPlateContent.Stand?
+        if harbour.standShowing, let pub = harbour.phase.pub, let lowers = harbour.ridingLightUntil {
+            stand = HarbourPlateContent.Stand(
+                callsign: harbour.callsign?.text,
+                foot: HarbourText.standFoot(pub: pub.name, lowers: harbour.timeText(lowers)),
+                seenBy: HarbourText.standSeenBy(harbour.seenBy)
+            )
+        }
+        return HarbourPlateContent(row: row, isDemo: harbour.isDemo, stand: stand)
+    }
+
+    /// The join card, raised from Settings → Harbour: the room dims and the
+    /// card rises on the board's spring, as the passenger order does.
+    private var joinCard: some View {
+        let spring = BoardThrow.spring(calm: reduceMotion)
+        return ZStack(alignment: .bottom) {
+            if let harbour, harbour.joinCardUp {
+                HarbourJoinShade(harbour: harbour)
+                    .transition(.opacity)
+                HarbourJoinCard(harbour: harbour)
+                    .padding(.top, 12)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.interpolatingSpring(mass: 1, stiffness: spring.stiffness, damping: spring.damping), value: harbour?.joinCardUp == true)
+    }
+
+    /// Where the app is, for when the harbour may look (`HarbourSchedule.mayLook`).
+    /// Booleans only: before anyone joins, just whether the harbour is active.
+    private var harbourScreen: HarbourSchedule.Screen {
+        if showLogbook || showSettings || sharing != nil || showSpecimens || model.award != nil { return .elsewhere }
+        guard let harbour, harbour.isActive else { return .compass }
+        if harbour.sheetUp { return .sheet }
+        return harbour.standShowing ? .stand : .compass
     }
 
     /// The passenger order: the room dims and a card of the board's cloth
@@ -154,9 +242,30 @@ struct CompassScreen: View {
         instrument.start()
     }
 
-    /// The two floating buttons. Their glass goes on the buttons rather than
-    /// inside the labels, so a press dims the label and not the glass.
+    /// The floating buttons: the logbook, the harbour's lantern once you've
+    /// joined (or the demo is on), and Settings. Their glass goes on the
+    /// buttons rather than inside the labels, so a press dims the label and
+    /// not the glass. In the riding light's stand view they're put away, and a
+    /// lit lantern (not a button) stands at the top.
     private var header: some View {
+        let standing = harbour?.standShowing == true
+        return headerButtons
+            .opacity(standing ? 0 : 1)
+            .accessibilityHidden(standing)
+            .allowsHitTesting(!standing)
+            .overlay {
+                if standing {
+                    ZStack {
+                        HarbourGlyph(icon: .ridingLight, size: 44).foregroundStyle(Palette.brassLight)
+                        LanternMark(lit: true, size: 44)
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: standing)
+    }
+
+    private var headerButtons: some View {
         ChromeGlassGroup {
             HStack {
                 Button { showLogbook = true } label: {
@@ -182,15 +291,20 @@ struct CompassScreen: View {
 
                 Spacer()
 
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 17))
-                        .foregroundStyle(Palette.brass)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                HStack(spacing: 12) {
+                    if let harbour, harbour.isActive {
+                        LanternButton(harbour: harbour)
+                    }
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Palette.brass)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .chromeGlass(.circle)
+                    .accessibilityLabel("Settings")
                 }
-                .chromeGlass(.circle)
-                .accessibilityLabel("Settings")
             }
         }
         // The capsule's own leading inset keeps the insignia where it was.
@@ -202,6 +316,8 @@ struct CompassScreen: View {
     @ViewBuilder private var statusLine: some View {
         Group {
             if let notice = model.notice {
+                Text(notice).foregroundStyle(Palette.brassLight)
+            } else if let notice = harbour?.notice {
                 Text(notice).foregroundStyle(Palette.brassLight)
             } else if model.compassNeedsSwinging {
                 Text("Swing the compass: trace a figure of eight").foregroundStyle(Palette.brassLight)
@@ -220,32 +336,83 @@ struct CompassScreen: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
         .animation(.easeInOut(duration: 0.3), value: model.notice)
+        .animation(.easeInOut(duration: 0.3), value: harbour?.notice)
         .animation(.easeInOut(duration: 0.3), value: model.isOnCourse)
         // Its coming and going, not each count.
         .animation(.easeInOut(duration: 0.3), value: model.surveyProgress != nil)
     }
 
+    /// Log arrival, and once you've joined the harbour, Drop anchor beside it
+    /// (under it at accessibility sizes). Logging and anchoring stay separate:
+    /// neither prompts the other.
     @ViewBuilder private var arrivalArea: some View {
         ZStack {
             if let arrival = model.arrival {
-                if model.arrivalAlreadyLogged {
-                    Label("\(arrival.pub.name) is in tonight's log", systemImage: "checkmark.seal")
-                        .font(.system(.subheadline, design: .serif))
-                        .foregroundStyle(Palette.mist)
-                        .transition(.opacity)
-                } else {
-                    Button { model.logArrival() } label: {
-                        Label("Log arrival", systemImage: "book.closed")
+                if let harbour, canAnchor(harbour, at: arrival.pub) {
+                    let layout = anchorStacks ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                    layout {
+                        logArrival(arrival)
+                        anchorButton(harbour, pub: arrival.pub)
                     }
-                    .buttonStyle(BrassButtonStyle())
-                    .disabled(model.isLogging)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityHint("Enters \(arrival.pub.name) in your log.")
+                } else {
+                    // Before anyone joins, exactly as it was.
+                    logArrival(arrival)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.arrival?.pub.id)
+    }
+
+    @ViewBuilder private func logArrival(_ arrival: Bearing) -> some View {
+        if model.arrivalAlreadyLogged {
+            Label("\(arrival.pub.name) is in tonight's log", systemImage: "checkmark.seal")
+                .font(.system(.subheadline, design: .serif))
+                .foregroundStyle(Palette.mist)
+                .frame(maxWidth: .infinity)
+                .transition(.opacity)
+        } else {
+            Button { model.logArrival() } label: {
+                Label("Log arrival", systemImage: "book.closed")
+            }
+            .buttonStyle(BrassButtonStyle())
+            .disabled(model.isLogging)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .accessibilityHint("Enters \(arrival.pub.name) in your log.")
+        }
+    }
+
+    /// Drop anchor shows once you've joined, with the harbour open (or the
+    /// demo), at a pub the harbour can chart (one with an Apple Place ID).
+    private func canAnchor(_ harbour: HarbourModel, at pub: Pub) -> Bool {
+        harbour.canChange && (harbour.isDemo || HarbourEndpoint.isOpen) && HarbourPub(pub) != nil
+    }
+
+    /// Drop anchor; Weigh anchor while you're already at anchor there. A
+    /// refusal (no fresh fix near the pub) shows on the status line.
+    private func anchorButton(_ harbour: HarbourModel, pub: Pub) -> some View {
+        let anchoredHere: Bool
+        if case .anchored(let at) = harbour.phase, at.place == pub.placeID {
+            anchoredHere = true
+        } else {
+            anchoredHere = false
+        }
+        return Button {
+            if anchoredHere {
+                harbour.goDark()
+            } else if let refused = harbour.dropAnchor() {
+                harbour.tell(refused)
+            }
+        } label: {
+            Label {
+                Text(anchoredHere ? HarbourText.weighAnchor : HarbourText.dropAnchor)
+            } icon: {
+                ButtonMark(icon: .anchor)
+            }
+        }
+        .buttonStyle(GhostButtonStyle())
+        .accessibilityHint(anchoredHere ? HarbourText.weighAnchorHint : HarbourText.dropAnchorHint(pub.name))
     }
 
     private func openRequestedScreen() {
@@ -262,8 +429,69 @@ struct CompassScreen: View {
             boardOpen = true
             model.raisePassengerOrderForDemo()
         case "terms": showSettings = true
+        case "harbour", "harbour-you", "bring-aboard":
+            // With `-harbour demo` or `riding`: the sheet, at the top, at You,
+            // or with bring aboard over it.
+            guard let harbour, harbour.isActive else { break }
+            harbourOpening = LaunchOptions.screen == "harbour-you" ? .you : LaunchOptions.screen == "bring-aboard" ? .bringAboard : .top
+            harbour.sheetUp = true
+        case "harbour-join":
+            // As after Settings → Harbour → Join the harbour.
+            if harbour?.isJoined == false { harbour?.joinCardUp = true }
+        // "riding-light" opens nothing: the demo phone lies face up and
+        // still, and the stand view shows after its 3 seconds.
         default: break
         }
+    }
+}
+
+/// The header's lantern, once you've joined or the demo is on: lit while
+/// anyone can see you, unlit while you're dark. A tap opens the harbour sheet.
+private struct LanternButton: View {
+    let harbour: HarbourModel
+
+    var body: some View {
+        Button { harbour.sheetUp = true } label: {
+            LanternMark(lit: harbour.isShowing, size: 28)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .chromeGlass(.circle)
+        .accessibilityLabel(label)
+        .accessibilityHint(HarbourText.lanternHint)
+    }
+
+    private var label: String {
+        let line = HarbourText.spokenLantern(harbour.phase, seenBy: harbour.seenBy)
+        return harbour.isDemo ? HarbourText.spokenDemo(line) : line
+    }
+}
+
+/// A harbour mark beside a button's words, growing with them (17 pt to 26).
+private struct ButtonMark: View {
+    let icon: HarbourIcon
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 17
+
+    var body: some View {
+        HarbourGlyph(icon: icon, size: min(26, size))
+    }
+}
+
+/// What the bearing plate shows of the harbour once you've joined (or the
+/// demo is on): the row under the hairline, and the stand view's words.
+struct HarbourPlateContent: Equatable {
+    /// The row for the plate's pub; nil leaves it empty, at its height.
+    var row: HarbourText.PlateRow?
+    var isDemo: Bool
+    /// While the riding light's stand view shows.
+    var stand: Stand?
+
+    struct Stand: Equatable {
+        var callsign: String?
+        /// "The Ship's Lantern · lowers itself at 23:11".
+        var foot: String
+        /// "Seen by crew and harbour".
+        var seenBy: String
     }
 }
 
@@ -360,6 +588,9 @@ struct BearingPlate: View {
     /// How far round you the chart is sound, in the user's units: what
     /// "nothing open" is true of.
     var soundRadius = ""
+    /// The harbour's row and stand view (`HarbourPlateContent`). Nil until
+    /// you join or the demo is on: the plate is exactly as it was.
+    var harbour: HarbourPlateContent?
     var onPrevious: () -> Void
     var onNext: () -> Void
 
@@ -367,6 +598,12 @@ struct BearingPlate: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isNorth: Bool { needle == .north }
+    /// The riding light's stand view: the plate keeps its rows and height and
+    /// reads the stand's words instead.
+    private var standing: Bool { harbour?.stand != nil }
+    /// Which words are up: the pub's, the heading's, or the stand's.
+    private var pubShown: Bool { !isNorth && !standing }
+    private var northShown: Bool { isNorth && !standing }
     /// The lines the caps row keeps: one, or two at accessibility sizes, where
     /// its words can wrap. (Caps stop growing at AX1.)
     private var capsLines: Int { typeSize.isAccessibilitySize ? 2 : 1 }
@@ -388,7 +625,10 @@ struct BearingPlate: View {
 
     /// Whether the chevrons are there to step between pubs. North has none
     /// to step through; hidden, their columns go to the short state.
-    private var canStep: Bool { !isNorth && count > 1 && target != nil }
+    private var canStep: Bool { pubShown && count > 1 && target != nil }
+    /// The lines the harbour row keeps: one, or two from xxLarge up, where its
+    /// right side goes under its left. (Caps stop growing at AX1.)
+    private var harbourLines: Int { typeSize >= .xxLarge ? 2 : 1 }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -402,6 +642,9 @@ struct BearingPlate: View {
                 .frame(maxWidth: .infinity)
                 chevron("chevron.right", label: "Next pub", action: onNext)
             }
+            if let harbour {
+                harbourRow(harbour)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.top, 20)
@@ -409,6 +652,7 @@ struct BearingPlate: View {
         .background(LitPlate())
         .animation(.easeInOut(duration: 0.25), value: target?.pub.id)
         .animation(.easeInOut(duration: 0.25), value: needle)
+        .animation(.easeInOut(duration: 0.3), value: standing)
     }
 
     // MARK: Caps row
@@ -425,9 +669,12 @@ struct BearingPlate: View {
             // doesn't) the same way in every state.
             caps("Bearing 88 of 88", "888° true").hidden()
             caps(pubTopLeft, pubTopRight)
-                .plateLayer(shown: !isNorth)
+                .plateLayer(shown: pubShown)
             caps(PassageText.plateHeading, northTopRight)
-                .plateLayer(shown: isNorth)
+                .plateLayer(shown: northShown)
+            if let stand = harbour?.stand {
+                standCaps(stand)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .capsLabel(.caption2)
@@ -445,6 +692,16 @@ struct BearingPlate: View {
                 Text(left)
                 Text(right).monospacedDigit()
             }
+        }
+    }
+
+    /// Your callsign centred, or "RIDING LIGHT" and "AT ANCHOR" apart.
+    @ViewBuilder private func standCaps(_ stand: HarbourPlateContent.Stand) -> some View {
+        if let callsign = stand.callsign {
+            Text(callsign).frame(maxWidth: .infinity)
+        } else {
+            let parts = HarbourText.standLabel.components(separatedBy: " · ")
+            caps(parts.first ?? "", parts.count > 1 ? parts[1] : "")
         }
     }
 
@@ -476,10 +733,13 @@ struct BearingPlate: View {
         ZStack {
             Text(verbatim: Array(repeating: "X", count: titleLines).joined(separator: "\n")).hidden()
             Text(title)
-                .plateLayer(shown: !isNorth)
-            if isNorth {
+                .plateLayer(shown: pubShown)
+            if northShown {
                 northTitle
                     .minimumScaleFactor(0.5)
+            }
+            if standing {
+                Text(HarbourText.roomAtOurTable)
             }
         }
         .typeface(.plateTitle)
@@ -527,18 +787,28 @@ struct BearingPlate: View {
                 .typeface(.plateSmall)
             }
             .hidden()
-            if isNorth {
-                northDetails
-            } else if access != .denied, let target {
-                pubDetails(target)
+            // The stand view's foot sits in the room's middle (the overlay).
+            if harbour?.stand == nil {
+                if isNorth {
+                    northDetails
+                } else if access != .denied, let target {
+                    pubDetails(target)
+                }
             }
         }
         .frame(maxWidth: .infinity)
-        // The short states get the room the unseen rows keep, centred in it,
-        // and the chevrons' columns too while they're hidden: the plate's
-        // full inner width. The overlay never changes the room's size.
+        // The short states and the stand view's foot get the room the unseen
+        // rows keep, centred in it, and the chevrons' columns too while
+        // they're hidden: the plate's full inner width. The overlay never
+        // changes the room's size.
         .overlay {
-            if !isNorth {
+            if let stand = harbour?.stand {
+                Text(stand.foot)
+                    .italic()
+                    .typeface(.plateSmall)
+                    .smallRow(lines: smallLines + 1, scale: smallScale)
+                    .frame(maxWidth: .infinity)
+            } else if pubShown {
                 shortState
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, canStep ? 0 : -(Self.chevronWidth + Self.chevronGap))
@@ -636,6 +906,104 @@ struct BearingPlate: View {
         Circle().fill(Palette.brassDeep.opacity(0.6)).frame(width: 3, height: 3)
     }
 
+    // MARK: The harbour row
+
+    /// An engraved hairline, then one engraved caps row for the pub on the
+    /// plate (it pages with the chevrons): an anchor beside the count at
+    /// anchor, heading in beside a count heading in, and a riding light at the
+    /// row's end where one is up. It keeps
+    /// `harbourLines` lines whatever it says, empty while waiting and in north
+    /// mode; in the stand view it reads who sees you.
+    private func harbourRow(_ harbour: HarbourPlateContent) -> some View {
+        VStack(spacing: 10) {
+            HarbourHairline(demo: harbour.isDemo)
+            ZStack {
+                VStack(spacing: 4) {
+                    ForEach(0..<harbourLines, id: \.self) { _ in Text(verbatim: "X") }
+                }
+                .hidden()
+                if let stand = harbour.stand {
+                    HStack(spacing: 8) {
+                        PlateMark(icon: .ridingLight)
+                        Text(stand.seenBy).lineLimit(harbourLines).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                    }
+                } else if !isNorth, let row = harbour.row, !row.left.isEmpty {
+                    harbourWords(row)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .capsLabel(.caption2)
+            .engraved()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(harbourSpoken(harbour))
+        .accessibilityHidden(harbourSpoken(harbour).isEmpty)
+    }
+
+    /// Below xxLarge, one line that shrinks as one, words and spacing
+    /// together, in steps, before anything truncates; from xxLarge, the right
+    /// side goes under the left when it must. The marks say what each side
+    /// counts (`PlateRow.leftMark`, `rightMark`), and the riding light ends
+    /// the row whenever the pub shows one, whatever the right side holds.
+    @ViewBuilder private func harbourWords(_ row: HarbourText.PlateRow) -> some View {
+        if harbourLines == 1 {
+            ViewThatFits(in: .horizontal) {
+                harbourLine(row, scale: 1)
+                harbourLine(row, scale: 0.9)
+                harbourLine(row, scale: 0.8)
+                harbourLine(row, scale: 0.7)
+                harbourLine(row, scale: 0.6)
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                harbourLine(row, scale: 1)
+                VStack(spacing: 4) {
+                    HStack(spacing: 8) {
+                        if let mark = row.leftMark { PlateMark(icon: HarbourIcon(mark)) }
+                        Text(row.left).lineLimit(1).minimumScaleFactor(0.6)
+                        if row.right == nil, row.ridingLight { PlateMark(icon: .ridingLight) }
+                    }
+                    if let right = row.right {
+                        HStack(spacing: 8) {
+                            if let mark = row.rightMark { PlateMark(icon: HarbourIcon(mark)) }
+                            Text(right).lineLimit(1).minimumScaleFactor(0.6)
+                            if row.ridingLight { PlateMark(icon: .ridingLight) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The row on one line, its caps at `scale`: left at the leading edge,
+    /// right and the riding light at the trailing edge.
+    private func harbourLine(_ row: HarbourText.PlateRow, scale: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            if let mark = row.leftMark { PlateMark(icon: HarbourIcon(mark)) }
+            Text(row.left).lineLimit(1)
+            Spacer(minLength: 10)
+            if let right = row.right {
+                if let mark = row.rightMark { PlateMark(icon: HarbourIcon(mark)) }
+                Text(right).lineLimit(1)
+            }
+            if row.ridingLight { PlateMark(icon: .ridingLight) }
+        }
+        .capsLabel(.caption2, scale: scale)
+    }
+
+    private func harbourSpoken(_ harbour: HarbourPlateContent) -> String {
+        let line: String
+        if let stand = harbour.stand {
+            line = stand.seenBy + "."
+        } else if !isNorth, let row = harbour.row, !row.left.isEmpty {
+            line = row.spoken
+        } else {
+            return ""
+        }
+        return harbour.isDemo ? HarbourText.spokenDemo(line) : line
+    }
+
     private func status(of pub: Pub) -> String {
         if pub.isOpen == true {
             // "Open till" holds together when the small row wraps.
@@ -693,6 +1061,52 @@ private struct PlateGlyph: View {
         SwitchGlyph(icon: icon, size: min(22, size))
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             .accessibilityHidden(true)
+    }
+}
+
+/// A harbour mark on the plate's row, engraved with the words, 13 pt growing
+/// with the caps to 18. The row's words carry its meaning for VoiceOver.
+extension HarbourIcon {
+    /// The engraved mark for what a plate row's side counts.
+    init(_ mark: HarbourText.PlateRow.Mark) {
+        switch mark {
+        case .anchor: self = .anchor
+        case .headingIn: self = .headingIn
+        }
+    }
+}
+
+private struct PlateMark: View {
+    let icon: HarbourIcon
+    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 13
+
+    var body: some View {
+        HarbourGlyph(icon: icon, size: min(18, size))
+    }
+}
+
+/// The engraved hairline over the plate's harbour row. In the demo a small
+/// "DEMO" cartouche sits on it, breaking the line, at no height or width to
+/// the row (its words overhang the hairline's own height).
+private struct HarbourHairline: View {
+    var demo: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Rectangle().frame(height: 0.8)
+            if demo {
+                Text(HarbourText.demo)
+                    .capsLabel(.caption2)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(lineWidth: 0.8))
+                    .fixedSize()
+                    .frame(height: 0.8)
+                Rectangle().frame(height: 0.8)
+            }
+        }
+        .engraved()
+        .accessibilityHidden(true)
     }
 }
 

@@ -22,6 +22,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // The harbour: one section before anyone joins (`HarbourSettings.swift`).
+                HarbourSettingsSections()
+
                 Section {
                     Picker("Units", selection: $distanceStyle) {
                         ForEach(DistanceStyle.allCases) { Text($0.label).tag($0) }

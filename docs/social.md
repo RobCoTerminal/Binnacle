@@ -1,6 +1,6 @@
 # Going out together: the harbour
 
-The build spec for the harbour. Written 11 December 2026 as a proposal and revised the same evening to the owner's decisions (`docs/decisions.md`). The core rules (H1) and the server code (H2) are written and tested; nothing is in the app or deployed yet ("Build order"). The API between the app and the server is in `docs/harbour-api.md`. It isn't legal advice: a lawyer checks the Apple and law sections before anything ships.
+The build spec for the harbour. Written 11 December 2026 as a proposal and revised the same evening to the owner's decisions (`docs/decisions.md`). The core rules (H1) and the server code (H2) are written and tested, and the app's screens (H3) are built, waiting for their first CI run (`docs/plan.md`); Declared Age Range, App Attest and universal links are H5's. Nothing is deployed ("Build order"). The API between the app and the server is in `docs/harbour-api.md`. It isn't legal advice: a lawyer checks the Apple and law sections before anything ships.
 
 Where the owner has decided, this follows him: build it; rounded counts for strangers; an opt-in nightly callsign you can change or keep; crew added by matching three words on both phones, with no wait; the riding light lowering itself after 3 hours; Cloudflare's free plan on a domain he buys later; iOS 18; performance and quality first. Every other number, timer and limit is a default he can loosen, tighten or drop. The table under "Numbers" says which is which.
 
