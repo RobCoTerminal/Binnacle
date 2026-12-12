@@ -349,10 +349,28 @@ struct CompassScreen: View {
         ZStack {
             if let arrival = model.arrival {
                 if let harbour, canAnchor(harbour, at: arrival.pub) {
-                    let layout = anchorStacks ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-                    layout {
-                        logArrival(arrival)
-                        anchorButton(harbour, pub: arrival.pub)
+                    Group {
+                        if anchorStacks {
+                            VStack(spacing: 10) {
+                                logArrival(arrival)
+                                anchorButton(harbour, pub: arrival.pub)
+                            }
+                        } else {
+                            // Side by side; where their words and marks don't
+                            // both fit (the SE), the marks go before the words
+                            // would be cut.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    logArrival(arrival)
+                                    anchorButton(harbour, pub: arrival.pub)
+                                }
+                                HStack(spacing: 10) {
+                                    logArrival(arrival)
+                                    anchorButton(harbour, pub: arrival.pub)
+                                }
+                                .labelStyle(.titleOnly)
+                            }
+                        }
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -942,12 +960,24 @@ struct BearingPlate: View {
     }
 
     /// Below xxLarge, one line that shrinks as one, words and spacing
-    /// together, in steps, before anything truncates; from xxLarge, the right
-    /// side goes under the left when it must. The marks say what each side
-    /// counts (`PlateRow.leftMark`, `rightMark`), and the riding light ends
-    /// the row whenever the pub shows one, whatever the right side holds.
+    /// together, in steps, before anything truncates; where even that won't
+    /// do at a readable size (the SE, with crew at anchor), the left side's
+    /// shorter words (`PlateRow.leftCompact`). From xxLarge, the right side
+    /// goes under the left when it must. The marks say what each side counts
+    /// (`PlateRow.leftMark`, `rightMark`), and the riding light ends the row
+    /// whenever the pub shows one, whatever the right side holds.
     @ViewBuilder private func harbourWords(_ row: HarbourText.PlateRow) -> some View {
-        if harbourLines == 1 {
+        if harbourLines == 1, let compact = row.leftCompact {
+            ViewThatFits(in: .horizontal) {
+                harbourLine(row, scale: 1)
+                harbourLine(row, scale: 0.9)
+                harbourLine(row, scale: 0.8)
+                harbourLine(row, scale: 0.7)
+                harbourLine(row, left: compact, scale: 0.8)
+                harbourLine(row, left: compact, scale: 0.7)
+                harbourLine(row, left: compact, scale: 0.6)
+            }
+        } else if harbourLines == 1 {
             ViewThatFits(in: .horizontal) {
                 harbourLine(row, scale: 1)
                 harbourLine(row, scale: 0.9)
@@ -977,11 +1007,12 @@ struct BearingPlate: View {
     }
 
     /// The row on one line, its caps at `scale`: left at the leading edge,
-    /// right and the riding light at the trailing edge.
-    private func harbourLine(_ row: HarbourText.PlateRow, scale: CGFloat) -> some View {
+    /// right and the riding light at the trailing edge. `left` stands in for
+    /// the row's left words (its compact form).
+    private func harbourLine(_ row: HarbourText.PlateRow, left: String? = nil, scale: CGFloat) -> some View {
         HStack(spacing: 8) {
             if let mark = row.leftMark { PlateMark(icon: HarbourIcon(mark)) }
-            Text(row.left).lineLimit(1)
+            Text(left ?? row.left).lineLimit(1)
             Spacer(minLength: 10)
             if let right = row.right {
                 if let mark = row.rightMark { PlateMark(icon: HarbourIcon(mark)) }

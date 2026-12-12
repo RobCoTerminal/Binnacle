@@ -173,6 +173,9 @@ struct HarbourJoinCard: View {
                 .typeface(.menuNote)
                 .foregroundStyle(Palette.seaGrey)
                 .multilineTextAlignment(.center)
+                // Whole, always: what joining accepts is never cut short. The
+                // facts above scroll instead.
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }

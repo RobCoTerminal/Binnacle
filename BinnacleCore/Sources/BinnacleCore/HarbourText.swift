@@ -72,6 +72,8 @@ public enum HarbourText {
     }
 
     public static let crewAtAnchor = "Crew at anchor"
+    /// Crew at anchor, beside the engraved anchor on a narrow plate.
+    public static let crewCompact = "Crew"
     public static let aRidingLight = "A riding light"
     public static let nothingToReport = "Nothing to report"
     public static let noWord = "No word from the harbour"
@@ -106,6 +108,10 @@ public enum HarbourText {
         /// The mark before the right words: the anchor when crew hold the left
         /// and the count at anchor moves right ("A few").
         public var rightMark: Mark? = nil
+        /// The left words shorter, for a plate too narrow for the row at a
+        /// readable size (the SE): "Crew" beside the anchor, which already
+        /// says at anchor. Nil where there's nothing shorter to say.
+        public var leftCompact: String? = nil
     }
 
     public static func plateRow(_ reading: TallyReading, crewAtAnchor: Bool) -> PlateRow {
@@ -144,7 +150,8 @@ public enum HarbourText {
             let rightMark: PlateRow.Mark? = crewAtAnchor && anchoredShort(t.anchored) != nil ? .anchor : nil
             return PlateRow(left: left, right: right, ridingLight: t.riding,
                             spoken: "Harbour: " + spokenParts.joined(separator: ", ") + ".",
-                            leftMark: leftMark, rightMark: rightMark)
+                            leftMark: leftMark, rightMark: rightMark,
+                            leftCompact: crewAtAnchor && right != nil ? crewCompact : nil)
         case .nothingToReport, .waiting:
             if crewAtAnchor {
                 return PlateRow(left: Self.crewAtAnchor, right: nil, ridingLight: false, spoken: "Harbour: crew at anchor.",

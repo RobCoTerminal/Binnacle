@@ -83,6 +83,11 @@ final class HarbourTextTests: XCTestCase {
         let crew = T.plateRow(.tally(few), crewAtAnchor: true)
         XCTAssertEqual(crew.left, "Crew at anchor")
         XCTAssertEqual(crew.right, "A few · Some heading in")
+        // On a narrow plate, the anchor beside it says at anchor; the spoken line keeps it all.
+        XCTAssertEqual(crew.leftCompact, "Crew")
+        XCTAssertEqual(crew.spoken, "Harbour: crew at anchor, a few at anchor, some heading in, a riding light.")
+        XCTAssertNil(row.leftCompact, "nothing shorter to say")
+        XCTAssertNil(T.plateRow(.nothingToReport, crewAtAnchor: true).leftCompact, "alone on its row, it has the room")
         let headingOnly = T.plateRow(.tally(PlaceTally(anchored: .nothing, heading: .several, riding: true)), crewAtAnchor: false)
         XCTAssertEqual(headingOnly.left, "Several heading in")
         XCTAssertNil(headingOnly.right)
