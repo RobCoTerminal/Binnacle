@@ -14,6 +14,7 @@ build/
 
 # Design tooling
 node_modules/
+__pycache__/
 
 # Licensed fonts, decrypted in CI from fonts/*.gpg. Never commit them.
 Binnacle/Fonts/

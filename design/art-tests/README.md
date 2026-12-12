@@ -128,3 +128,7 @@ After generation, each piece gets:
 - a check at 132 px on navy.
 
 The code-drawn pins stay as the fallback until each generated one is in.
+
+## What happened next
+
+The owner said yes to route A on 12 December 2026. The finished set, its tools and its checks are in `design/art/` (88.5 credits). The seal is the compass rose. Scapa Flow is held.
