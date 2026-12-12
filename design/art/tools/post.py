@@ -24,8 +24,13 @@
 
   python3 -I post.py despeck IMAGE OUT [--least S]
       Heal the specks on a flat sheet (the paper's foxing), keeping its mottling and laid lines.
+  python3 -I post.py opaque IMAGE OUT
+      The last step for every finished piece: make its face fully opaque (the generator's alpha
+      stops at 252-254) and clear the faint haze and stray dots round it. Changes alpha only, and
+      blacks out the colour of fully clear pixels.
 
-All but despeck work on round pieces (roundels, the stars' medallions, the insignia, the seal).
+reseat, share, unring, retile and heal work on round pieces (roundels, the stars' medallions,
+the insignia, the seal). The one-off retouches of single pieces are in tools/fixes/.
 """
 import os, sys, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -631,8 +636,28 @@ def cmd_despeck(image, out, least=11.0):
     print(f'{os.path.basename(out)}: healed {len(healed)} specks: ' + ', '.join(f'({x},{y})' for x, y, _ in healed))
 
 
+def cmd_opaque(image, out):
+    """Make a finished piece's face fully opaque and clear the haze round it.
+    The generator's alpha tops out at 252-254, so a face laid over anything shows it through by
+    a percent. Its ramp is stretched so 252 becomes 255 (the antialiased edge keeps its shape)
+    and whatever was nearly opaque becomes opaque. Faint alpha (1-3) more than 3 px outside the
+    piece (the seal's black haze, stray single dots) is cleared, and the colour of every pixel left
+    fully clear is set to black."""
+    im = np.asarray(Image.open(image).convert('RGBA')).copy()
+    a = im[..., 3].astype(np.float32)
+    na = np.where(a >= 249, 255, np.minimum(255, np.round(a * 255 / 252)))
+    body = Image.fromarray(((a >= 128) * 255).astype(np.uint8))
+    near = np.asarray(body.filter(ImageFilter.MaxFilter(7))) > 0
+    na[(a <= 3) & ~near] = 0
+    im[..., 3] = na.astype(np.uint8)
+    im[na == 0, :3] = 0
+    Image.fromarray(im).save(out, optimize=True)
+    print(f'{os.path.basename(out)}: {int((a > 0).sum())} -> {int((na > 0).sum())} visible px, '
+          f'{int((na == 255).sum())} opaque')
+
+
 if __name__ == '__main__':
-    a = sys.argv[1:]; cmd = a[0]
+    a = sys.argv[1:]; cmd = a[0] if a else ''
     opts = {a[i]: a[i + 1] for i in range(len(a)) if a[i].startswith('--')}
     pos = [x for i, x in enumerate(a[1:], 1) if not x.startswith('--') and not a[i - 1].startswith('--')]
     if cmd == 'reseat': cmd_reseat(*pos[:5], opts['--enamel'], size=float(opts.get('--size', 1.05)), parts=int(opts.get('--parts', 1)))
@@ -641,3 +666,5 @@ if __name__ == '__main__':
     elif cmd == 'retile': cmd_retile(*pos[:4], opts['--enamel'])
     elif cmd == 'despeck': cmd_despeck(pos[0], pos[1], float(opts.get('--least', 11)))
     elif cmd == 'heal': cmd_heal(*pos[:4], float(opts.get('--outside', 318)), pos[4:])
+    elif cmd == 'opaque' and len(pos) == 2: cmd_opaque(*pos)
+    else: sys.exit(__doc__)

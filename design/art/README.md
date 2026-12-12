@@ -12,7 +12,7 @@ Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner'
 | `preview/` | `set.jpg` (the set large on navy), `set-small.png` (at 132 px, 44 pt at 3×, the logbook's size), `relit.gif` (the light going round five pieces). |
 | `prompts.json` | The prompt that made each finished piece, and the seal's, the paper's and the normal maps'. Models and settings only: no job IDs or links. |
 | `masks/` | The four forms (roundel, shield, lozenge, star) at 2048 px, drawn from the mock-up's own form paths. |
-| `tools/` | The finishing scripts, below. |
+| `tools/` | The finishing scripts, below. `tools/fixes/` holds three one-off retouches, each written for one piece. |
 
 **Scapa Flow** (the Old Man of Hoy) isn't in the set yet. It's waiting on the owner.
 
@@ -24,17 +24,19 @@ Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner'
 | Sixty North | star | navy #111C2E | gilt | master | |
 | Charted Waters | shield | bottle green #1E4636 | gilt | round 3 | |
 | Old Hand | shield | navy #111C2E | gilt | round 3 | |
-| Northern Waters | shield | saltire blue #1D4F91 | gilt | round 3 | |
+| Northern Waters | shield | saltire blue #1D4F91 | gilt | round 3 | `fixes/northernWaters.py` (the rim) |
 | Shore Leave | roundel | oxblood #5E1A1A | gilt | round 3 | `reseat` |
 | All Weathers | roundel | storm #2F3B45 | gilt | redo (round 4) | |
 | Courtesy Flag | roundel | bottle green #1E4636 | gilt | round 3 | `reseat` |
 | Arctic Circle | roundel | ice #CFE2EC | oxidised | redo (round 5) | `unring` |
-| Overland | lozenge | slate #4A5560 | gilt | redo (round 5) | |
-| Boxing the Compass | star | ivory #ECE3CE | oxidised | round 3 | `reseat` |
+| Overland | lozenge | slate #4A5560 | gilt | redo (round 5) | `fixes/overland.py` (the path's head, the relief) |
+| Boxing the Compass | star | ivory #ECE3CE | oxidised | round 3 | `reseat`, `fixes/boxingTheCompass.py` (the rose's centre and arms) |
 | Insignia, ratings | roundel | navy #111C2E | gilt | round 3 | `share` (the officers' anchor) |
 | Insignia, officers | roundel | navy #111C2E | gilt | round 3 | `reseat`, `retile` |
 | Seal | wax | red wax | | round 2 | `heal` |
 | Paper | | ivory | | round 2 | `despeck` |
+
+Every piece but the paper (which has no transparency) then takes `opaque`, last of all.
 
 The insignia are bases: the eleven studs that count promotions stay code-drawn on top, because they're a readout that changes.
 
@@ -63,14 +65,21 @@ The two round-5 redos added a fourth reference: Boxing the Compass for Arctic Ci
 - `retile` re-cuts the officers' degree ring. The generated ring had 70 marks drifting up to 2° off a 5° grid, with two missing near north. Every mark is lifted (the brass behind it is filled from half a mark away), then each 5° place takes the nearest real mark of its length, turned about the ring's own centre. So there are 72 marks: long every 30°, middle every 10°, short between, as on the compass card. The brushing and the cut of the marks are the piece's own.
 - `heal` takes out the seal's ten air bubbles (round pits; the wax's own creases stay). The level comes from round each pit, the fine texture from the wax a little way round the rim.
 - `despeck` takes the paper's five foxing specks out and keeps its mottling and laid lines.
+- `opaque` is the last step for every pin, insignia base and the seal. The generator's alpha stops at 252–254, so a face laid over the app's navy would let it through by a percent. The ramp is stretched so the face is fully opaque and the antialiased edge keeps its shape, and the faint haze round a piece is cleared: the seal's black haze (about 97,000 pixels at alpha 1–3), faint specks at alpha 1 round the three shields (73 to 463 pixels each) and one pixel on Overland. Only alpha changes where a piece shows; under fully clear pixels the colour is set to black. Run it once: a second pass would stretch the edges again.
+
+**One-off retouches** (`tools/fixes/`, after a second critic's pass, below). Each is written for its piece as it stood before the fix: its measurements and starting points are that piece's, so a regenerated piece needs the script re-measured. Each works on the piece and its normal map together and copies alpha unchanged. With `opaque` after it, each rebuilds the files in `pins/` and `normals/` byte for byte from the pieces before it.
+- `boxingTheCompass.py` sets the rose on the dial's centre. It sat about 9 px right and 6 px high, and its south and west points were 8–10 px longer than north and east (about 186–188 px from the hub against 177–178). The dial's inner disc moves by whole pixels, so the move resamples nothing. South and west are then shortened along their own length only (an 8% squeeze along each arm, never across it), to about 177 px like the others.
+- `overland.py` recuts the path's last steps. The generator cast them as two raised eyelets above a wide rounded head; the drawing has two plain dots above a narrow tip. The eyelets are healed into the hill and the dots and narrower walls are cut with the path's own edge, measured from the path. It also flattens the normals of the stones' and the hill's tops beyond the 3–4 px chamfer at their edges: the colour shows them flat, but the normal map had them faceted and domed, so they lit as shapes the colour doesn't have.
+- `northernWaters.py` brings the shield's rim from about 77 px to its sisters' 64. The cross-section is remapped through its own landmarks (the bevel's middle, the bead's flanks, the enamel's edge) onto the mean of Charted Waters' and Old Hand's. The brushed face isn't squeezed, which would make its brushing finer than theirs: its brushing is carried in whole-pixel copies from either side, and a strip is left out. (The first pass resampled the brushing, which took about a quarter off its finest detail and left a seam on the lower flanks; its reviewer sent it back.)
 
 **The seal** was framed by the round-2 sheet method (crop to the wax, pad to a square it fills 86% of), not by `finish.py`. `tools/frame_normal.py --seal` framed its normal map to match.
 
 ## Rebuilding
 
-The generated originals aren't in the repo: they are 2K files, about 7 MB a piece with its normal map, and they stay in the owner's Higgsfield history. With them in `raw/` and their normal maps in `normals-raw/`, and `T="python3 -I design/art/tools/finish.py"`, `P="python3 -I design/art/tools/post.py"`, `REF=design/art-tests/refs`:
+The generated originals aren't in the repo: they are 2K files, about 7 MB a piece with its normal map, and they stay in the owner's Higgsfield history. With them in `raw/`, their normal maps in `normals-raw/`, the framed seal and its normal map as `seal.png` and `seal-n.png` (below), and, in bash (zsh doesn't split `$T` and `$P` into words), `T="python3 -I -B design/art/tools/finish.py"`, `P="python3 -I -B design/art/tools/post.py"`, `REF=design/art-tests/refs`:
 
 ```sh
+mkdir -p v2 v3 v4
 $T raw/firstWatch.png roundel '#1A273C' gilt v2/firstWatch.png --normal normals-raw/firstWatch.png --normal-out v2/firstWatch-n.png --sheen 0.7
 $T raw/shoreLeave.png roundel '#5E1A1A' gilt v2/shoreLeave.png --normal normals-raw/shoreLeave.png --normal-out v2/shoreLeave-n.png --sheen 0.7
 $T raw/allWeathers.png roundel '#2F3B45' gilt v2/allWeathers.png --normal normals-raw/allWeathers.png --normal-out v2/allWeathers-n.png --sheen 0.7
@@ -94,8 +103,20 @@ $P share v2/insigniaRating.png v2/insigniaRating-n.png v2/insigniaOfficer.png v2
 $P retile v3/officerReseat.png v3/officerReseat-n.png v3/insigniaOfficer.png v3/insigniaOfficer-n.png --enamel '#111C2E'
 $P unring v2/arcticCircle.png v2/arcticCircle-n.png v3/arcticCircle.png v3/arcticCircle-n.png --enamel '#CFE2EC'
 $P heal seal.png seal-n.png v3/seal.png v3/seal-n.png
-$P despeck raw/paper.png paper.png
-python3 -I design/art/tools/sheet.py design/art design/art/preview
+$P despeck raw/paper.png design/art/paper.png
+
+F=design/art/tools/fixes
+python3 -I -B $F/boxingTheCompass.py v3/boxingTheCompass.png v3/boxingTheCompass-n.png v4/boxingTheCompass.png v4/boxingTheCompass-n.png
+python3 -I -B $F/overland.py v2/overland.png v2/overland-n.png v4/overland.png v4/overland-n.png
+python3 -I -B $F/northernWaters.py v2/northernWaters.png v2/northernWaters-n.png v4/northernWaters.png v4/northernWaters-n.png
+
+# last, once: the newest version of each piece into the set
+for k in firstWatch sixtyNorth chartedWaters oldHand northernWaters shoreLeave allWeathers courtesyFlag \
+         arcticCircle overland boxingTheCompass insigniaRating insigniaOfficer seal; do
+  for d in v4 v3 v2; do [ -f $d/$k.png ] && break; done
+  $P opaque $d/$k.png design/art/pins/$k.png && cp $d/$k-n.png design/art/normals/$k.png
+done
+python3 -I -B design/art/tools/sheet.py design/art design/art/preview
 ```
 
 The scripts need Python 3 with NumPy and Pillow. `render-refs.js` and `render-masks.js` need Node with Playwright.
@@ -105,17 +126,26 @@ The scripts need Python 3 with NumPy and Pillow. `render-refs.js` and `render-ma
 - **Blind reading at 132 px.** Fresh agents with no context named all 14 emblems. Least certain: Northern Waters' saltire (0.35, which could read as a "cancel" cross), Overland (0.55), All Weathers (0.60) and Shore Leave (0.70).
 - **Critics** at full size found the problems the retouching fixed: emblems too big, roundels out of round, the brass split by form, baked rim sheen, two different anchors on the insignia, the 70-mark ring and the seal's pinholes.
 - **Retouching was checked at 3–8×**, with contrast stretched, and relit from two sides. No seams, halos, ghosts or flat patches showed. Each `retile` patch was also measured: none moves the brass's low-frequency brightness by more than 8 levels.
+- **A second critic** went over the finished set at full size, relit, and against the drawings, and raised 11 points, some with more than one part. Each was checked again by an agent that hadn't raised it, measuring for itself:
+  - Four were real. Three are fixed in `tools/fixes/`, each by one agent and passed by another that hadn't made the fix, at 3–12×, contrast stretched, relit from four to eight directions: Boxing the Compass's off-centre rose, Northern Waters' wide rim (two passes) and Overland's eyelets and head. The fourth, the alpha, is the `opaque` step, checked by measurement: every face is now at 255 from 3 px inside its edge, and `opaque` changes no colour wherever a piece shows.
+  - Overland's relief (stones faceted, hill domed in the normal map, flat in the colour) was optional and was done with its path.
+  - Old Hand's index arm was flagged for a notch in the bevel at its foot. A fix was made, and its reviewer rejected it: the drawing and `emblems.js` end the arm in a round cap that stands below the clamp's lower edge, and the notch is where the cap leaves that edge. The foot is left as it was.
+  - By design, and left: Arctic Circle and Boxing the Compass oxidised (`keepsakes.html`), Northern Waters' colour and saltire, Overland's size, Sixty North's parallel line (but see its gap, below), All Weathers' rain, First Watch's lighter navy, and Boxing the Compass's split points.
 - **Lighting.** Relit with their normal maps (`preview/relit.gif`), the highlights move over the relief, the rims and the grooves as the light goes round. The re-cut marks' normals turn with the marks.
 
 ## Credits
 
-Route A spent **88.5 credits** of the 135 approved (965.81 after round 2, 877.31 after): 21 GPT Image pieces at 3.5, redos included, 5 Nano Banana 3 comparison pieces at 0.75, and 15 normal maps at 0.75. With round 2's 34.5 the night's total is 123.
+Route A spent **88.5 credits** of the 135 approved (965.81 after round 2, 877.31 after): 21 GPT Image pieces at 3.5, redos included, 5 Nano Banana 3 comparison pieces at 0.75, and 15 normal maps at 0.75. With round 2's 34.5 the night's total is 123. The retouching, the one-off fixes and `opaque` are pixel work and spent nothing.
 
 ## Open questions for the owner
 
 - **The seal's device** is the compass rose, Claude's lean after the blind test (the binnacle read as a "diving helmet" or a "fire hydrant" at seal size). It can be switched to the binnacle.
 - **Scapa Flow** is held: its reference import wasn't approved.
 - **Northern Waters' saltire** is the least legible emblem at 132 px.
+- **Overland's light.** The tops of its hill and stones now light flat, as their colour shows them; only their edges catch the light. Before the fix they lit domed and faceted, with more relief but not matching the colour. The earlier normal map is in commit e0425a1 if that relief is wanted.
+- **Boxing the Compass's outer star.** Its diagonal rays reach about 400–409 px from the centre at their tips (384–390 along the exact diagonals, since they sit 2–3° off them), against Sixty North's 375–384 and the drawing's 369. Noted, not changed.
+- **Sixty North's parallel line** runs into the lighthouse; the drawing stops it about 12 px short on each side. That fix was optional and Claude left it, because Sixty North is the approved master. It can be cut back.
+- **The shields' emblems** measure larger than their drawings, by three agents' measurements, which agree: Charted Waters and Old Hand about 1.2–1.3×, Northern Waters about 1.1×. `reseat` set the reseated pieces at 1.05× by its own measure. All three were named in the blind reading at 132 px, so the question is how heavy they look beside the reseated pins.
 - **The seal's rose** has eight even points; Boxing the Compass's rose is split, light and dark. They could be made to match, or kept different on purpose.
 
 ## Into the app (a proposal, not built)
