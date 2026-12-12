@@ -128,6 +128,10 @@ struct HarbourJoinCard: View {
 
     // MARK: The age row, consent and the buttons
 
+    /// Always its full height: the stack around it splits the card's height
+    /// between the facts and this, so without it the consent line was given
+    /// less than its words and overprinted the age row. The facts scroll in
+    /// what's left; the card's ViewThatFits keeps that to `factsFloor` or more.
     private var pinned: some View {
         VStack(spacing: 0) {
             Rectangle()
@@ -160,6 +164,7 @@ struct HarbourJoinCard: View {
             }
             .padding(.top, 14)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The consent line, a button that opens the terms; "Harbour terms" in brass light.
