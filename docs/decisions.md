@@ -2,6 +2,11 @@
 
 The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
 
+## 12 December 2026
+
+- **Art to the compass's standard.** "The badges and the achievements, their art and logo don't look as good as the compass that we created. The badges, arts, certificates, and every other UI and UX elements also need to carry the highest production quality, effort, and thoughtful design behind them." Image generation is open to use: "If need be, we can utilize some high-quality image generation", through the Higgsfield connector he has (1,000 credits on the Plus plan when checked), "for the icons, badges, and everything we need for the app as you see fit, most aesthetic and tasteful". So the code-drawn stand-ins no longer wait only for a human engraver: generated art can replace them. Claude's cautions, said once: generated art has its light baked in (reconciled with the live light by rendering from the compass's key and adding a live highlight in code), lettering stays live type, and AI-generated art has weaker copyright protection, most relevant for the app icon.
+- **The fonts secret is in.** He added `BINNACLE_FONTS_KEY`, so CI builds with Suffix Serif.
+
 ## 11 December 2026, night
 
 - **The repo stays public.** He first said "we can't keep it public", then, once the cost was clear: "You don't need to make it private. I said we can remain public to utilize the best options and the free minutes that it's giving us." Public repos run GitHub's standard runners free, macOS included; a private repo would get about six app builds a month free. So the fonts stay encrypted in `fonts/` (`fonts/README.md`), and nothing secret is ever committed.
