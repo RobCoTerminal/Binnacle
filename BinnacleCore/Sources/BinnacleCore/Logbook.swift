@@ -56,6 +56,11 @@ public enum ServiceRules {
     public static let arrivalRadius = 60.0
     /// A fix any less certain than this can't say you're at the door, metres.
     public static let arrivalAccuracy = 65.0
+    /// How far a fix must put you from the pub you arrived at before the
+    /// compass screen gives the arrival room back to the dial, metres: twice
+    /// `arrivalRadius`, so a fix that wanders at the door doesn't open and
+    /// shut it (a default).
+    public static let arrivalRoomRadius = 2 * arrivalRadius   // 120 m
     /// A fix older than this when it arrives says where the phone was, not
     /// where it is (Core Location often hands over a cached one first), seconds.
     public static let freshFixAge: TimeInterval = 10
@@ -86,6 +91,20 @@ public enum ServiceRules {
         return bearings
             .filter { $0.distance <= arrivalRadius }
             .min { $0.distance < $1.distance }
+    }
+
+    /// Whether the arrival room stays open for the pub you arrived at
+    /// (`pubID`). A fresh fix lets it go once it finds that pub gone from the
+    /// bearings, or puts it farther than `arrivalRoomRadius`: a fix certain to
+    /// `arrivalAccuracy` by its distance alone, a less certain one (indoors,
+    /// say) only once its whole circle of accuracy lies past that radius. A
+    /// stale fix never closes it, and another pub nearby doesn't keep it. The
+    /// straight line, as `arrival` is (a default).
+    public static func keepsArrivalRoom(for pubID: String, in bearings: [Bearing], accuracy: Double?, fresh: Bool) -> Bool {
+        guard fresh, let accuracy, accuracy >= 0 else { return true }
+        guard let held = bearings.first(where: { $0.pub.id == pubID }) else { return false }
+        let nearest = accuracy <= arrivalAccuracy ? held.distance : held.distance - accuracy
+        return nearest <= arrivalRoomRadius
     }
 
     public static func calendar(in timeZone: TimeZone) -> Calendar {

@@ -181,6 +181,12 @@ jobs:
             SHOTS="$shot" \
               bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large || STATUS=1
           done
+          # And at AX5, the largest size, where the dial has the least room:
+          # the compass away from a pub, and at the door with Drop anchor.
+          for shot in harbour-compass harbour-arrival; do
+            SHOTS="$shot" \
+              bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xxxl accessibility-extra-extra-extra-large || STATUS=1
+          done
           exit $STATUS
 
       # About 14 seconds of the demo's tour (knocks on the glass, changes of

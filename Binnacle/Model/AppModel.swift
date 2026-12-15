@@ -352,6 +352,18 @@ final class AppModel {
         ServiceRules.arrival(in: bearings, accuracy: accuracy, fresh: hasFix && fixIsFresh)
     }
 
+    /// The pub you last arrived at, until `ServiceRules.keepsArrivalRoom` lets
+    /// it go: a fresh fix that puts you clear of 120 m from it (the whole of
+    /// its circle, if it's less certain than 65 m), or the pub gone from the
+    /// bearings. The compass screen keeps the arrival room open for it, so a
+    /// fix that wanders at the door, or a stale one indoors, doesn't open and
+    /// shut the room under the plate. Set whenever `arrival` appears
+    /// (`rerank`), let go by a fix (`apply`), or at once when location is
+    /// off or only approximate, where no fix could say you're at the door.
+    /// Kept while the screen's away (`stop()` keeps the bearings too), so
+    /// reopening the app at the pub doesn't move the dial (a default).
+    private(set) var arrivalHeld: Pub?
+
     /// The passage's times are straight-line estimates (offline, throttled,
     /// Google Places, `-routes off`), not routes.
     var timesAreEstimates: Bool {
@@ -759,6 +771,9 @@ final class AppModel {
         case .denied, .restricted: access = .denied
         default: access = .undetermined
         }
+        // Location off, or Precise Location off: no fix will come that could
+        // let go of the arrival room, or log there.
+        if arrivalHeld != nil, access != .granted || location.reducedAccuracy { arrivalHeld = nil }
     }
 
     /// Nothing is taken while the screen's away. With Precise Location on,
@@ -793,6 +808,13 @@ final class AppModel {
         if !hasFix { hasFix = true }
         if search == .waiting { search = .searching }
         rerank()
+        // The arrival room (held in `rerank`) is let go only once a fix good
+        // enough to say so puts you clear of its pub. Written only when it
+        // changes, so walking doesn't redraw the screen for it.
+        if arrival == nil, let held = arrivalHeld,
+           !ServiceRules.keepsArrivalRoom(for: held.id, in: bearings, accuracy: accuracy, fresh: fresh) {
+            arrivalHeld = nil
+        }
         surveyIfNeeded()
         if firstSinceStart { reopened(from: lastFix, to: here, leftPending: leftPending) }
         // At anchor, the harbour renews or weighs it from this fix.
@@ -1339,6 +1361,9 @@ final class AppModel {
         updateCourse()
         refreshRoutesIfNeeded()
         notePlate()
+        // The pub you're at holds the arrival room, however `arrival` came
+        // (a fix, a survey, routes, steering); only a fix lets it go (`apply`).
+        if let pub = arrival?.pub, arrivalHeld?.id != pub.id { arrivalHeld = pub }
     }
 
     /// With no bearings: still searching while there's no chart, no sounding

@@ -910,6 +910,32 @@ final class ChartTests: XCTestCase {
         XCTAssertNil(ServiceRules.arrival(in: bearings, accuracy: 10, fresh: false), "no fresh fix since the compass was opened: nothing to log")
     }
 
+    func testArrivalRoomIsHeldTo120Metres() {
+        XCTAssertEqual(ServiceRules.arrivalRoomRadius, 120)
+        let door = Pub(id: "door", name: "Door", coordinate: Towns.kirkwall, source: .appleMaps)
+        let other = Pub(id: "other", name: "Other", coordinate: Towns.kirkwall, source: .appleMaps)
+        func at(_ metres: Double) -> [Bearing] { [Bearing(pub: door, distance: metres, bearing: 0)] }
+        // A fresh, certain fix: held to 120 m, let go past it.
+        for metres in [0.0, 60, 120] {
+            XCTAssertTrue(ServiceRules.keepsArrivalRoom(for: "door", in: at(metres), accuracy: 10, fresh: true), "\(metres) m")
+        }
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: at(121), accuracy: 10, fresh: true), "past 120 m the dial has it back")
+        // A fix that can't say where you are never lets it go, however far.
+        XCTAssertTrue(ServiceRules.keepsArrivalRoom(for: "door", in: at(500), accuracy: 10, fresh: false), "a stale fix")
+        XCTAssertTrue(ServiceRules.keepsArrivalRoom(for: "door", in: at(500), accuracy: nil, fresh: true), "no accuracy")
+        // An uncertain fix (indoors, say) lets it go only once its whole circle is past 120 m.
+        XCTAssertTrue(ServiceRules.keepsArrivalRoom(for: "door", in: at(150), accuracy: 100, fresh: true), "150 m give or take 100 may still be the door")
+        XCTAssertTrue(ServiceRules.keepsArrivalRoom(for: "door", in: at(220), accuracy: 100, fresh: true))
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: at(221), accuracy: 100, fresh: true))
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: at(500), accuracy: 100, fresh: true), "500 m give or take 100 is clear of it")
+        // Gone from the bearings (closed, or off the chart): let go, by any fresh fix.
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: [], accuracy: 10, fresh: true))
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: [], accuracy: 100, fresh: true), "an uncertain fix 5 km off, say")
+        // Only the pub you arrived at holds it.
+        let elsewhere = [Bearing(pub: door, distance: 500, bearing: 0), Bearing(pub: other, distance: 50, bearing: 90)]
+        XCTAssertFalse(ServiceRules.keepsArrivalRoom(for: "door", in: elsewhere, accuracy: 10, fresh: true), "another pub at 50 m doesn't keep it")
+    }
+
     func testApproximateLocationTakesAnyFixButLogsNothing() {
         // Precise Location on: only a fresh fix is surveyed or picked from.
         XCTAssertTrue(ServiceRules.acceptsFix(age: 2, reducedAccuracy: false))

@@ -363,7 +363,10 @@ final class BoardPosition {
 /// The board's visible height and the lip's cross-fade, both read from its
 /// openness, which SwiftUI steps frame by frame under the board's spring. So
 /// the lip's words give way to the answer line over openness 0.3 to 0.7: a
-/// readout of where the board is, not a timed fade.
+/// readout of where the board is, not a timed fade. Its travel is stepped
+/// too, so a cap that moves with the dial's foot (the compass screen's
+/// arrival room, let go as the board shuts) moves the board's top with it
+/// rather than in one frame.
 private struct BoardOpening<Content: View>: View, Animatable {
     var openness: Double
     var lipHeight: CGFloat
@@ -371,9 +374,12 @@ private struct BoardOpening<Content: View>: View, Animatable {
     let shown: BoardPosition
     @ViewBuilder var content: (Double) -> Content
 
-    nonisolated var animatableData: Double {
-        get { openness }
-        set { openness = newValue }
+    nonisolated var animatableData: AnimatablePair<Double, CGFloat> {
+        get { AnimatablePair(openness, travel) }
+        set {
+            openness = newValue.first
+            travel = newValue.second
+        }
     }
 
     var body: some View {

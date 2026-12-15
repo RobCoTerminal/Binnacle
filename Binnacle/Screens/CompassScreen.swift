@@ -22,25 +22,53 @@ struct CompassScreen: View {
     /// aboard over it (the last two for `-screen harbour-you` and `bring-aboard`).
     @State private var harbourOpening: HarbourSheet.Opening = .top
     @ScaledMetric(relativeTo: .headline) private var arrivalMetric: CGFloat = 64
+    /// The arrival room's height when the board was opened, kept while it's
+    /// open where the room follows the arrival (`roomFollowsArrival`). The
+    /// board covers the room and says an arrival itself, so the dial's foot,
+    /// and with it the open board's cap, stays put under the switches.
+    @State private var roomUnderBoard: CGFloat?
 
-    /// Room for Log arrival: 52 pt with 6 above and below, up to 84 at the largest sizes.
-    /// Once you've joined the harbour, from xLarge up, room for two rows
-    /// (Log arrival over Drop anchor) whether or not you're at a pub, so
-    /// arriving never moves the plate (a default).
+    /// Room for Log arrival: 52 pt with 6 above and below, up to 84 at the
+    /// largest sizes. Below the accessibility sizes, and at them without the
+    /// harbour, it's kept whether or not you're at a pub, so arriving never
+    /// moves the plate. At accessibility sizes once the harbour is active
+    /// (`roomFollowsArrival`), it opens only at a pub, and stays open for it
+    /// until a fix puts you clear of 120 m from it (`AppModel.arrivalHeld`): one
+    /// row for Log arrival, two (Log arrival over Drop anchor) where you can
+    /// anchor. Away from a pub, those 84 to 166 pt are the dial's: with the
+    /// rank's one line, about 271 pt at AX3 on the 17 Pro, where it was 48.
+    /// Both are defaults the owner can change.
     private var arrivalHeight: CGFloat {
         let one = min(84, max(64, arrivalMetric))
-        return anchorStacks ? 2 * one - 2 : one
+        guard roomFollowsArrival else { return one }
+        guard let pub = model.arrival?.pub ?? model.arrivalHeld else { return 0 }
+        if let harbour, canAnchor(harbour, at: pub) { return 2 * one - 2 }
+        return one
     }
-    /// Drop anchor goes under Log arrival rather than beside it: from xLarge
-    /// up, where side by side their labels would wrap on the SE and soon
-    /// after on the larger phones (a default; the owner can trade it for a
-    /// bigger dial at those sizes).
-    private var anchorStacks: Bool { typeSize >= .xLarge && harbour?.isActive == true }
+    /// Drop anchor goes under Log arrival at accessibility sizes, in the
+    /// compact ghost style, and beside it below them, where the marks go
+    /// before the words do and the words shrink to at most 80% to stay on
+    /// one line (a default).
+    private var anchorStacks: Bool { typeSize.isAccessibilitySize }
+    /// At accessibility sizes, once the harbour is active, the arrival room
+    /// opens only at a pub, and the dial is laid out before the plate, so
+    /// the room comes and goes out of the dial alone. Without the harbour the
+    /// room stays: there the plate isn't at its least height, and a room
+    /// that came and went would reflow the pub's name (a default).
+    private var roomFollowsArrival: Bool { typeSize.isAccessibilitySize && harbour?.isActive == true }
+    /// The arrival room as laid out: `arrivalHeight`, or while the board's
+    /// open, the height it had when it opened (`roomUnderBoard`).
+    private var roomHeight: CGFloat {
+        if roomFollowsArrival, let roomUnderBoard { return roomUnderBoard }
+        return arrivalHeight
+    }
     /// The shut board's lip, kept clear under the arrival area. It stays 44 pt
     /// at every text size: its words are caps labels, which stop growing at
     /// AX1, and they fit its 36 pt band there. Any more would come out of the
     /// dial, which is limited by height at the largest sizes.
     private let lipHeight: CGFloat = 44
+    /// The arrival room's spring, Log arrival's own.
+    private static let roomSpring = Animation.spring(response: 0.45, dampingFraction: 0.8)
 
     var body: some View {
         @Bindable var model = model
@@ -50,6 +78,15 @@ struct CompassScreen: View {
             CompassDial(style: distanceStyle)
                 .padding(.horizontal, 26)
                 .anchorPreference(key: DialBoundsKey.self, value: .bounds) { $0 }
+                // Laid out first where the arrival room comes and goes
+                // (`roomFollowsArrival`), taking all the height it's offered
+                // even where the disc is limited by width (the Pro Max at
+                // AX1), the rest above and below it: the plate keeps its least
+                // height there, as it already had, so the room comes and goes
+                // out of the dial alone and the pub's name never reflows on
+                // arrival. The board's cap reads the disc, inside.
+                .frame(maxHeight: roomFollowsArrival ? .infinity : nil)
+                .layoutPriority(roomFollowsArrival ? 1 : 0)
 
             statusLine
                 .frame(height: 26)
@@ -80,12 +117,22 @@ struct CompassScreen: View {
             .accessibilityHidden(boardOpen)
 
             arrivalArea
-                .frame(height: arrivalHeight)
+                // Unseen while the open board holds the room shorter than
+                // what it holds (an arrival under the switches), so a
+                // finger drawing the board down never shows the buttons
+                // over the plate; they show as the room opens.
+                .opacity(roomHeight < arrivalHeight ? 0 : 1)
+                .frame(height: roomHeight)
                 .padding(.horizontal, 22)
                 .accessibilityHidden(boardOpen)
 
             Color.clear.frame(height: lipHeight)
         }
+        // The arrival room opening or closing (accessibility sizes, with the
+        // harbour) resizes the dial on the arrival's own spring, or at once
+        // under Reduce Motion, which asks for no zooming; the buttons still
+        // rise on their own spring, critically damped there.
+        .animation(reduceMotion ? nil : Self.roomSpring, value: roomHeight)
         .overlayPreferenceValue(DialBoundsKey.self, alignment: .bottom) { dial in
             // The board never rises above the dial's foot + 8 pt. Reading the
             // anchor here writes no state.
@@ -146,6 +193,23 @@ struct CompassScreen: View {
         }
         .onChange(of: harbourScreen) { _, screen in harbour?.setScreen(screen) }
         .onChange(of: reduceMotion) { _, calm in instrument?.calm = calm }
+        .onChange(of: boardOpen) { _, open in
+            // The arrival room keeps its height while the board's open. Once
+            // it's let down, the room follows the arrival again, and the
+            // board's top follows the dial's foot on the room's spring
+            // (`BoardOpening` animates its travel), or at once under Reduce
+            // Motion, as the dial does.
+            if open {
+                roomUnderBoard = roomFollowsArrival ? arrivalHeight : nil
+            } else if roomUnderBoard != nil {
+                withAnimation(reduceMotion ? nil : Self.roomSpring) { roomUnderBoard = nil }
+            }
+        }
+        .onChange(of: roomFollowsArrival) { _, follows in
+            // Joined, the demo turned on, or the text size changed with the
+            // board open: hold the room as it now is until it's let down.
+            if boardOpen { roomUnderBoard = follows ? arrivalHeight : nil }
+        }
         .onChange(of: model.patina) { _, patina in instrument?.patina = patina }
         .onChange(of: model.boardRequest) { _, request in
             // The tour opens the board this way.
@@ -272,8 +336,17 @@ struct CompassScreen: View {
                     HStack(spacing: 12) {
                         LitRankInsignia(tier: model.rankProgress.current.tier, size: 38)
                         VStack(alignment: .leading, spacing: 2) {
+                            // One line, growing no further than AX1 and
+                            // shrinking to fit beside the lantern: never below
+                            // 15 pt, its default size ("Chief Petty Officer"
+                            // needs about 0.71 on the SE at AX1). Two lines
+                            // took 43 pt from the dial at AX3. The Large
+                            // Content Viewer shows it whole (a default).
                             Text(model.rankProgress.current.title)
                                 .typeface(.serif(.subheadline, weight: .semibold))
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
                                 .foregroundStyle(Palette.ivory)
                             Text("Logbook")
                                 .capsLabel(.caption2)
@@ -288,6 +361,11 @@ struct CompassScreen: View {
                 .buttonStyle(.plain)
                 .chromeGlass(.capsule)
                 .accessibilityLabel("Logbook. Rank: \(model.rankProgress.current.title)")
+                // Chrome that stops growing: a long press at accessibility
+                // sizes shows it large (Apple's Large Content Viewer).
+                .accessibilityShowsLargeContentViewer {
+                    Label("Logbook · \(model.rankProgress.current.title)", systemImage: "book.closed")
+                }
 
                 Spacer()
 
@@ -304,6 +382,9 @@ struct CompassScreen: View {
                     }
                     .chromeGlass(.circle)
                     .accessibilityLabel("Settings")
+                    .accessibilityShowsLargeContentViewer {
+                        Label("Settings", systemImage: "gearshape")
+                    }
                 }
             }
         }
@@ -386,14 +467,22 @@ struct CompassScreen: View {
 
     @ViewBuilder private func logArrival(_ arrival: Bearing) -> some View {
         if model.arrivalAlreadyLogged {
+            // Up to three lines, shrinking as the plate's small row does
+            // (half size at accessibility sizes), so it fits one row beside
+            // Drop anchor at xxLarge and xxxLarge.
             Label("\(arrival.pub.name) is in tonight's log", systemImage: "checkmark.seal")
                 .font(.system(.subheadline, design: .serif))
+                .lineLimit(3)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 0.8)
                 .foregroundStyle(Palette.mist)
                 .frame(maxWidth: .infinity)
                 .transition(.opacity)
         } else {
             Button { model.logArrival() } label: {
+                // One line, beside Drop anchor or under it, shrinking to 80% before it's cut.
                 Label("Log arrival", systemImage: "book.closed")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .buttonStyle(BrassButtonStyle())
             .disabled(model.isLogging)
@@ -426,11 +515,16 @@ struct CompassScreen: View {
         } label: {
             Label {
                 Text(anchoredHere ? HarbourText.weighAnchor : HarbourText.dropAnchor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             } icon: {
                 ButtonMark(icon: .anchor)
             }
         }
-        .buttonStyle(GhostButtonStyle())
+        // Under Log arrival at accessibility sizes, the compact ghost (the
+        // harbour sheet's Steer for): its words are subheadline and still
+        // grow, with 8 pt above and below them where the full one has 15 (a default).
+        .buttonStyle(GhostButtonStyle(compact: anchorStacks))
         .accessibilityHint(anchoredHere ? HarbourText.weighAnchorHint : HarbourText.dropAnchorHint(pub.name))
     }
 
@@ -478,6 +572,11 @@ private struct LanternButton: View {
         .chromeGlass(.circle)
         .accessibilityLabel(label)
         .accessibilityHint(HarbourText.lanternHint)
+        // A 44 pt mark that doesn't grow: a long press at accessibility sizes
+        // shows its name large (Apple's Large Content Viewer).
+        .accessibilityShowsLargeContentViewer {
+            Text(HarbourText.sheetTitle)
+        }
     }
 
     private var label: String {
