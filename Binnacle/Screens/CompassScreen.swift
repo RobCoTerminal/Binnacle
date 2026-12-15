@@ -740,6 +740,15 @@ struct BearingPlate: View {
     /// A chevron's column, and the gap between it and the middle column.
     private static let chevronWidth: CGFloat = 34
     private static let chevronGap: CGFloat = 4
+    /// How far a chevron sits in from its column's outer edge: its ink about
+    /// 2.5 pt inside the caps' line and 25 pt in from the plate's edge, as in
+    /// the reference (`design/preview-compass.png`). Centred in its column it
+    /// sat 34 pt in. The column, and with it the tap target, is unchanged.
+    private static let chevronInset: CGFloat = 2
+    /// The small row's dot: its centre 4.5 pt over the baseline at the default
+    /// size, as the reference draws it, growing with the words. On the
+    /// baseline it read as a full stop.
+    @ScaledMetric(relativeTo: .footnote) private var dotLift: CGFloat = 4.5
 
     /// Whether the chevrons are there to step between pubs. North has none
     /// to step through; hidden, their columns go to the short state.
@@ -752,13 +761,13 @@ struct BearingPlate: View {
         VStack(spacing: 10) {
             capsRow
             HStack(spacing: Self.chevronGap) {
-                chevron("chevron.left", label: "Previous pub", action: onPrevious)
+                chevron("chevron.left", edge: .leading, label: "Previous pub", action: onPrevious)
                 VStack(spacing: 8) {
                     titleRow
                     details
                 }
                 .frame(maxWidth: .infinity)
-                chevron("chevron.right", label: "Next pub", action: onNext)
+                chevron("chevron.right", edge: .trailing, label: "Next pub", action: onNext)
             }
             if let harbour {
                 harbourRow(harbour)
@@ -1040,6 +1049,7 @@ struct BearingPlate: View {
 
     private var dot: some View {
         Circle().fill(Palette.brassDeep.opacity(0.6)).frame(width: 3, height: 3)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
     }
 
     // MARK: The harbour row
@@ -1163,14 +1173,16 @@ struct BearingPlate: View {
         return "Hours unknown"
     }
 
-    private func chevron(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    /// A chevron toward the plate's `edge` of its column (`chevronInset`).
+    private func chevron(_ symbol: String, edge: HorizontalEdge, label: String, action: @escaping () -> Void) -> some View {
         // North has no pubs to step through: hidden and disabled.
         let usable = canStep
         return Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .engraved()
-                .frame(width: Self.chevronWidth, height: 48)
+                .padding(edge == .leading ? .leading : .trailing, Self.chevronInset)
+                .frame(width: Self.chevronWidth, height: 48, alignment: edge == .leading ? .leading : .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
