@@ -24,7 +24,7 @@ No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only
 1. Push to `main`, then follow the run with `gh run watch <id>`.
 2. Download the results with `gh run download <id> -n screenshots`, `-n video` and `-n build-log` (`build.log`). Put them outside the repo and look at the images and the video.
 
-A run takes about an hour (run 49440184602 took 66 minutes, 8 of them the accessibility settings step), plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
+A run takes about an hour (run 49521666926 took 54 minutes, 8 of them the accessibility settings step; on a slow runner it can take 66), plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
 
 ## Layout rules
 
