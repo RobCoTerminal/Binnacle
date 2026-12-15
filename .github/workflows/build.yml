@@ -240,19 +240,20 @@ jobs:
           ls -l video
           test -s video/tour.mp4
 
-      # Plan phase 2: the same phone under Bold Text, Increase Contrast,
+      # Plan phase 2: the same phone under Increase Contrast, Bold Text,
       # Reduce Motion and Reduce Transparency, one at a time, at the default
       # text size, after the video so the shots and the tour above are
-      # untouched. Increase Contrast has a simctl switch; the other three
-      # are set by writing the system's accessibility preferences, whose key
-      # names are not documented by Apple and are unverified here. So each
-      # setting is checked, not assumed: with -demo the app logs the four
-      # settings it sees at launch (LaunchOptions.logAccessibility), and that
-      # line is saved beside the shots as seen.txt. If a setting isn't seen,
-      # the simulator is restarted and its shots taken again once. Reduce
-      # Motion's shots are stills, so they show only that nothing breaks; how
-      # the award calms down has to be watched on a phone. Every setting is
-      # turned off again at the end.
+      # untouched. Increase Contrast has a simctl switch (its preference is
+      # written too); the other three are set by writing the system's
+      # accessibility preferences, whose key names Apple doesn't document
+      # and are unverified here. So each setting is checked, not assumed:
+      # with -demo the app logs the four settings it sees at launch
+      # (LaunchOptions.logAccessibility), and that line is saved beside the
+      # shots as seen.txt. If the setting isn't seen, or another is still on,
+      # the simulator is restarted and the setting's shots taken again, once.
+      # Reduce Motion's shots are stills, so they show only that nothing
+      # breaks; how the award calms down has to be watched on a phone. Every
+      # setting is turned off again after its shots.
       - name: Accessibility settings screenshots
         continue-on-error: true
         timeout-minutes: 25
@@ -273,14 +274,15 @@ jobs:
             esac
             xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility "$key" -bool "$yes"
           }
-          # The app's last "accessibility:" line, from the simulator's log.
+          # The app's last "accessibility:" line, from the simulator's log;
+          # log show's complaints, if any, go to $RUNNER_TEMP/log-show.err.
           seen () {
             xcrun simctl spawn "$UDID" log show --last 3m --style compact \
-              --predicate "subsystem == \"$BUNDLE_ID\" AND category == \"demo\"" 2>/dev/null \
+              --predicate "subsystem == \"$BUNDLE_ID\" AND category == \"demo\"" 2>"$RUNNER_TEMP/log-show.err" \
               | grep "accessibility:" | tail -1
           }
           STATUS=0
-          for setting in bold contrast motion transparency; do
+          for setting in contrast bold motion transparency; do
             case $setting in
               bold) dir=bold-text; want="bold text true"
                 shots="compass switches settings logbook keepsake harbour-sheet" ;;
@@ -292,26 +294,33 @@ jobs:
                 shots="compass switches settings harbour-join" ;;
             esac
             mkdir -p "screenshots/$dir"
-            ax "$setting" on || echo "::warning title=$dir::setting the preference failed"
+            written=yes
+            ax "$setting" on || { written=no; echo "::warning title=$dir::writing the setting failed"; }
             for attempt in 1 2; do
               SHOTS="$shots" bash scripts/screenshots.sh "$UDID" "$APP" "screenshots/$dir" large || STATUS=1
               line=$(seen)
-              echo "${line:-no accessibility line in the log}" > "screenshots/$dir/seen.txt"
-              echo "$dir, try $attempt: ${line:-no accessibility line in the log}"
-              case $line in *"$want"*)
-                if [ "$(grep -o ' true' <<< "$line" | wc -l)" -gt 1 ]; then
-                  echo "::warning title=$dir::the app saw more than one setting on: $line"
-                fi
-                break ;;
-              esac
-              if [ "$attempt" = 1 ]; then
-                echo "$dir not seen by the app; restarting the simulator and trying once more"
-                xcrun simctl shutdown "$UDID" || true
-              else
-                echo "::warning title=$dir::the app did not see the setting, so screenshots/$dir shows the default look"
+              if [ -z "$line" ]; then
+                { echo "no accessibility line in the log"; head -5 "$RUNNER_TEMP/log-show.err"; } > "screenshots/$dir/seen.txt"
+                echo "::warning title=$dir::couldn't read the app's accessibility line from the log, so whether the setting took is unknown"
+                break
               fi
+              echo "$line" > "screenshots/$dir/seen.txt"
+              echo "$dir, try $attempt: $line"
+              on=$(grep -o ' true' <<< "$line" | wc -l)
+              case $line in *"$want"*) if [ "$on" -le 1 ]; then break; fi ;; esac
+              if [ "$attempt" = 1 ] && [ "$written" = yes ]; then
+                echo "$dir: the app saw the wrong settings; restarting the simulator and taking the shots again"
+                xcrun simctl shutdown "$UDID" || true
+                rm -f "screenshots/$dir"/*.png
+                continue
+              fi
+              case $line in
+                *"$want"*) echo "::warning title=$dir::the app saw more than one setting on: $line" ;;
+                *) echo "::warning title=$dir::the app did not see the setting, so screenshots/$dir shows the default look" ;;
+              esac
+              break
             done
-            ax "$setting" off || true
+            ax "$setting" off || echo "::warning title=$dir::turning the setting off failed"
           done
           exit $STATUS
 
