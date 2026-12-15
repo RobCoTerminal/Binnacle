@@ -144,6 +144,15 @@ enum LaunchOptions {
         guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
     }
+
+    /// With `-demo`: logs which accessibility settings this launch sees, so a CI run can tell
+    /// whether the simulator took the ones it set (`.github/workflows/build.yml`,
+    /// "Accessibility settings screenshots"). Changes nothing on screen.
+    @MainActor static func logAccessibility() {
+        let seen = "bold text \(UIAccessibility.isBoldTextEnabled), increase contrast \(UIAccessibility.isDarkerSystemColorsEnabled), "
+            + "reduce motion \(UIAccessibility.isReduceMotionEnabled), reduce transparency \(UIAccessibility.isReduceTransparencyEnabled)"
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "Binnacle", category: "demo").notice("accessibility: \(seen, privacy: .public)")
+    }
 }
 
 /// `-harbour`'s values.

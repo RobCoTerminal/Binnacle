@@ -13,7 +13,7 @@ jobs:
   build:
     name: Test core, build app, take screenshots
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 80
     env:
       BUNDLE_ID: com.example.binnacle
       APP: build/Build/Products/Debug-iphonesimulator/Binnacle.app
@@ -239,6 +239,81 @@ jobs:
           cat "$LOG"
           ls -l video
           test -s video/tour.mp4
+
+      # Plan phase 2: the same phone under Bold Text, Increase Contrast,
+      # Reduce Motion and Reduce Transparency, one at a time, at the default
+      # text size, after the video so the shots and the tour above are
+      # untouched. Increase Contrast has a simctl switch; the other three
+      # are set by writing the system's accessibility preferences, whose key
+      # names are not documented by Apple and are unverified here. So each
+      # setting is checked, not assumed: with -demo the app logs the four
+      # settings it sees at launch (LaunchOptions.logAccessibility), and that
+      # line is saved beside the shots as seen.txt. If a setting isn't seen,
+      # the simulator is restarted and its shots taken again once. Reduce
+      # Motion's shots are stills, so they show only that nothing breaks; how
+      # the award calms down has to be watched on a phone. Every setting is
+      # turned off again at the end.
+      - name: Accessibility settings screenshots
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          ax () { # <bold|contrast|motion|transparency> <on|off>
+            local yes=NO key
+            if [ "$2" = on ]; then yes=YES; fi
+            case $1 in
+              bold) key=EnhancedTextLegibilityEnabled ;;
+              contrast)
+                key=DarkenSystemColors
+                xcrun simctl ui "$UDID" increase_contrast "$([ "$2" = on ] && echo enabled || echo disabled)" \
+                  || echo "::warning title=Increase Contrast::simctl ui increase_contrast failed; the preference alone is set" ;;
+              motion) key=ReduceMotionEnabled ;;
+              transparency) key=EnhancedBackgroundContrastEnabled ;;
+            esac
+            xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility "$key" -bool "$yes"
+          }
+          # The app's last "accessibility:" line, from the simulator's log.
+          seen () {
+            xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+              --predicate "subsystem == \"$BUNDLE_ID\" AND category == \"demo\"" 2>/dev/null \
+              | grep "accessibility:" | tail -1
+          }
+          STATUS=0
+          for setting in bold contrast motion transparency; do
+            case $setting in
+              bold) dir=bold-text; want="bold text true"
+                shots="compass switches settings logbook keepsake harbour-sheet" ;;
+              contrast) dir=increase-contrast; want="increase contrast true"
+                shots="compass switches settings specimens promotion harbour-sheet" ;;
+              motion) dir=reduce-motion; want="reduce motion true"
+                shots="compass award onboarding" ;;
+              transparency) dir=reduce-transparency; want="reduce transparency true"
+                shots="compass switches settings harbour-join" ;;
+            esac
+            mkdir -p "screenshots/$dir"
+            ax "$setting" on || echo "::warning title=$dir::setting the preference failed"
+            for attempt in 1 2; do
+              SHOTS="$shots" bash scripts/screenshots.sh "$UDID" "$APP" "screenshots/$dir" large || STATUS=1
+              line=$(seen)
+              echo "${line:-no accessibility line in the log}" > "screenshots/$dir/seen.txt"
+              echo "$dir, try $attempt: ${line:-no accessibility line in the log}"
+              case $line in *"$want"*)
+                if [ "$(grep -o ' true' <<< "$line" | wc -l)" -gt 1 ]; then
+                  echo "::warning title=$dir::the app saw more than one setting on: $line"
+                fi
+                break ;;
+              esac
+              if [ "$attempt" = 1 ]; then
+                echo "$dir not seen by the app; restarting the simulator and trying once more"
+                xcrun simctl shutdown "$UDID" || true
+              else
+                echo "::warning title=$dir::the app did not see the setting, so screenshots/$dir shows the default look"
+              fi
+            done
+            ax "$setting" off || true
+          done
+          exit $STATUS
 
       # The smallest phone (the newest 4.7-inch iPhone SE) and the largest (the
       # newest Pro Max), in the newest iOS runtime. Each is reused if the image

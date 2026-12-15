@@ -13,6 +13,7 @@ struct BinnacleApp: App {
         Preferences.register()
         // The demo's `-type` pairing, for what UIKit draws; nothing without it.
         Typography.dressUIKit()
+        if LaunchOptions.isDemo { LaunchOptions.logAccessibility() }
         let model = AppModel()
         let instrument = InstrumentDriver()
         let harbour = HarbourModel()

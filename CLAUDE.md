@@ -68,6 +68,6 @@ Liquid Glass: system chrome and the two floating header buttons take it on iOS 2
 
 ## Repo
 
-- `main` is the only branch, and every push runs `.github/workflows/build.yml` (core tests, app build, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, a few on an iPhone SE and a Pro Max, and a 15-second demo video).
+- `main` is the only branch, and every push runs `.github/workflows/build.yml` (core tests, app build, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, the type specimen and the harbour, a 15-second demo video, a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, and a few on an iPhone SE and a Pro Max).
 - The repo is public. Commit as `Claude <noreply@anthropic.com>` (set in the local git config), never under the owner's personal name or email, and never commit API keys. The Google Places key lives only in the Keychain.
 - Bundle id `com.example.binnacle` is a placeholder until the owner picks one.
