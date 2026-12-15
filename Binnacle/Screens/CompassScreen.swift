@@ -74,7 +74,19 @@ struct CompassScreen: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
+            // Where the dial is laid out first (`roomFollowsArrival`), the
+            // stack holds back for the rest only what it measures them at
+            // when offered no height, and gives the dial everything else.
+            // There the header holds its full height: its rank title,
+            // shrinking to fit, let it measure about 12 pt short, and the
+            // column ran 24 pt past its room in every accessibility shot
+            // with the harbour, the header 6 pt high and the board's lip
+            // 18 pt low (runs 49557536530 and 49593810278), the dial having
+            // the 24. (Leave the gaps bare: a frame on a Spacer hides its
+            // lowest layout priority, and the stack would share the room
+            // between them and the dial at every size.)
             header
+                .fixedSize(horizontal: false, vertical: roomFollowsArrival)
             Spacer(minLength: 6)
             CompassDial(style: distanceStyle)
                 .padding(.horizontal, 26)
