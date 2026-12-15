@@ -8,13 +8,15 @@ Binnacle is a working name. The app is native SwiftUI for iOS 18 and later, iPho
 
 Read this first.
 
-- `BinnacleCore` passes all 191 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, promotions, papers and the words on share cards (`Keepsakes.swift`), Google Places decoding, the survey's chart (`Chart.swift`), the compass's physics, sky and the light its brass shaders read (`docs/instrument.md`), and the switchboard's rules: passages, route figures, the switches' detent and every line of its copy.
+- `BinnacleCore` passes all 321 of its tests on Linux. It holds the geometry, pub ranking, logbook rules, rank, pins, promotions, papers and the words on share cards (`Keepsakes.swift`), Google Places decoding, the survey's chart (`Chart.swift`), the compass's physics, sky and the light its brass shaders read (`docs/instrument.md`), the switchboard's rules (passages, route figures, the switches' detents and every line of its copy), and the harbour's rules (`Harbour*.swift`: states and timers, counts in words, callsigns, crew words and sealed notes, the API's bodies, when the phone asks the server, and every word the harbour says). The harbour's server (`server/`) passes its 101 tests with `node --test`. CI doesn't run those.
 - The survey (see [Where the pubs come from](#where-the-pubs-come-from)) replaces the search every 250 m or 4 minutes. Its shots are `compass-sounding` and `compass-again`. It first built in CI in run 48857584109 (commit `4e3c8ba`), and with three more reviews' fixes in run 48874293340 (commit `80c0b47`). MapKit's real answers on a phone are still untested: on Linux the model's survey and pick flow has only been run against invented towns.
 - Pins, ribbons and rank insignia are struck and lit by the room light, promotions come with papers, and keepsakes share as Story or Post images. Its shots are `promotion`, `keepsake`, `keepsake-post`, `specimens`, `award-day`, and the exported cards in `cards/`. It first built in run 48857584109 too. That run's shots showed faults in the plate, the share cards, the paper, the award sheet's buttons and the specimens tray, and run 48874293340 shows them fixed.
 - The app builds in Xcode 26.3 against the iOS 26.2 SDK, in the Swift 6 language mode. That's checked on every push to `main` by `.github/workflows/build.yml`, which also takes demo-mode screenshots of every screen on an iPhone 17 Pro simulator (at the default and the accessibility extra-large text size, and in day and dusk light), a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, a few on an iPhone SE and a Pro Max, and a 15-second demo video. They're in each run's `screenshots` and `video` artifacts.
-- The last good CI run is 48874293340, on commit `80c0b47` (the survey's and keepsakes' fixes), with no compiler warnings. Before it, run 48857584109 built commit `4e3c8ba` (the survey and the keepsakes). Before it, run 48816110929 (`370489d`) and run 48810390525 (`b9379e5`) built the switchboard's fixes. Run 48700865761 confirmed the SE and Pro Max layouts and the status line wrapping at the largest text size.
+- The last good CI run is 48966830391, on commit `ff81317` (the harbour's join card at its full height), with no Swift warnings and all 94 shots, none blank. Before it, runs 48955551347 (`405ee86`) and 48962458357 (`03eb55c`) built the harbour's screens and their first fixes, run 48902555701 (`310494b`) took the first Suffix Serif shots, run 48894510911 (`0813b7c`) built the owner's word changes, run 48887211869 (`f0b8021`) the type specimen, and run 48874293340 (`80c0b47`) the survey's and keepsakes' fixes. Run 48700865761 confirmed the SE and Pro Max layouts and the status line wrapping at the largest text size.
 - The turned brass (bezel, crown, pointer and lubber mark, in `Binnacle/Design/Brass.metal`; see `docs/metal-spec.md`) builds and renders in CI: run 48739960583 compiled it with Apple's Metal compiler and no warnings. Of the spec's device checks, D2 and D4 are settled, D1 looks right but hasn't been measured, and D3 (GPU cost) needs a phone.
 - The switchboard ([The board](#the-board)) built cleanly in Xcode 26.3 in run 48791325324, with its new shots: `switches`, `switches-north`, `passenger`, `terms`, `compass-north`, `compass-road` and `compass-estimates`. The fixes from reviewing those shots and the code (`docs/plan.md` lists them) built cleanly in run 48810390525; at the accessibility extra-large size the dial measures 243 pt in all three of `compass`, `switches` and `switches-north`, up from 188, and no longer resizes when a switch is thrown.
+- The harbour (`docs/social.md`) is in the app: the header lantern, the plate's harbour row, Drop anchor, the join card, the harbour sheet, bring aboard, Settings → Harbour and the riding light's stand view. Its shots are the eight `harbour-*`, and it first built in run 48955551347 (commit `405ee86`). The server (`server/`) isn't deployed. Until the owner has the domain, the app sends nothing and says the harbour isn't open yet (`HarbourEndpoint`). `-harbour demo` shows it with invented crew.
+- The menus, the board, the plate and the card can be set in the type study's pairings or the owner's Suffix Serif with `-type` (demo only). The app's own type is unchanged until the owner settles the role map (`docs/type.md`). Suffix Serif first rendered in run 48902555701.
 - It hasn't run on a real iPhone yet, so the compass heading, the motion physics, haptics and real-world logging are untested.
 - `Binnacle.xcodeproj` was written by hand in the Xcode 16 format, and `xcodebuild` accepts it. If the Xcode app itself won't open it, see [If the project won't open](#if-the-project-wont-open).
 - No local Xcode is used. App builds, tests and screenshots all run in CI, and the owner tests on the phone through TestFlight. `CLAUDE.md` has the working rules.
@@ -41,6 +43,7 @@ The shared scheme has two launch arguments, both switched off. Open Product → 
 - `-survey sounding` or `-survey again` holds the demo's survey at 3 of 7: before the first bearing, or with a pub on the plate.
 - `-screen promotion` shows the current rank's promotion, `-screen keepsake` (with `-format post` for the 4:5 card) the keepsake sheet for the last pin earned, and `-screen specimens` every pin, the seal and the insignia. `-export-cards` writes the share cards as PNGs to `Library/Caches/Cards/`.
 - `-type a`, `-type b` or `-type c` sets the menus, the board, the plate and the compass card in one of the type study's three pairings (Charter throughout; Charter with Gill Sans caps; Georgia with Charter caps), and `-type suffix` in the owner's Suffix Serif, to compare with today's type (`-type now`, the default). Suffix Serif is only in builds that carry the licensed fonts (CI's, with the `BINNACLE_FONTS_KEY` secret; `fonts/README.md`); elsewhere `-type suffix` is today's type. CI shoots the compass, Settings, the board and the logbook in each.
+- `-harbour demo` or `-harbour riding` runs the demo harbour, as Settings' Demo harbour switch gives it: invented crew and counts, sending nothing, and `riding` at anchor with the riding light up. `-screen harbour`, `harbour-you`, `harbour-join`, `bring-aboard` or `riding-light` opens its sheet, the sheet at You, the join card, bring aboard over the sheet, or the phone laid face up for the stand view. The sheet and bring aboard need `-harbour`, the stand view needs `-harbour riding`, and the join card shows only before joining, so without `-harbour`.
 
 ## Where the pubs come from
 
@@ -106,7 +109,7 @@ Each promotion comes with a paper: a Certificate of Service for the ratings, a W
 
 Pins are champlevé enamel on gilt brass with the emblem struck in relief, lit by the same light as the compass. Pins not yet earned show as their empty place; sealed orders stay under wax. Any earned pin, the current paper and the service record can be shared as a Story (1080 × 1920) or a Post (1080 × 1350) through the share sheet: WhatsApp, Messages, Instagram, Save Image and the rest. A card never shows home port, a date or time of a night, a precise place, or any entry from the log. A pin's citation may name a region (Scapa Flow's reads "A pub in Orkney, where the fleet once lay."), and the service record shows how many countries and pins, never how many pubs. A pin's card names its pub only if you switch Name the pub on. The service record shows the year the compass was commissioned and nothing more precise.
 
-The compass card, pins and rank insignia are drawn in code as stand-ins. The plan is to commission a human engraver or illustrator for the compass card and pins, then swap their artwork in. The engraver's brief is `docs/engraver-brief.md`.
+The compass card, pins and rank insignia are drawn in code as stand-ins. Generated pins (all but Scapa Flow, which is held), the insignia's bases, the seal and the paper are finished in `design/art/`, but the app doesn't use them yet: wiring them in waits on the owner's yes. Whether to commission a human engraver or illustrator for the compass card, pins and icon is his call. The engraver's brief is `docs/engraver-brief.md`.
 
 ## Project layout
 
@@ -115,15 +118,19 @@ Binnacle/               the app
   BinnacleApp.swift
   Design/               theme, compass, pins and insignia, all drawn in code; Metal glass and brass
   Model/                app state, location and heading, pub sources, route times, demo data
-  Screens/              compass, switchboard, logbook, award, settings, terms, onboarding, share cards and the keepsake sheet, specimens
+  Harbour/              the harbour's client, keys and Keychain, crew, invite codes and scanner, demo harbour
+  Screens/              compass, switchboard, logbook, award and promotion paper, settings, terms, onboarding, share cards and the keepsake sheet, specimens, the harbour sheet, join card, bring aboard and Settings → Harbour
   Assets.xcassets       app icon, accent and launch colours
   PrivacyInfo.xcprivacy
 BinnacleCore/           platform-free Swift package: the rules, with tests
-BinnacleUITests/        UI smoke tests and accessibility audit (wired in on first open)
+BinnacleUITests/        UI smoke tests and accessibility audit (not in the project yet; plan phase 4 wires them in)
 Support/Info.plist      launch screen; the rest of Info.plist comes from build settings
 design/                 canvas mock-up of the look, used to render the icon and previews,
                         the instrument's browser preview, and the keepsakes' mock-up
                         (keepsakes.html, with the emblems' geometry in emblems.js)
+design/art/             the generated pins, insignia bases, seal and paper, with normal maps (not used by the app yet)
+design/art-tests/       the art test rounds; design/art-prompts.md, their prompts
+fonts/                  the owner's Suffix Serif, encrypted; CI decrypts it with the BINNACLE_FONTS_KEY secret
 docs/plan.md            the plan from first build to TestFlight
 docs/instrument.md      how the compass moves and how it's lit
 docs/metal-spec.md      the turned brass: model, shaders, checks
@@ -131,10 +138,11 @@ docs/engraver-brief.md  what the engraver is asked for: the card, the pins' embl
 docs/social.md          the harbour: seeing who's heading to a pub or at anchor there (the build spec)
 docs/harbour-api.md     the harbour's API between the app and the server
 docs/type.md            Suffix Serif: every option in the family, and a suggested role map
+docs/type/              what the foundry publishes (its licences included), the family's inventory, and the specimen sheets and their notes
 docs/decisions.md       the owner's own calls, newest first
 server/                 the harbour's Cloudflare Worker and its tests (node --test), not deployed
 scripts/screenshots.sh  demo-mode screenshots of every screen on one simulator
-.github/workflows/      CI: core tests, app build, demo screenshots
+.github/workflows/      CI: core tests, app build, demo screenshots and video
 ```
 
 Run the core tests on macOS or Linux with `swift test --package-path BinnacleCore`.

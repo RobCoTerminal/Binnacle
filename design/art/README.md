@@ -1,6 +1,6 @@
 # The generated set: pins, insignia, seal and paper
 
-Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner's yes ("Continue with route a … unique tasteful beautiful and blended well together … no typical AI slop"). These are the finished masters. The app doesn't use them yet: it still draws its own pins (`PinEmblems.swift`), and those stay as the fallback until the pieces are wired in. How to wire them in is a proposal at the end.
+Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner's yes ("Continue with route A. I want to see the badges and art pieces stand out unique, tasteful, beautiful and blended well together. I don't want to see typical AI slop generations. Proceed with finesse and aesthetic attention."). These are the finished masters. The app doesn't use them yet: it still draws its own pins (`PinEmblems.swift`), and those stay as the fallback until the pieces are wired in. How to wire them in is a proposal at the end.
 
 ## What's here
 
@@ -45,9 +45,9 @@ The insignia are bases: the eleven studs that count promotions stay code-drawn o
 **Generation.** GPT Image 2.6 at xhigh, 2K, with a transparent background, 3.5 credits a piece. Each pin prompt gave every reference image one job, in words:
 - a crop of the app's own compass, for the brass only;
 - the working drawing of that pin (`design/art-tests/refs/`, rendered from `keepsakes.html` by `tools/render-refs.js`), for its form, enamel, emblem and placement;
-- the approved First Watch master, for the rim, the relief, the flush enamel, the light and the camera.
+- for every piece after the two masters, the approved First Watch master, for the rim, the relief, the flush enamel, the light and the camera. The masters themselves (First Watch and Sixty North) had a bell there instead, for how fully the relief is sculpted and the enamel's finish.
 
-The two round-5 redos added a fourth reference: Boxing the Compass for Arctic Circle's oxidised relief, Charted Waters for Overland's flatness. The seal (a compass rose) and the paper came from round 2. Each piece's normal map is Nano Banana 3 at 2K (0.75 credits) from the generated piece itself.
+Three pieces added a fourth reference: Sixty North for Boxing the Compass's star and medallion ring, and, in the two round-5 redos, Boxing the Compass for Arctic Circle's oxidised relief and Charted Waters for Overland's flatness. The seal (a compass rose) and the paper came from round 2. Each piece's normal map is Nano Banana 3 at 2K (0.75 credits) from the generated piece itself.
 
 **Choosing.** Every round was judged on navy at full size and at 132 px. That meant critics looking for faults and blind readers saying what each emblem is. Redos were made only where a piece failed: All Weathers (round 4: a softer oilskin hat and finer rain), Arctic Circle and Overland (round 5: the emblem at the drawing's size, flat relief, no scratches). Courtesy Flag and Old Hand kept their round-3 pieces, after a critic found the redos no better.
 
@@ -153,4 +153,4 @@ Route A spent **88.5 credits** of the 135 approved (965.81 after round 2, 877.31
 - The pins and normal maps go into an asset catalog at 1×, 2× and 3× of their largest use. The code-drawn pins stay as the fallback.
 - A small Metal shader lights each piece from its normal map with the pose the compass already sends to `Brass.metal`, so a pin catches the same light as the compass as the phone tilts. That keeps the design's rule that no light is painted on.
 - The insignia's studs stay code-drawn over the generated base.
-- CLAUDE.md's line that the pins are "code-drawn stand-ins until a human engraver" changes only when this art ships in the app.
+- CLAUDE.md's Design section changes again when this art ships in the app.

@@ -81,7 +81,7 @@ Updated 15 December 2026. Read this first, and update it before ending a session
 
 ## What's needed from the owner
 
-- **Phases 1 to 5:** nothing. They run in CI.
+- **Phases 1 to 5:** nothing for the parts that run in CI. Phase 3's Google Places step waits on his decision on Google and, if it's yes, a restricted key as a GitHub secret. The checks these phases leave for the phone (VoiceOver, route requests, smoothness) wait for phase 6.
 - **Phase 6, the phone:**
   - an Apple Developer Program membership;
   - an App Store Connect API key, added by the owner as GitHub Actions secrets in the repo settings. It's never pasted into a chat or committed.
@@ -111,15 +111,16 @@ Goal: every screen matches the mock-up, on every iPhone size, at every text size
 
 Remaining steps:
 
-- **Sizes.** Done in run 48700865761: on the SE the compass fits with the bearing plate, and the Pro Max shots look right. Check them again after the brass lands.
-- **The mock-up.** Compare the compass screen against `design/preview-compass.png`. Lettering, ring weights and shadows are where Canvas on iOS differs from the browser mock-up.
+- **Sizes.** Done in run 48700865761: on the SE the compass fits with the bearing plate, and the Pro Max shots look right. The brass landed after that (commit `3b91c6d`, run 48739960583). Since then the SE's shots have been checked for the plate's sounding line (run 48857584109), the open board (run 48810390525) and the harbour (runs 48962458357 and 48966830391). No check of the compass with the brass on the SE and the Pro Max as a whole is recorded.
+- **The mock-up.** Compare the compass screen against `design/preview-compass.png`, rendered on 10 December before the turned brass. The card is still drawn with Canvas, and its lettering and rules are where iOS differs from the browser. The bezel, crown, pointer and lubber mark are `Brass.metal` now, judged against `design/instrument.html` (`docs/metal-spec.md`, C10).
 - **Liquid Glass.** Let system chrome take it and keep our own surfaces opaque. Apple has said the opt-out flag is temporary, so don't build around it.
 - **Accessibility settings.**
-  - Dynamic Type is covered by the screenshot step's text-size argument.
-  - For Bold Text, Increase Contrast, Reduce Motion (the award animation must calm down) and Reduce Transparency, use `xcrun simctl ui` where it can switch the setting. Where it can't, add a debug launch argument that overrides the SwiftUI environment.
+  - Dynamic Type: the screenshot script takes a text size. CI shoots the default and the accessibility extra-large size, not xxLarge, xxxLarge or AX5.
+  - The app already reads the other four. Reduce Motion calms the instrument (the card critically damped, no rocking or parallax), the board's spring, the switches' throws and the award (the seal fades and the pin fades in without turning). Increase Contrast inks the bezel's letters, outlines the lubber mark, turns off the lens, thins the crystal's veil and strengthens the quiet marks on the switches, pins, insignia, board and harbour sheet. Reduce Transparency turns off the lens, thins the crystal's veil and deepens the shade behind the passenger order and the join card. Bold Text steps the type study's faces and Suffix Serif up a weight. Today's system fonts follow it on their own.
+  - CI's "Accessibility settings screenshots" step (commit `25ed643`, fixed in `cb60fca`) sets each in turn: Increase Contrast through `xcrun simctl ui`, the other three by writing the simulator's accessibility preferences (key names unverified). With `-demo` the app logs which settings it saw, and the step saves that line as `seen.txt`. If a setting isn't taken, add a debug launch argument instead; it must reach the direct `UIAccessibility.isBoldTextEnabled` reads in `Theme.swift` as well as SwiftUI's environment. Reduce Motion's shots are stills, so how the award calms down is watched on the phone.
 - **VoiceOver.**
   - Apple's `performAccessibilityAudit()` runs in the UI tests once phase 4 wires them in.
-  - The compass should read as one element, along the lines of "Bearing to The Ship's Lantern, 028 degrees, 300 metres, on course".
+  - The compass reads as one element (`CompassDial`): "Pointing to The Ship's Lantern, 1.6 cables away, 4 minutes on foot. Straight ahead.", or with the needle on north, "Compass. Heading 23 degrees true, north-north-east. The Ship's Lantern bears 30 degrees." Double-tap retakes the bearing. Built; it still needs checking with VoiceOver on the phone.
   - Walking the screens with VoiceOver itself has to wait for the TestFlight build on the owner's phone.
 
 ## Phase 3: real places in the Simulator
@@ -154,7 +155,7 @@ xcrun simctl location <udid> start --speed=1.4 <lat,lon> <lat,lon> ...
 - **UI tests.**
   - Wire `BinnacleUITests/` into `project.pbxproj` as a UI Testing Bundle. That means a target, a synchronized folder and an entry in the scheme's test action.
   - Add `xcodebuild test` to CI, and export the screenshots it attaches from the `.xcresult` bundle.
-  - The tests launch every screen in demo mode, run the accessibility audit and time the launch.
+  - The tests should launch every screen in demo mode, run the accessibility audit and time the launch. `BinnacleUITests.swift` dates from 10 December and launches only the compass, arrival, logbook, award, settings and onboarding (the audit only four of them). Add the screens since: the board, the passenger order, the terms, promotion, keepsake, specimens and the harbour's (`-screen harbour`, `harbour-you` and `bring-aboard` with `-harbour demo`, `riding-light` with `-harbour riding`, and `harbour-join` without `-harbour`).
 - **Testable logic.** Move the logic in `AppModel` that can be tested into `BinnacleCore`, with tests:
   - the on-course hysteresis (on at 7°, off at 11°);
   - the cardinal detent (4° hysteresis);
@@ -166,7 +167,7 @@ xcrun simctl location <udid> start --speed=1.4 <lat,lon> <lat,lon> ...
 Goal: the needle stays smooth at 120 Hz on ProMotion phones, and the app costs nothing when it isn't on screen.
 
 - **Smoothness.**
-  - The structure is already right: the bezel and the card are static views that draw once and only rotate, and the card's shadow is a separate static layer.
+  - The card is drawn once, then turns and rocks. The bezel's engraving is drawn once, as the mask its shader reads. The brass (bezel, crown, pointer and lubber mark, `Brass.metal`) and the crystal and lens (`Materials.metal`) are shaded per pixel, and SwiftUI runs them again whenever the pose changes. The shadows and the floor's parallax follow the pose. At rest the pose is still, so nothing should redraw (`docs/metal-spec.md`, section 10). The brass's GPU time per frame (D3) needs a phone.
   - Profiling with Instruments needs Xcode, so it's off the table unless the owner changes that. Judge smoothness by feel on the TestFlight build. The UI tests' launch metric gives a launch-time number in CI.
 - **Battery.** Location runs at best accuracy and heading only while the compass is on screen, and both stop in the background. Check that this still holds after every change to `LocationService` or `AppModel.start/stop`.
 - **Network.** Standing still must not search. The survey sounds only what the needle needs: underfoot, the firm disc while a pick waits (and after one taken before the chart stood), and Apple's 500 m ring, within its budgets and never with a survey's last 10 requests. A failed search is tried again 30 s later, doubling to 5 minutes, and a throttle after 60 s, doubling to 10 minutes: one wait each time, never a timer, and searches that fail or are throttled together are one try. The minute's limit leaves room for the "bar" each Apple search out may still ask. A request that cost nothing (Apple's, or one that never reached Google) is given back to the allowance. `ChartTests` hold the rules; check the counts on the phone.
@@ -194,10 +195,10 @@ Goal: it feels right in the street at night.
   - Name, bundle identifier and Team.
   - The App Store Connect record.
   - The age rating answers. Expect the higher band for alcohol references.
-- **Privacy label.** The logbook never leaves the phone. Location goes to Apple as the centre of each search and the start of each route time (Apple Maps users only), and to Google as the centre of each search if Google Places is on. A chart's first search is centred exactly where you are.
-- **Artwork.** Swap in the human-made icon, compass card and pin artwork.
+- **Privacy label.** The logbook never leaves the phone. Location goes to Apple as the centre of each search and the start of each route time (Apple Maps users only), and to Google as the centre of each search if Google Places is on. A chart's first search is centred exactly where you are. Once the harbour's server is deployed, a phone that has joined sends it the map squares of the pubs it's looking at (for their counts), its state and its sealed crew notes. The pub it's under way to or anchored at goes, as an Apple Place ID and its map square, only when Seen by includes the harbour (`docs/harbour-api.md`; `docs/social.md`, "Apple and the law").
+- **Artwork.** Swap in the finished artwork: the generated pins, insignia, seal and paper in `design/art/` once the owner says yes to wiring them in (Scapa Flow still to come), and the icon and compass card, generated or from a human engraver as he decides (`docs/decisions.md`, "Art to the compass's standard").
 - **Screenshots.** Take store screenshots in CI from demo mode, at the sizes App Store Connect asks for.
-- **Review notes.** Explain the owner's direction (nothing that encourages day drinking or excessive drinking, no drinking and driving) and the defaults that carry it: only places are counted, only two pubs a night, evenings only, no streaks or notifications. That's the answer to guideline 1.4.3. Explain the ship's passenger framing as well: the one-time passenger order, the standing line, no directions, no wider search, the nightly reset and the terms. The survey never runs in the background or notifies, and the keepsakes are shared only on the user's tap.
+- **Review notes.** Explain the owner's direction (nothing that encourages day drinking or excessive drinking, no drinking and driving) and the defaults that carry it: only places are counted, only two pubs a night, evenings only, no streaks or notifications. That's the answer to guideline 1.4.3. Explain the ship's passenger framing as well: the one-time passenger order, the standing line, no directions, no wider search, the nightly reset and the terms. The survey never runs in the background or notifies, and the keepsakes are shared only on the user's tap. The harbour is opt-in, with its own consent that can be withdrawn and deletion in the app (Leave the harbour). Its answers for 5.1.1 and the age rating (user-generated content and shared location) are in `docs/social.md`, "Apple and the law".
 - **The terms.** Swap in the final Terms and disclaimers and set `Terms.isDraft` to false. The release job fails while the draft stands:
 
   ```sh

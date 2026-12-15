@@ -32,7 +32,7 @@ The house clause asked for:
 - no text, and an original design, not a real crest;
 - a transparent background.
 
-The exact prompts are in the session's scratchpad. The full-size results stay in the owner's Higgsfield history.
+The exact prompts were kept in that session's scratchpad, which doesn't last. The two that became finished pieces, the compass-rose seal's (11) and the paper's (7), are in `design/art/prompts.json`. The full-size results stay in the owner's Higgsfield history.
 
 ## What came back
 
@@ -131,4 +131,4 @@ The code-drawn pins stay as the fallback until each generated one is in.
 
 ## What happened next
 
-The owner said yes to route A on 12 December 2026. The finished set, its tools and its checks are in `design/art/` (88.5 credits). The seal is the compass rose. Scapa Flow is held.
+The owner said yes to route A on 12 December 2026. The finished set, its tools and its checks are in `design/art/` (88.5 credits). The seal is the compass rose, Claude's lean, and the owner can still switch it to the binnacle. Scapa Flow is held.

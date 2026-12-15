@@ -4,6 +4,7 @@ The owner's own calls, newest first, so they survive a lost session. `docs/plan.
 
 ## 12 December 2026
 
+- **The art: route A.** "Continue with route A. I want to see the badges and art pieces stand out unique, tasteful, beautiful and blended well together. I don't want to see typical AI slop generations. Proceed with finesse and aesthetic attention." Route A as proposed in `design/art-tests/README.md`: GPT Image 2.6 at xhigh for the pins and the two insignia bases, Nano Banana 3 for their normal maps and the paper, about 135 credits. The set is finished in `design/art/` (88.5 credits). Still his to decide: the seal's device (the compass rose is Claude's lean), Scapa Flow, and wiring the set into the app (`docs/plan.md`).
 - **Art to the compass's standard.** "The badges and the achievements, their art and logo don't look as good as the compass that we created. The badges, arts, certificates, and every other UI and UX elements also need to carry the highest production quality, effort, and thoughtful design behind them." Image generation is open to use: "If need be, we can utilize some high-quality image generation", through the Higgsfield connector he has (1,000 credits on the Plus plan when checked), "for the icons, badges, and everything we need for the app as you see fit, most aesthetic and tasteful". So the code-drawn stand-ins no longer wait only for a human engraver: generated art can replace them. Claude's cautions, said once: generated art has its light baked in (reconciled with the live light by rendering from the compass's key and adding a live highlight in code), lettering stays live type, and AI-generated art has weaker copyright protection, most relevant for the app icon.
 - **Models.** "Nano Banana 3 is discounted on Higgsfield, it can give PNG 4K images, with high thinking. GPT Sunburst 2.6 also available, both very good models can be used high res, and high detail, high thinking modes with detailed, precise, surgical control of prompts." On his account: Nano Banana 3 at 4K PNG, high thinking, transparent, 2 credits an image (up to 14 reference images, masked edits); GPT Image 2.6 at max quality, 4K, transparent, 12 credits.
 - **The fonts secret is in.** He added `BINNACLE_FONTS_KEY`, so CI builds with Suffix Serif.
@@ -11,7 +12,7 @@ The owner's own calls, newest first, so they survive a lost session. `docs/plan.
 ## 11 December 2026, night
 
 - **The repo stays public.** He first said "we can't keep it public", then, once the cost was clear: "You don't need to make it private. I said we can remain public to utilize the best options and the free minutes that it's giving us." Public repos run GitHub's standard runners free, macOS included; a private repo would get about six app builds a month free. So the fonts stay encrypted in `fonts/` (`fonts/README.md`), and nothing secret is ever committed.
-- **Type.** "Ensure we have … good understanding of every font option available to us in this Suffix family." `docs/type.md` is that guide (being written from a full study of the twelve files).
+- **Type.** "Ensure we have … good understanding of every font option available to us in this Suffix family." `docs/type.md` is that guide, from a full study of the twelve files.
 - "Good, beautiful, cohesive aesthetic." Keep working.
 
 ## 11 December 2026, evening
