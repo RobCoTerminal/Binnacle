@@ -844,12 +844,33 @@ struct BearingPlate: View {
     /// which wraps and shrinks within the same lines, so the row doesn't
     /// change height as the card turns. It keeps `titleLines`
     /// lines whatever the name: a one-line name sits in the middle of two at
-    /// accessibility sizes, and a longer one shrinks to fit them. Squeezed (at
-    /// AX-XL the plate gets less than it would like), the unseen lines shrink
-    /// and give way just as a name does, so the row is as tall for any name.
+    /// accessibility sizes, and a longer one shrinks to fit them.
+    ///
+    /// Squeezed shorter than its lines (at accessibility sizes the plate can
+    /// get less than it would like, and with the harbour it gets its least
+    /// height), the row keeps one line, as tall for any name in the plate's
+    /// face. Its words then go on that one line, shrinking to half before
+    /// they're cut (a default). Before, a Text squeezed so kept its first
+    /// line at full size and cut it: "The Ship's La…" at AX5 in run
+    /// 49557536530. The row chooses by the height it's offered, not by the
+    /// words, so stepping between pubs or turning the card in north mode
+    /// doesn't swap it. Below the accessibility sizes both are the same one
+    /// line, so the row is as before whichever is laid out.
     private var titleRow: some View {
+        ViewThatFits(in: .vertical) {
+            titleLayers(lines: titleLines, scale: 0.6)
+            titleLayers(lines: 1, scale: titleLines > 1 ? 0.5 : 0.6)
+        }
+        .typeface(.plateTitle)
+        .engraved()
+        .multilineTextAlignment(.center)
+    }
+
+    /// The title's words over `lines` unseen lines, within them, shrinking
+    /// to `scale` before they're cut.
+    private func titleLayers(lines: Int, scale: CGFloat) -> some View {
         ZStack {
-            Text(verbatim: Array(repeating: "X", count: titleLines).joined(separator: "\n")).hidden()
+            Text(verbatim: Array(repeating: "X", count: lines).joined(separator: "\n")).hidden()
             Text(title)
                 .plateLayer(shown: pubShown)
             if northShown {
@@ -860,11 +881,8 @@ struct BearingPlate: View {
                 Text(HarbourText.roomAtOurTable)
             }
         }
-        .typeface(.plateTitle)
-        .engraved()
-        .multilineTextAlignment(.center)
-        .lineLimit(titleLines)
-        .minimumScaleFactor(0.6)
+        .lineLimit(lines)
+        .minimumScaleFactor(scale)
     }
 
     @ViewBuilder private var northTitle: some View {
