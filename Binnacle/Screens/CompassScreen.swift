@@ -53,8 +53,9 @@ struct CompassScreen: View {
     /// At accessibility sizes, once the harbour is active, the arrival room
     /// opens only at a pub, and the dial is laid out before the plate, so
     /// the room comes and goes out of the dial alone. Without the harbour the
-    /// room stays: there the plate isn't at its least height, and a room
-    /// that came and went would reflow the pub's name (a default).
+    /// room stays: there the dial isn't laid out first, so a room that came
+    /// and went would be shared with the plate and could reflow the pub's
+    /// name (a default).
     private var roomFollowsArrival: Bool { typeSize.isAccessibilitySize && harbour?.isActive == true }
     /// The arrival room as laid out: `arrivalHeight`, or while the board's
     /// open, the height it had when it opened (`roomUnderBoard`).
@@ -855,43 +856,57 @@ struct BearingPlate: View {
     /// lines whatever the name: a one-line name sits in the middle of two at
     /// accessibility sizes, and a longer one shrinks to fit them.
     ///
-    /// Squeezed shorter than its lines (at accessibility sizes the plate can
-    /// get less than it would like, and with the harbour it gets its least
-    /// height), the row keeps one line, as tall for any name in the plate's
-    /// face. Its words then go on that one line, shrinking to half before
-    /// they're cut (a default). Before, a Text squeezed so kept its first
-    /// line at full size and cut it: "The Ship's La…" at AX5 in run
-    /// 49557536530. The row chooses by the height it's offered, not by the
+    /// Squeezed shorter than its lines (at accessibility sizes the plate gets
+    /// less than it would like: in CI's AX3 and AX5 shots, with the harbour
+    /// or without it, its least height), the row keeps one line. That line gives way to 60% of its
+    /// height and no further, which sets the plate's least height. The
+    /// words hang over the row's lines, so they fit the row as it's laid
+    /// out, never the smaller height the screen's stack may offer the
+    /// plate, and shrink within it and to the column's width, to 40% at
+    /// most, before they're cut (a default). So a long name can get smaller
+    /// to fit the width without the row, and with it the plate, getting
+    /// shorter. At AX5 the name sat at the row's floor and was cut: "The
+    /// Ship's La…" at 0.6 in run 49557536530, and with one floor of 0.5 for
+    /// the row and the words (`0d19ad3`), "The Ship's Lante…" in run
+    /// 49593810278, where the plate came out 0.1 of a line shorter and its
+    /// name smaller. The row chooses by the height it's offered, not by the
     /// words, so stepping between pubs or turning the card in north mode
-    /// doesn't swap it. Below the accessibility sizes both are the same one
-    /// line, so the row is as before whichever is laid out.
+    /// doesn't swap it. Below the accessibility sizes both are the same.
     private var titleRow: some View {
         ViewThatFits(in: .vertical) {
-            titleLayers(lines: titleLines, scale: 0.6)
-            titleLayers(lines: 1, scale: titleLines > 1 ? 0.5 : 0.6)
+            titleLayers(lines: titleLines, wordsScale: 0.6)
+            titleLayers(lines: 1, wordsScale: titleLines > 1 ? 0.4 : 0.6)
         }
         .typeface(.plateTitle)
         .engraved()
         .multilineTextAlignment(.center)
     }
 
-    /// The title's words over `lines` unseen lines, within them, shrinking
-    /// to `scale` before they're cut.
-    private func titleLayers(lines: Int, scale: CGFloat) -> some View {
-        ZStack {
-            Text(verbatim: Array(repeating: "X", count: lines).joined(separator: "\n")).hidden()
-            Text(title)
-                .plateLayer(shown: pubShown)
-            if northShown {
-                northTitle
-                    .minimumScaleFactor(0.5)
+    /// The title's words over `lines` unseen lines, as wide as the column,
+    /// which set the row's height. The words are laid out in that height
+    /// and width, within the same lines, shrinking to `wordsScale` before
+    /// they're cut (north mode's points to half, or to `wordsScale` where
+    /// that's less).
+    private func titleLayers(lines: Int, wordsScale: CGFloat) -> some View {
+        Text(verbatim: Array(repeating: "X", count: lines).joined(separator: "\n"))
+            .hidden()
+            .frame(maxWidth: .infinity)
+            .overlay {
+                ZStack {
+                    Text(title)
+                        .plateLayer(shown: pubShown)
+                    if northShown {
+                        northTitle
+                            .minimumScaleFactor(min(0.5, wordsScale))
+                    }
+                    if standing {
+                        Text(HarbourText.roomAtOurTable)
+                    }
+                }
+                .minimumScaleFactor(wordsScale)
             }
-            if standing {
-                Text(HarbourText.roomAtOurTable)
-            }
-        }
-        .lineLimit(lines)
-        .minimumScaleFactor(scale)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.6)
     }
 
     @ViewBuilder private var northTitle: some View {
@@ -1048,8 +1063,10 @@ struct BearingPlate: View {
     }
 
     private var dot: some View {
-        Circle().fill(Palette.brassDeep.opacity(0.6)).frame(width: 3, height: 3)
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotLift }
+        // Read on the main actor: iOS 26's alignment-guide closure is Sendable.
+        let lift = dotLift
+        return Circle().fill(Palette.brassDeep.opacity(0.6)).frame(width: 3, height: 3)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + lift }
     }
 
     // MARK: The harbour row
