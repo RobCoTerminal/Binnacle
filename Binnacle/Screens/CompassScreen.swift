@@ -28,10 +28,11 @@ struct CompassScreen: View {
     /// and with it the open board's cap, stays put under the switches.
     @State private var roomUnderBoard: CGFloat?
 
-    /// Room for Log arrival: 52 pt with 6 above and below, up to 84 at the
-    /// largest sizes. Below the accessibility sizes, and at them without the
-    /// harbour, it's kept whether or not you're at a pub, so arriving never
-    /// moves the plate. At accessibility sizes once the harbour is active
+    /// Room for Log arrival: 52 pt with 6 above and below, up to 84 from
+    /// xxxLarge. The buttons' words stop growing at AX3 (`arrivalArea`),
+    /// where Log arrival is 79.3 pt in it. Below the accessibility sizes,
+    /// and at them without the harbour, it's kept whether or not you're at
+    /// a pub, so arriving never moves the plate. At accessibility sizes once the harbour is active
     /// (`roomFollowsArrival`), it opens only at a pub, and stays open for it
     /// until a fix puts you clear of 120 m from it (`AppModel.arrivalHeld`): one
     /// row for Log arrival, two (Log arrival over Drop anchor) where you can
@@ -473,6 +474,18 @@ struct CompassScreen: View {
                 }
             }
         }
+        // The words stop growing at AX3 (a default the owner can change):
+        // Log arrival's at 40 pt, Drop anchor's and the logged line's at
+        // 36. There Log arrival is 79.3 pt in its 84 pt room, and with Drop
+        // anchor under it the two are 148.3 in 166 (run 49640600589). At
+        // AX5 Log arrival kept its full 96 pt over Drop anchor, which
+        // shrank to its floor, and the two ran about 3 pt past their room
+        // (worked out; Drop anchor's foot is hidden), onto the plate's foot
+        // and under the board's edge. A bigger room would come out of the
+        // dial, already down to 57 pt there. Alone, at AX4 and AX5, Log
+        // arrival's words would likely shrink to fit its 84, to about 43 pt
+        // (not shot), so the cap costs them a little.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Critically damped under Reduce Motion, as the screen's other risers are.
         .animation(.spring(response: 0.45, dampingFraction: reduceMotion ? 1 : 0.8), value: model.arrival?.pub.id)
@@ -535,8 +548,10 @@ struct CompassScreen: View {
             }
         }
         // Under Log arrival at accessibility sizes, the compact ghost (the
-        // harbour sheet's Steer for): its words are subheadline and still
-        // grow, with 8 pt above and below them where the full one has 15 (a default).
+        // harbour sheet's Steer for): its words are subheadline, with 8 pt
+        // above and below them where the full one has 15 (a default). They
+        // grow to AX3, as Log arrival's do (`arrivalArea`), and shrink to
+        // 80% to fit.
         .buttonStyle(GhostButtonStyle(compact: anchorStacks))
         .accessibilityHint(anchoredHere ? HarbourText.weighAnchorHint : HarbourText.dropAnchorHint(pub.name))
     }
