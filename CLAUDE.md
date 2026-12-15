@@ -24,6 +24,8 @@ No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only
 1. Push to `main`, then follow the run with `gh run watch <id>`.
 2. Download the results with `gh run download <id> -n screenshots`, `-n video` and `-n build-log` (`build.log`). Put them outside the repo and look at the images and the video.
 
+When GitHub has no macOS runner free, it cancels a queued job after about 15 minutes. The job's annotation reads "The job was not acquired by Runner of type hosted even after multiple attempts", with a notice about macOS capacity. Nothing failed: re-run it with `gh run rerun <id>`. Runs 49533710387 and 49557536530 went this way on 15 December.
+
 A run takes about an hour (run 49521666926 took 54 minutes, 8 of them the accessibility settings step; on a slow runner it can take 66), plus the wait for a free runner, so batch related changes into one push. Doc-only commits can carry `[skip ci]`. Without it, a new push cancels the run in progress.
 
 ## Layout rules
