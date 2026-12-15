@@ -410,19 +410,22 @@ private struct Grabber: View {
 /// The lip's words: what the needle and the passage are set to.
 private struct LipRepeater: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        // Mist under Increase Contrast, as the open board's quiet words.
+        let words = contrast == .increased ? Palette.mist : Palette.seaGrey
         HStack(spacing: 6) {
             SwitchGlyph(icon: SwitchIcon(model.needle), size: 16)
                 .foregroundStyle(Palette.brassLight)
             Text(PassageText.station(model.needle))
                 .capsLabel(.caption2)
-                .foregroundStyle(Palette.seaGrey)
+                .foregroundStyle(words)
                 .lineLimit(1)
             Spacer(minLength: 12)
             Text(PassageText.station(model.passage))
                 .capsLabel(.caption2)
-                .foregroundStyle(Palette.seaGrey)
+                .foregroundStyle(words)
                 .lineLimit(1)
             SwitchGlyph(icon: SwitchIcon(model.passage), size: 16)
                 .foregroundStyle(Palette.brassLight)

@@ -13,7 +13,7 @@ jobs:
   build:
     name: Test core, build app, take screenshots
     runs-on: macos-15
-    timeout-minutes: 80
+    timeout-minutes: 90
     env:
       BUNDLE_ID: com.example.binnacle
       APP: build/Build/Products/Debug-iphonesimulator/Binnacle.app
@@ -287,7 +287,7 @@ jobs:
               bold) dir=bold-text; want="bold text true"
                 shots="compass switches settings logbook keepsake harbour-sheet" ;;
               contrast) dir=increase-contrast; want="increase contrast true"
-                shots="compass switches settings specimens promotion harbour-sheet" ;;
+                shots="compass switches settings specimens promotion harbour-sheet harbour-you" ;;
               motion) dir=reduce-motion; want="reduce motion true"
                 shots="compass award onboarding" ;;
               transparency) dir=reduce-transparency; want="reduce transparency true"
@@ -404,7 +404,7 @@ jobs:
       - name: iPhone SE screenshots
         if: env.SE_UDID != ''
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           SHOTS: compass compass-sounding compass-again arrival logbook switches switches-north passenger promotion keepsake
         run: |
@@ -423,7 +423,7 @@ jobs:
       - name: Pro Max screenshots
         if: env.MAX_UDID != ''
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           SHOTS: compass arrival logbook switches
         run: |

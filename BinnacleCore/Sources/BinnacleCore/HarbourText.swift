@@ -200,7 +200,9 @@ public enum HarbourText {
             }
             if riding { parts.append("riding light") }
             if movingOn { parts.append("moving on") }
-            return parts.joined(separator: " · ")
+            // A no-break space before each dot, so a wrap (bold type, a long
+            // pub name) never starts a line with one.
+            return parts.joined(separator: PassageText.noBreak + "· ")
         }
     }
 

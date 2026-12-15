@@ -133,6 +133,7 @@ struct HarbourSheet: View {
 private struct HarbourCountsSection: View {
     let harbour: HarbourModel
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         if let pub = model.target?.pub, let reading = harbour.tallyReading(for: pub) {
@@ -158,7 +159,7 @@ private struct HarbourCountsSection: View {
                         Text(HarbourText.aRidingLight).foregroundStyle(Palette.ivory)
                         Text(HarbourText.ridingLightThere)
                             .typeface(.menuNote)
-                            .foregroundStyle(Palette.seaGrey)
+                            .foregroundStyle(contrast == .increased ? Palette.mist : Palette.seaGrey)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -239,7 +240,7 @@ struct HarbourCrewRow: View {
         if row.here {
             Text(HarbourText.here)
                 .capsLabel(.caption2)
-                .foregroundStyle(Palette.seaGrey)
+                .foregroundStyle(contrast == .increased ? Palette.mist : Palette.seaGrey)
         } else if row.pub != nil {
             Button(row.steering ? HarbourText.stopSteering : HarbourText.steerFor, action: steer)
                 .buttonStyle(GhostButtonStyle(compact: true))
@@ -258,6 +259,7 @@ struct HarbourYouSections: View {
 
     let harbour: HarbourModel
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
     /// The last refusal from a switch: why the shoe sprang back.
     @State private var refused: String?
 
@@ -287,10 +289,11 @@ struct HarbourYouSections: View {
                     if let line { Announcer.say(line) }
                     return line == nil
                 }
+                // As the board's standing line: roman and ivory under Increase Contrast.
                 Text(harbour.standingLine)
-                    .typeface(.standingLine(italic: true))
-                    .italic()
-                    .foregroundStyle(Palette.mist)
+                    .typeface(.standingLine(italic: contrast != .increased))
+                    .italic(contrast != .increased)
+                    .foregroundStyle(contrast == .increased ? Palette.ivory : Palette.mist)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
@@ -419,6 +422,9 @@ struct HarbourYouSections: View {
         }
     }
 
+    /// The notes' colour: sea grey, or mist under Increase Contrast, as the crew rows' lines.
+    private var quiet: Color { contrast == .increased ? Palette.mist : Palette.seaGrey }
+
     private func toggleRow(mark: AnyView, title: String, note: String, state: String?, isOn: Bool, enabled: Bool,
                            onSettle: @escaping (Bool) -> Bool) -> some View {
         HStack(alignment: .center, spacing: 14) {
@@ -427,11 +433,11 @@ struct HarbourYouSections: View {
                 Text(title).foregroundStyle(Palette.ivory)
                 Text(note)
                     .typeface(.menuNote)
-                    .foregroundStyle(Palette.seaGrey)
+                    .foregroundStyle(quiet)
                 if let state {
                     Text(state)
                         .typeface(.menuNote)
-                        .foregroundStyle(isOn ? Palette.brassLight : Palette.seaGrey)
+                        .foregroundStyle(isOn ? Palette.brassLight : quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -19,8 +19,10 @@ public enum SurveyText {
     /// Settings, under Charts: "Surveyed 21:12 · 5.4 sea miles round you · 5 pubs."
     /// The radius is how far round you every pub is charted, and the count is
     /// the pubs within it. `time` and `radius` come formatted (the user's clock and units).
+    /// A no-break space before each dot, so a wrap never starts a line with one.
     public static func readout(time: String, radius: String, pubs: Int) -> String {
-        "Surveyed \(time) · \(radius) round you · \(pubs) pub\(pubs == 1 ? "" : "s")."
+        let dot = PassageText.noBreak + "· "
+        return "Surveyed \(time)\(dot)\(radius) round you\(dot)\(pubs) pub\(pubs == 1 ? "" : "s")."
     }
 
     /// Settings while the first chart is being sounded.

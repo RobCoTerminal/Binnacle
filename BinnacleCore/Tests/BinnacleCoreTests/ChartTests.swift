@@ -414,8 +414,8 @@ final class ChartTests: XCTestCase {
         }
         XCTAssertEqual(SurveyText.sounding(done: 3, of: 7), "Taking soundings · 3 of 7")
         XCTAssertEqual(SurveyText.sounding(done: 8, of: 7), "Taking soundings · 8 of 8", "never more done than in all")
-        XCTAssertEqual(SurveyText.readout(time: "21:12", radius: "5.4 sea miles", pubs: 5), "Surveyed 21:12 · 5.4 sea miles round you · 5 pubs.")
-        XCTAssertEqual(SurveyText.readout(time: "18:42", radius: "300 m", pubs: 1), "Surveyed 18:42 · 300 m round you · 1 pub.")
+        XCTAssertEqual(SurveyText.readout(time: "21:12", radius: "5.4 sea miles", pubs: 5), "Surveyed 21:12\u{00A0}· 5.4 sea miles round you\u{00A0}· 5 pubs.")
+        XCTAssertEqual(SurveyText.readout(time: "18:42", radius: "300 m", pubs: 1), "Surveyed 18:42\u{00A0}· 300 m round you\u{00A0}· 1 pub.")
     }
 
     // MARK: As built

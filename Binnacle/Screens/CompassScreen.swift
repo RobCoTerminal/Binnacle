@@ -380,7 +380,8 @@ struct CompassScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.arrival?.pub.id)
+        // Critically damped under Reduce Motion, as the screen's other risers are.
+        .animation(.spring(response: 0.45, dampingFraction: reduceMotion ? 1 : 0.8), value: model.arrival?.pub.id)
     }
 
     @ViewBuilder private func logArrival(_ arrival: Bearing) -> some View {

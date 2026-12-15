@@ -151,7 +151,7 @@ final class HarbourTextTests: XCTestCase {
         for reading in T.crewReadings(hp) {
             XCTAssertTrue(T.spokenCrew(label: "Ailsa", callsign: "Grey Fulmar", reading: reading).hasSuffix("."))
         }
-        XCTAssertEqual(T.crewLine(.showing(way: .anchored, pub: hp, riding: true, movingOn: false), here: true), "At anchor here · riding light")
+        XCTAssertEqual(T.crewLine(.showing(way: .anchored, pub: hp, riding: true, movingOn: false), here: true), "At anchor here\u{00A0}· riding light")
         XCTAssertEqual(T.crewLine(.showing(way: .underWay, pub: HarbourFixtures.customs, riding: false, movingOn: false), here: false),
                        "Bound for The Old Customs House")
         XCTAssertEqual(T.crewLine(.dark, here: true), "Dark")
