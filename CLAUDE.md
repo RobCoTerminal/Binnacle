@@ -1,6 +1,6 @@
 # Binnacle
 
-A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub. Native SwiftUI, iOS 18+, iPhone only, portrait, dark. No third-party dependencies.
+A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub. Native SwiftUI, iOS 26+ (the owner's floor is the iPhone 11), iPhone only, portrait, dark. No third-party dependencies.
 
 Read `README.md` for how the app works, `docs/plan.md` for the roadmap and the handoff, and `docs/decisions.md` for the owner's own calls. Work through the plan's phases in order, and update the plan and the README's Status section when a phase moves.
 
@@ -68,7 +68,7 @@ One rich object in a quiet room. Only the compass is built as an object (brass, 
 
 Every visual change is a readout of a physical value: heading, tilt, the real sun or moon, the binnacle lamp, wear. Nothing animates on a loop and no light is painted on. One light lights everything, so the nameplate's sheen and the wool's shading follow the same sky as the compass. `docs/instrument.md` has the model and the rules.
 
-Liquid Glass: system chrome and the floating header buttons (the logbook, Settings and, once you've joined the harbour or its demo is on, the lantern) take it on iOS 26 and later. The compass crystal is content, so it's our own Metal glass (`Binnacle/Design/Materials.metal`), not system glass. Keep our other surfaces opaque.
+Liquid Glass: system chrome and the floating header buttons (the logbook, Settings and, once you've joined the harbour or its demo is on, the lantern) take it. The compass crystal is content, so it's our own Metal glass (`Binnacle/Design/Materials.metal`), not system glass. Keep our other surfaces opaque.
 
 ## Repo
 

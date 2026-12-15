@@ -86,9 +86,8 @@ enum PubSource {
 /// square: "pub", then "bar" if "pub" came back with fewer than 10 (a square
 /// where "bar" wasn't asked can't say a carried bar there has gone). Apple
 /// documents no cap on results, so whether an answer was full is judged by
-/// the survey (`ObservedCap`) from `counts`. From iOS 18 the square is
-/// required (`regionPriority`); on iOS 17 it's only a hint, so a tile this
-/// calls complete is a best effort there. (The category search,
+/// the survey (`ObservedCap`) from `counts`. The square is required
+/// (`regionPriority`, iOS 18 and later). (The category search,
 /// `MKLocalPointsOfInterestRequest`, waits for a phone to show it finds the
 /// pubs this does: plan phase 3.)
 struct AppleMapsProvider: PubProvider {

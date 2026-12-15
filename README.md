@@ -2,7 +2,7 @@
 
 A brass ship's compass for iPhone that points to the nearest well-regarded pub. You walk where the needle points and log the pub when you arrive. Rank and enamel pins come from the places you've been. Drinks are never counted.
 
-Binnacle is a working name. The app is native SwiftUI for iOS 18 and later, iPhone only, with no third-party dependencies.
+Binnacle is a working name. The app is native SwiftUI for iOS 26 and later (the iPhone 11 and later, and the iPhone SE from its 2nd generation), iPhone only, with no third-party dependencies.
 
 ## Status
 
@@ -170,7 +170,7 @@ Run the core tests on macOS or Linux with `swift test --package-path BinnacleCor
 3. Drag the `Binnacle/` folder into the project.
 4. Add `BinnacleCore` as a local package (File → Add Package Dependencies → Add Local).
 5. Set these build settings:
-   - Deployment target iOS 18.0
+   - Deployment target iOS 26.0
    - iPhone only, portrait
    - `INFOPLIST_FILE = Support/Info.plist`
    - `INFOPLIST_KEY_UIUserInterfaceStyle = Dark`

@@ -2,6 +2,10 @@
 
 The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
 
+## 15 December 2026
+
+- **Nothing older than the iPhone 11.** Asked whether the iPhone SE needs supporting, and told that the App Store can't leave a model out: "okay then if they don't let us exclude it keep going", then "[I] don't wanna go older than iPhone 11". The minimum is now iOS 26, which runs on the iPhone 11 and later and the iPhone SE (2nd generation, 2020, and later) and not on the iPhone XS, XS Max or XR (2018). iOS 27 runs on the same phones. This replaces "iOS 18 as the minimum" of 11 December. The SE stays supported, and CI keeps shooting it: it's the only 2x screen CI shoots.
+
 ## 12 December 2026
 
 - **The art: route A.** "Continue with route A. I want to see the badges and art pieces stand out unique, tasteful, beautiful and blended well together. I don't want to see typical AI slop generations. Proceed with finesse and aesthetic attention." Route A as proposed in `design/art-tests/README.md`: GPT Image 2.6 at xhigh for the pins and the two insignia bases, Nano Banana 3 for their normal maps and the paper, about 135 credits. The set is finished in `design/art/` (88.5 credits). Still his to decide: the seal's device (the compass rose is Claude's lean), Scapa Flow, and wiring the set into the app (`docs/plan.md`).
@@ -24,7 +28,7 @@ The owner's own calls, newest first, so they survive a lost session. `docs/plan.
   - Friends are added by matching three words on both phones; that's enough. No next-day wait for friends added in the evening.
   - The riding light lowers itself after **3 hours** (the proposal said 90 minutes).
   - Server: the starter (free) Cloudflare plan, on a full domain the owner buys. "I will get the Cloudflare domain and server done later on." Claude writes the server code; nothing is deployed until he's set up the domain and says so.
-  - iOS 18 as the minimum: yes.
+  - iOS 18 as the minimum: yes. (Replaced on 15 December by iOS 26: nothing older than the iPhone 11.)
   - "Let's make sure the app performance and the quality features are prioritized."
   - "The best blend of social features, marketing features, interesting and fun to use, and safety limits blended perfectly in a good balance."
 - **Words: go with Claude's leans** ("Go with your leans", changes made for accuracy):

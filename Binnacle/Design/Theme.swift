@@ -1097,8 +1097,8 @@ struct SectionTitle: View {
 
 // MARK: - Chrome
 
-/// The floating header buttons share one Liquid Glass container on iOS 26 and
-/// later, so their glass is rendered together. Earlier, just the buttons.
+/// The floating header buttons share one Liquid Glass container, so their
+/// glass is rendered together.
 struct ChromeGlassGroup<Content: View>: View {
     private let content: Content
 
@@ -1107,11 +1107,7 @@ struct ChromeGlassGroup<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer { content }
-        } else {
-            content
-        }
+        GlassEffectContainer { content }
     }
 }
 
@@ -1119,22 +1115,12 @@ enum ChromeShape {
     case circle, capsule
 }
 
-/// System glass for a floating header button, untinted. Before iOS 26 the
-/// round button keeps its brass hairline ring and the capsule has nothing behind it.
+/// System glass for a floating header button, untinted.
 private struct ChromeGlass: ViewModifier {
     var shape: ChromeShape
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: shape == .circle ? AnyShape(Circle()) : AnyShape(Capsule()))
-        } else {
-            content.background {
-                if shape == .circle {
-                    Circle().strokeBorder(Palette.brass.opacity(0.45), lineWidth: 0.8)
-                }
-            }
-        }
+        content.glassEffect(.regular.interactive(), in: shape == .circle ? AnyShape(Circle()) : AnyShape(Capsule()))
     }
 }
 
