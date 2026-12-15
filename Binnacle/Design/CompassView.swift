@@ -56,12 +56,19 @@ struct CompassView: View {
             // whatever the brass is mirroring: the letters in solid ink, the
             // mark outlined.
             let highContrast = contrast == .increased
+            // A small dial at 2x gets the same ink. Once a device pixel passes
+            // 0.0033 R, `brassBezel` fades the letters' cut walls out, and the
+            // wax floor alone drops the mask's thinnest strokes: on the iPhone
+            // SE's 299 pt dial TRUE read TILE, and on its 265 pt harbour dial
+            // the serial 0417 read 6417 (run 49521666926). At the default text
+            // size the 17 Pro and Pro Max, at 3x, keep their cut letters.
+            let wallsFade = brassPixel(glass: glass) > Self.wallsFadeFrom
             let lit = brassLight(glass: glass)
             ZStack {
                 instrumentShadow(d: d)
 
                 if usesShaders {
-                    BrassBezel(serial: serial, lit: lit, glass: glass, pixel: 1 / max(displayScale, 1), inked: highContrast)
+                    BrassBezel(serial: serial, lit: lit, glass: glass, pixel: 1 / max(displayScale, 1), inked: highContrast || wallsFade)
                         .frame(width: d, height: d)
                 } else {
                     CompassBezel(
@@ -194,11 +201,19 @@ struct CompassView: View {
         }
     }
 
+    /// One device pixel in glass radii, as the brass shaders get it.
+    private func brassPixel(glass: CGFloat) -> CGFloat {
+        1 / max(displayScale * glass, 1)
+    }
+
+    /// Where `brassBezel` starts to fade the engraving's cut walls out, in
+    /// glass radii per device pixel (`Brass.metal`; docs/metal-spec.md §8).
+    static let wallsFadeFrom: CGFloat = 0.0033
+
     /// The pose packed for the brass shaders. One device pixel in glass radii
     /// sets their filter widths.
     private func brassLight(glass: CGFloat) -> [Float] {
-        let pixel = 1 / max(displayScale * glass, 1)
-        return pose.brassLight(patina: patina, serial: serial, pixel: Double(pixel)).map { Float($0) }
+        pose.brassLight(patina: patina, serial: serial, pixel: Double(brassPixel(glass: glass))).map { Float($0) }
     }
 
     /// With shaders: the card with the brass pointer and crown, which rock
