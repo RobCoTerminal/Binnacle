@@ -90,6 +90,14 @@ fi
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl privacy "$UDID" grant location "$BUNDLE_ID" 2>/dev/null || true
 
+# Whether a pid from simctl launch is a running process; false for no pid.
+running () {
+  case $1 in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  kill -0 "$1" 2>/dev/null
+}
+
 shoot () {
   local name=$1 sky='' prev='' arg pid
   shift
@@ -103,23 +111,40 @@ shoot () {
     dusk) status_bar 16:01 || echo "::warning::status bar clock 16:01 failed for $name" ;;
     *) status_bar 21:41 || echo "::warning::status bar clock 21:41 failed for $name" ;;
   esac
-  xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-  # The app reads the first of a repeated flag, so the shot's own come first.
-  # simctl prints "<bundle-id>: <pid>"; the pid is a process on this Mac.
-  pid=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | awk '{print $NF}')
-  sleep "$SETTLE"
-  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
-  # Now and then the shot comes back black (twice in about 700 shots so far,
-  # a 55 KB file each time; the smallest real shot is over 700 KB). Take it
-  # again, twice at most, before calling it.
-  local tries=0
-  while [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ] && [ "$tries" -lt 2 ]; do
-    tries=$((tries + 1))
-    sleep 3
+  # Now and then the shot comes back blank: black (twice in the first 700
+  # or so shots, by 11 December, a 55 KB file each time), or the launch
+  # screen's dark field under the status bar (run 49659772876's first shot,
+  # 74 KB, still so about 16 s after the first launch since the install).
+  # The smallest real shot is over 700 KB.
+  # Take it again, twice at most; if it's still blank and the app is still
+  # running, launch it again once and do the same, before calling it. A
+  # crashed app isn't launched again: the check below reports it.
+  local launches=0 tries
+  while :; do
+    xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
+    # The app reads the first of a repeated flag, so the shot's own come first.
+    # simctl prints "<bundle-id>: <pid>"; the pid is a process on this Mac.
+    pid=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | awk '{print $NF}')
+    launches=$((launches + 1))
+    sleep "$SETTLE"
     xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
+    tries=0
+    while [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ] && [ "$tries" -lt 2 ]; do
+      tries=$((tries + 1))
+      sleep 3
+      xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
+    done
+    if [ "$(wc -c < "$OUT/$name.png")" -ge 200000 ] || [ "$launches" -ge 2 ] || ! running "$pid"; then
+      break
+    fi
+    echo "::notice title=Blank screenshot::$OUT/$name.png looked blank with the app running, so it was launched again"
   done
   if [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ]; then
-    echo "::warning title=Blank screenshot::$OUT/$name.png still looks blank after two retakes"
+    if [ "$launches" -ge 2 ]; then
+      echo "::warning title=Blank screenshot::$OUT/$name.png still looks blank after a second launch, with two retakes after each"
+    else
+      echo "::warning title=Blank screenshot::$OUT/$name.png still looks blank after two retakes"
+    fi
   fi
   # A screenshot succeeds whatever is on screen, so check the app is still
   # running: a crash would otherwise leave a home-screen picture and a green run.
