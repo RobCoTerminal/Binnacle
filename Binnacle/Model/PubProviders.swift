@@ -130,14 +130,13 @@ struct AppleMapsProvider: PubProvider {
 
     static func pub(from item: MKMapItem) -> Pub? {
         guard let name = item.name, !name.isEmpty else { return nil }
-        let c = item.placemark.coordinate
+        let c = item.location.coordinate
         guard CLLocationCoordinate2DIsValid(c) else { return nil }
-        let street = [item.placemark.subThoroughfare, item.placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
         return Pub(
             id: "apple:" + name.lowercased() + "@" + String(format: "%.4f,%.4f", c.latitude, c.longitude),
             name: name,
             coordinate: Coordinate(latitude: c.latitude, longitude: c.longitude),
-            address: street.isEmpty ? item.placemark.locality : street,
+            address: item.address?.shortAddress,
             source: .appleMaps,
             // The harbour counts by Apple's Place ID (iOS 18).
             placeID: item.identifier?.rawValue
@@ -217,6 +216,12 @@ enum PlaceLookup {
         var locality: String?
     }
 
+    /// `CLGeocoder` is deprecated from iOS 26, the app's minimum, so this is
+    /// the build's one deprecation warning (two lines). It stays because its
+    /// replacement, `MKReverseGeocodingRequest`, gives the country and the
+    /// town but no first-level region, and Northern Waters reads "Scotland"
+    /// from it. Off it: Scotland from the coordinate, as Sixty North and
+    /// Arctic Circle are (docs/plan.md).
     static func details(for coordinate: Coordinate, demo: Bool) async -> Details {
         if demo { return Details(countryCode: "GB", region: "Scotland", locality: "Leith") }
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)

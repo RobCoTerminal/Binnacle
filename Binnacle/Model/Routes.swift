@@ -21,8 +21,8 @@ enum RouteError: Error, Sendable {
 struct AppleRouteProvider: Sendable {
     func eta(from origin: Coordinate, to destination: Coordinate, mode: PassageMode) async throws -> RouteResult {
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: origin.latitude, longitude: origin.longitude)))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: destination.latitude, longitude: destination.longitude)))
+        request.source = MKMapItem(location: CLLocation(latitude: origin.latitude, longitude: origin.longitude), address: nil)
+        request.destination = MKMapItem(location: CLLocation(latitude: destination.latitude, longitude: destination.longitude), address: nil)
         request.transportType = mode == .foot ? .walking : .automobile
         request.departureDate = Date()
         request.requestsAlternateRoutes = false

@@ -1783,7 +1783,7 @@ extension PlaceLookup {
     static func harbourPub(_ place: String) async -> HarbourPub? {
         guard HarbourAPI.isPlaceID(place), let id = MKMapItem.Identifier(rawValue: place),
               let item = try? await MKMapItemRequest(mapItemIdentifier: id).mapItem else { return nil }
-        let c = item.placemark.coordinate
+        let c = item.location.coordinate
         let name = HarbourPubName.clean(item.name ?? "")
         guard CLLocationCoordinate2DIsValid(c), !name.isEmpty else { return nil }
         return HarbourPub(place: place, name: name, coordinate: Coordinate(latitude: c.latitude, longitude: c.longitude))
