@@ -857,7 +857,7 @@ struct BearingPlate: View {
                 // lines (two from xxLarge up), shrinking only if it must.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     PlateGlyph(icon: SwitchIcon(passage))
-                    Text(minutes + " · " + status)
+                    Text(minutes + PassageText.dot + status)
                         .smallRow(lines: smallLines, scale: smallScale)
                 }
             }

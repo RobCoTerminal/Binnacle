@@ -131,7 +131,7 @@ final class PassageTests: XCTestCase {
         let est = Bearing(pub: pub, distance: 302, bearing: 30, passage: PassageMode.foot.estimate(straightLine: 302))
         XCTAssertTrue(est.passage!.isEstimate)
         XCTAssertEqual(est.shownDistance, 302)
-        XCTAssertEqual(PassageText.answer(pub: pub.name, figures: est.passage!, passage: .foot), "The Ship's Lantern · about\u{00A0}5\u{00A0}min on foot")
+        XCTAssertEqual(PassageText.answer(pub: pub.name, figures: est.passage!, passage: .foot), "The Ship's Lantern\u{00A0}· about\u{00A0}5\u{00A0}min on foot")
         let none = Bearing(pub: pub, distance: 302, bearing: 30)
         XCTAssertEqual(none.shownDistance, 302)
     }
@@ -222,8 +222,8 @@ final class PassageTests: XCTestCase {
 
     func testAnswerLines() {
         let road = RouteFigures(metres: 502, seconds: 100, basis: .demo)
-        XCTAssertEqual(PassageText.answer(pub: "The Old Customs House", figures: road, passage: .road), "The Old Customs House · 2\u{00A0}min by road")
-        XCTAssertEqual(PassageText.answerNorth(heading: 23, isTrue: true, point: "North-north-east"), "Heading 023° true · North-north-east")
+        XCTAssertEqual(PassageText.answer(pub: "The Old Customs House", figures: road, passage: .road), "The Old Customs House\u{00A0}· 2\u{00A0}min by road")
+        XCTAssertEqual(PassageText.answerNorth(heading: 23, isTrue: true, point: "North-north-east"), "Heading 023° true\u{00A0}· North-north-east")
         XCTAssertEqual(PassageText.degrees(-1, isTrue: false), "359° magnetic")
         XCTAssertEqual(PassageText.answerWaiting(.road), "Taking a bearing by road…")
         XCTAssertEqual(PassageText.lipValue(needle: .north, passage: .road), "Needle to true north, by road as a passenger.")

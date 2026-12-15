@@ -200,9 +200,7 @@ public enum HarbourText {
             }
             if riding { parts.append("riding light") }
             if movingOn { parts.append("moving on") }
-            // A no-break space before each dot, so a wrap (bold type, a long
-            // pub name) never starts a line with one.
-            return parts.joined(separator: PassageText.noBreak + "· ")
+            return parts.joined(separator: PassageText.dot)
         }
     }
 
@@ -301,7 +299,7 @@ public enum HarbourText {
     public static let standLabel = "Riding light · at anchor"
     public static let roomAtOurTable = "Room at our table"
     /// "The Ship's Lantern · lowers itself at 23:11".
-    public static func standFoot(pub: String, lowers time: String) -> String { "\(pub) · lowers itself at \(time)" }
+    public static func standFoot(pub: String, lowers time: String) -> String { "\(pub)\(PassageText.dot)lowers itself at \(time)" }
     public static func standSeenBy(_ s: SeenBy) -> String { s == .crew ? "Seen by crew" : "Seen by crew and harbour" }
 
     public static func spokenStand(pub: String, lowers time: String, callsign: Callsign?) -> String {
@@ -440,7 +438,7 @@ public enum HarbourText {
     public static let harbourTerms = "Harbour terms"
     /// Under the code: "Islay · good for 5 minutes".
     public static func codeCaption(name: String, minutes: Int) -> String {
-        "\(name) · good for \(minutes) minute\(minutes == 1 ? "" : "s")"
+        "\(name)\(PassageText.dot)good for \(minutes) minute\(minutes == 1 ? "" : "s")"
     }
     public static let scanHint = "Point the camera at your friend's code."
     /// Drop anchor's VoiceOver hint. `pub` is its name.

@@ -187,8 +187,8 @@ final class HarbourTextTests: XCTestCase {
     func testTheScreensWords() {
         // The join card opens the terms from these words in the consent line.
         XCTAssertTrue(T.consentLine.contains(T.harbourTerms))
-        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 5), "Islay · good for 5 minutes")
-        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 1), "Islay · good for 1 minute")
+        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 5), "Islay\u{00A0}· good for 5 minutes")
+        XCTAssertEqual(T.codeCaption(name: "Islay", minutes: 1), "Islay\u{00A0}· good for 1 minute")
         XCTAssertEqual(T.spokenDemo(T.spokenLantern(.dark, seenBy: .crew)), "Demo. Harbour. You're dark.")
         XCTAssertTrue(T.spokenDemo("Harbour: nothing to report.").hasSuffix("."))
     }

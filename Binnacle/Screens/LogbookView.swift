@@ -245,7 +245,7 @@ private struct LogRow: View {
     private var subtitle: String {
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.timeZone = entry.timeZone
-        return [entry.locality, entry.date.formatted(style)].compactMap { $0 }.joined(separator: " · ")
+        return [entry.locality, entry.date.formatted(style)].compactMap { $0 }.joined(separator: PassageText.dot)
     }
 }
 

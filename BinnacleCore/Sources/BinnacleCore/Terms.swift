@@ -59,10 +59,10 @@ public enum PassageText {
     /// The answer line: what the compass is set to now. The minutes never
     /// break from their number, or from "about", when the line wraps.
     public static func answer(pub name: String, figures: RouteFigures, passage: PassageMode) -> String {
-        "\(name) · \(plateMinutes(figures)) \(by(passage))"
+        "\(name)\(dot)\(plateMinutes(figures)) \(by(passage))"
     }
     public static func answerNorth(heading: Int, isTrue: Bool, point: String) -> String {
-        "Heading \(degrees(heading, isTrue: isTrue)) · \(point)"
+        "Heading \(degrees(heading, isTrue: isTrue))\(dot)\(point)"
     }
     public static func answerAlongside(_ name: String) -> String { "Alongside \(name)" }
     public static func answerWaiting(_ passage: PassageMode?) -> String {
@@ -124,6 +124,12 @@ public enum PassageText {
 
     /// A space a line never breaks at.
     public static let noBreak = "\u{00A0}"
+
+    /// The " · " between the parts of a line that may wrap: a no-break space
+    /// before the dot, so a wrapped line never starts with one (bold type, a
+    /// long pub name). Single-line rows and strings split on " · " keep the
+    /// plain one.
+    public static let dot = noBreak + "· "
 
     // VoiceOver.
     /// "5 minutes on foot", "about 5 minutes on foot", "2 minutes by road".
