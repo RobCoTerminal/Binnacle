@@ -1,8 +1,12 @@
 name: Build
 
 on:
+  # Changes that can't affect the app (docs, the design mock-ups, the server, the Linux
+  # checks) start no run here, so they don't cancel one in progress either.
   push:
+    paths-ignore: ['**.md', 'docs/**', 'design/**', 'server/**', 'tools/**', 'scripts/check.sh', '.github/workflows/linux.yml', '.claude/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'design/**', 'server/**', 'tools/**', 'scripts/check.sh', '.github/workflows/linux.yml', '.claude/**']
   workflow_dispatch:
 
 concurrency:

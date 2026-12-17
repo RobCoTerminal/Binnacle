@@ -221,7 +221,7 @@ enum PlaceLookup {
     /// replacement, `MKReverseGeocodingRequest`, gives the country and the
     /// town but no first-level region, and Northern Waters reads "Scotland"
     /// from it. Off it: Scotland from the coordinate, as Sixty North and
-    /// Arctic Circle are (docs/plan.md).
+    /// Arctic Circle are (docs/log.md).
     static func details(for coordinate: Coordinate, demo: Bool) async -> Details {
         if demo { return Details(countryCode: "GB", region: "Scotland", locality: "Leith") }
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)

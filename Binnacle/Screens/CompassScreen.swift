@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 import BinnacleCore
 
 struct CompassScreen: View {
@@ -215,6 +216,12 @@ struct CompassScreen: View {
                 model.start()
                 harbour?.start()
                 instrument?.start()
+                // The Almanac picks up a location setting changed in Settings
+                // (which can leave the app's own status as it was: "or
+                // Widgets" is a separate switch). WidgetKit doesn't count
+                // reloads against a widget's budget while the app is in the
+                // foreground (Apple, "Keeping a widget up to date").
+                WidgetCenter.shared.reloadAllTimelines()
             case .background:
                 model.stop()
                 harbour?.stop()

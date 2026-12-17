@@ -1,0 +1,63 @@
+// Darwin Foundation (and the CoreGraphics / ObjectiveC types it re-exports)
+// that swift-corelibs-foundation on Linux lacks. Implicitly imported into every
+// app file by check.sh (-import-module), the way Foundation brings these on iOS.
+// Signatures from developer.apple.com (iOS 26 SDK docs).
+@_exported import Foundation
+@_exported import FoundationNetworking   // URLRequest, URLSession, HTTPURLResponse live in Foundation on Darwin
+
+// foundation/processinfo/thermalstate-swift.enum, ...-swift.property, islowpowermodeenabled
+extension ProcessInfo {
+    public enum ThermalState: Int, @unchecked Sendable {
+        case nominal = 0, fair = 1, serious = 2, critical = 3
+    }
+    public var thermalState: ProcessInfo.ThermalState { .nominal }
+    public var isLowPowerModeEnabled: Bool { false }
+}
+
+// CoreGraphics (re-exported by Foundation/UIKit/SwiftUI on iOS)
+public struct CGAffineTransform: Equatable, Sendable {
+    public var a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat
+    public init() { a = 1; b = 0; c = 0; d = 1; tx = 0; ty = 0 }
+    public init(a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) { self.a = a; self.b = b; self.c = c; self.d = d; self.tx = tx; self.ty = ty }
+    public init(translationX tx: CGFloat, y ty: CGFloat) { self.init(a: 1, b: 0, c: 0, d: 1, tx: tx, ty: ty) }
+    public init(rotationAngle angle: CGFloat) { self.init() }
+    public init(scaleX sx: CGFloat, y sy: CGFloat) { self.init() }
+    public static var identity: CGAffineTransform { CGAffineTransform() }
+    public func rotated(by angle: CGFloat) -> CGAffineTransform { self }
+    public func translatedBy(x tx: CGFloat, y ty: CGFloat) -> CGAffineTransform { self }
+    public func scaledBy(x sx: CGFloat, y sy: CGFloat) -> CGAffineTransform { self }
+    /// CoreGraphics: `func concatenating(_ t2: CGAffineTransform) -> CGAffineTransform`
+    public func concatenating(_ t2: CGAffineTransform) -> CGAffineTransform { self }
+}
+/// CoreGraphics: `func applying(_ t: CGAffineTransform) -> CGPoint`
+extension CGPoint {
+    public func applying(_ t: CGAffineTransform) -> CGPoint { self }
+}
+// --- Added for the harbour, H3 (backup: FoundationGaps.swift.before-h3). ---
+// coregraphics/cgimage: `class CGImage`, Equatable, Hashable, Sendable (a Core
+// Foundation type), saved at scratchpad/h3/docs3/coregraphics_cgimage.json.
+public final class CGImage: Hashable, @unchecked Sendable {
+    public static func == (a: CGImage, b: CGImage) -> Bool { a === b }
+    public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+public enum CGLineCap: Int32, @unchecked Sendable { case butt = 0, round = 1, square = 2 }
+public enum CGLineJoin: Int32, @unchecked Sendable { case miter = 0, round = 1, bevel = 2 }
+
+// ObjectiveC.Selector: init(_ str: String). `#selector(...)` is rewritten by
+// check.sh to `_harnessSelector(...)`, which checks the method reference exists.
+public struct Selector: Hashable, Sendable {
+    public init(_ str: String) {}
+}
+public func _harnessSelector<T>(_ method: T) -> Selector { Selector("") }
+
+// objectivec/autoreleasepool(invoking:) (iOS 1.0), saved at survey/research/apple/autoreleasepool_invoking.json:
+// `func autoreleasepool<E, Result>(invoking body: () throws(E) -> Result) throws(E) -> Result where E : Error, Result : ~Copyable`
+public func autoreleasepool<E, Result>(invoking body: () throws(E) -> Result) throws(E) -> Result where E: Error, Result: ~Copyable { try body() }
+
+// --- Added for the type specimen's fixes (backup: FoundationGaps.swift.before-typespec-fixes). ---
+// foundation/bundle/urls(forresourceswithextension:subdirectory:) (iOS 4.0), saved at typespec/fixes/docs/:
+// `func urls(forResourcesWithExtension ext: String?, subdirectory subpath: String?) -> [URL]?`
+// swift-corelibs-foundation's returns [NSURL]?; this is Darwin's, chosen where [URL] is asked for.
+extension Bundle {
+    public func urls(forResourcesWithExtension ext: String?, subdirectory subpath: String?) -> [URL]? { nil }
+}

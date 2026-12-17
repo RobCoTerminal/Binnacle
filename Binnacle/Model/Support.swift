@@ -108,22 +108,35 @@ enum Preferences {
     }
 }
 
-/// `-demo` runs on fixed data; `-screen logbook|settings|award|promotion|keepsake|specimens|arrival|onboarding|switches|passenger|terms`
-/// opens a screen; `-sky day|dusk` lights the compass by a fixed sky (the demo's own is a full moon);
-/// `-needle pub|north` and `-passage foot|road` set the board's switches for the launch (with
-/// `-demo` only, never saved; `road` counts as accepted); `-routes off` gives the demo straight-line
-/// estimates instead of its stand-in routes; `-survey sounding|again` (with `-demo`) holds the demo's
-/// survey at 3 of 7, before the first bearing or with a pub on the plate; `-format story|post` (with
-/// `-screen keepsake`) opens the keepsake sheet on that format; `-export-cards` (with `-demo`) writes
-/// the demo's share cards as PNGs to `Library/Caches/Cards/`; `-tour` (with `-demo`) knocks the
-/// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video;
-/// `-type now|a|b|c|suffix` (with `-demo`) sets the app's words in the system's type it had before
-/// Suffix Serif (`now`), one of the type study's pairings, or Suffix Serif, the default (`TypePairing`);
-/// `-harbour demo|riding` (with `-demo`) runs the demo harbour (`HarbourDemo`): joined and dark, or at
-/// anchor at The Ship's Lantern with the riding light up; never saved, and it sends nothing;
-/// `-accuracy reduced` (with `-demo`) shows the compass as with Precise Location off;
-/// `-screen icon` (with `-demo`, and `-icon whole|card|close`) shows the compass alone for the icon;
-/// `-screen widgets` (with `-demo`, and `-widgets home|lock|tinted`) shows the Almanac widget's faces.
+/// The launch arguments: the one list of them (CLAUDE.md points here). Most work only with `-demo`
+/// and none is ever saved.
+/// - `-demo`: five invented pubs around Leith and a 15-entry logbook; the real logbook is untouched.
+/// - `-screen <name>` opens a screen: `logbook`, `settings`, `award`, `promotion`, `keepsake`,
+///   `rendezvous`, `specimens`, `arrival`, `onboarding`, `switches`, `passenger`, `terms`; the harbour's
+///   `harbour` (its sheet), `harbour-you` (the sheet at You), `harbour-join` (the join card),
+///   `bring-aboard` (over the sheet) and `riding-light` (the phone face up, the stand view), of which the
+///   sheet, bring aboard and the stand view need `-harbour`; `icon` (the compass alone on the wool, for
+///   CI to shoot the app icon from, with `-icon whole|card|close`); `widgets` (the Almanac widget's faces
+///   at fixed moments in Leith, since a simulator can't place a widget, with `-widgets home|lock|tinted`).
+/// - `-sky day|dusk`: a fixed sky for the compass's light, with or without `-demo` (the demo's own is a
+///   full moon at night).
+/// - `-needle pub|north` and `-passage foot|road`: the board's switches for the launch; `road` counts as
+///   accepted.
+/// - `-routes off`: straight-line estimates instead of the demo's stand-in routes.
+/// - `-survey sounding|again`: the demo's survey held at 3 of 7, before the first bearing or with a pub
+///   on the plate.
+/// - `-format story|post`: the keepsake sheet's format, with `-screen keepsake`.
+/// - `-type now|a|b|c|suffix`: the app's type (`TypePairing` in `Theme.swift`). `suffix`, the owner's
+///   Suffix Serif, is the default and needs a build with the licensed fonts (`fonts/README.md`); `now` is
+///   the system's type the app had before, and what a build without the fonts shows; `a`, `b` and `c` are
+///   the type study's pairings.
+/// - `-harbour demo|riding`: the demo harbour (`HarbourDemo`), as Settings' Demo harbour switch gives it:
+///   invented crew and counts, sending nothing; `riding` is at anchor with the riding light up.
+/// - `-accuracy reduced`: the compass as with Precise Location off.
+/// - `-export-cards`: writes the demo's share cards and a Rendezvous card as PNGs to
+///   `Library/Caches/Cards/`.
+/// - `-tour`: knocks the glass, changes pub, opens the board and throws the needle on a timetable, for
+///   the CI video.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments

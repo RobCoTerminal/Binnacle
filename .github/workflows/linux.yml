@@ -1,0 +1,50 @@
+name: Linux checks
+
+# The checks that run on Linux, in minutes, beside the hour-long macOS build:
+# the core's tests, the harbour's server tests, and the app type-checked against
+# stand-ins for Apple's frameworks (scripts/check.sh). The type-check is advisory:
+# a gap in a stand-in can fail it where the real SDK would pass, so the macOS
+# build stays the judge.
+
+on:
+  push:
+    paths-ignore: ['**.md', 'docs/**', 'design/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'design/**']
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Core tests, server tests, type-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Swift 6.2
+        run: |
+          sudo mkdir -p /opt/swift
+          curl -fsSL --retry 3 https://download.swift.org/swift-6.2-release/ubuntu2404/swift-6.2-RELEASE/swift-6.2-RELEASE-ubuntu24.04.tar.gz \
+            | sudo tar -xz -C /opt/swift
+          /opt/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swift --version
+
+      - name: Core tests
+        run: scripts/check.sh core
+
+      - name: Server tests
+        run: scripts/check.sh server
+
+      - name: App type-check (stand-ins, advisory)
+        continue-on-error: true
+        run: scripts/check.sh types
