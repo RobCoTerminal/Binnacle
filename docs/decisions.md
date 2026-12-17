@@ -2,6 +2,25 @@
 
 The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
 
+## 17 December 2026
+
+Answers to the list of open questions Claude brought him.
+
+- **Apple Developer Program.** "I am sorting it out."
+- **The domain.** "Doing the payment for the domain. I will get a domain on Cloudflare and build the website on it." The harbour's server waits for it and for his go-ahead, as before.
+- **The fonts' licence is settled.** "The font, don't worry about it, we have full access to it with the package that's given to us. That's a closed argument." Don't raise it again.
+- **Terms and disclaimer.** "We will refine the final terms and disclaimer before publishing."
+- **Type.** "The app's typeface will be Suffix Serif." With Claude's leans from `docs/type.md` (the role map, live figures in fixed cells). The compass card: "we can use Suffix if it works. If not, go with your lean", which is Charter Bold, the bezel's face, "with the best and cohesive looking".
+- **The generated art.** "Yes, continue with the generated art. Use the best blend to make them look the best, cohesive and perfectly blended with the full system and the aesthetic and the design." The seal stays the compass rose and Scapa Flow stays held, as nothing changed them.
+- **The icon.** "We can use the compass card." Claude reads this as the icon question's answer: the icon is made from the app's own compass card, not generated art or a commission.
+- **Google Places.** "Find the best way to use Google Maps as well, because it's more popular, it has more pubs and more information." Google becomes the main source.
+- **Precise location.** "We should turn on precise location in the app, ask for a brief permission, and state that it needs to work the best."
+- **Share cards.** "Make sure the share cards carry the best aesthetic with the best design and the highest production quality of graphic design, so people would be proud and happy to share them and show them."
+- **Lock Screen and home screen widgets.** "Let's just utilize the best blend of aesthetic and tasteful functionality, whatever works the best. Minimal aesthetic beauty."
+- **Instagram Stories button.** "Meta app ID. Keep it open, I will bring it."
+- **The Rendezvous card.** "Rendezvous card is a good idea. Keep it up." Build it.
+- Not answered, so they keep what's built: the cardinal letters' place, the defaults in the plan's "Waiting on the owner" list, and the SE at AX3 with Drop anchor.
+
 ## 15 December 2026
 
 - **Nothing older than the iPhone 11.** Asked whether the iPhone SE needs supporting, and told that the App Store can't leave a model out: "okay then if they don't let us exclude it keep going", then "[I] don't wanna go older than iPhone 11". The minimum is now iOS 26, which runs on the iPhone 11 and later and the iPhone SE (2nd generation, 2020, and later) and not on the iPhone XS, XS Max or XR (2018). iOS 27 runs on the same phones. This replaces "iOS 18 as the minimum" of 11 December. The SE stays supported, and CI keeps shooting it: it's the only 2x screen CI shoots.

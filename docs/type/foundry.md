@@ -4,6 +4,8 @@ Checked 2026-12-11. Every fact below cites the page it came from. Where a page c
 
 ## Short answer
 
+The licence question is settled: on 17 December the owner said his package covers the app, "a closed argument" (`docs/decisions.md`). What follows is kept as background on what the foundry publishes.
+
 - **Nothing is missing.** The foundry lists Suffix Serif as 12 fonts: six weights (Thin, Light, Regular, Medium, Semibold, Bold), each with an italic. Those are the twelve files in `otf/`.
 - **There are no sibling families.** The foundry's store has 75 font products and only one is named Suffix: "Suffix Serif | A 6-Weight Text Serif Family". No Suffix Sans, Display or Condensed is listed.
 - **OpenType features:** the foundry names only two. One is botanical illustrations as stylistic alternates on uppercase A and B. The other is old-style numerals. It says nothing about small caps, lining or tabular figures, or ligatures.

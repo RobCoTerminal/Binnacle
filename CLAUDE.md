@@ -52,6 +52,7 @@ What he has said, in his words or close to them:
 - Social features are wanted: tasteful, opt-in, within the App Store's rules. Seeing who else is heading to a pub or already anchored there, dropping an anchor, being findable if you choose. Racing and buying rounds are dropped.
 - Badges, achievements and sharing to WhatsApp, Instagram stories and the photo library are wanted, grounded and tasteful in words and art.
 - The compass could also work as a lock-screen or home-screen piece.
+- 17 December: the app's typeface is Suffix Serif; Google Places becomes the main pub source ("more popular, it has more pubs and more information"); ask for precise location, briefly, saying it makes the app work best; share cards of the highest graphic-design quality, "so people would be proud and happy to share them"; Lock Screen and home screen widgets, "minimal aesthetic beauty"; the generated art goes in, "perfectly blended with the full system"; the Rendezvous card is wanted. The fonts' licence is settled: "a closed argument".
 
 Choices Claude made along the way, which he hasn't asked for and can change or drop at any time. They're defaults, not rules:
 
