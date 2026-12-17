@@ -45,10 +45,19 @@ ATTEST = "off"            # off, optional or required (App Attest; see README)
 APP_ID = ""               # "<team ID>.<bundle ID>" once both exist
 ATTEST_ENV = "production" # or "development" for Xcode debug builds
 MIN_CLIENT = "0"          # the lowest app build number allowed; 0 allows any
-CLOSED = "false"          # "true" closes the harbour (503) except Leave
+CLOSED = "false"          # "true" closes the harbour (503); Leave, keys and charts go on
 
 # Secrets, never in this file: `wrangler secret put TOKEN_KEY` and
 # `wrangler secret put CHALLENGE_KEY` (see README).
+#
+# Charts (the Google calls, docs/google.md): the Google key is the secret
+# GOOGLE_PLACES_KEY, put with `wrangler secret put GOOGLE_PLACES_KEY` and never
+# written here. Without it the charts calls answer 500 not_configured.
+# Optional variables, unset by default (the caps' defaults are in src/rules.js):
+#   CHARTS_SEARCHES_A_DAY   soft cap on Text Search requests per Google day
+#   CHARTS_ROUTES_A_DAY     soft cap on Routes requests per Google day
+#   CHARTS_INSTALL_KEYS     "true" lets install keys take charts tokens, for
+#                           testing; unset, only App Attest keys do (README)
 
 # Staging: the same Worker on its own subdomain and database, deployed first
 # with `wrangler deploy --env staging`. The database and vars aren't inherited
@@ -85,3 +94,7 @@ APP_ID = ""
 ATTEST_ENV = "production"
 MIN_CLIENT = "0"
 CLOSED = "false"
+# Staging's secrets are its own: `wrangler secret put <name> --env staging` for
+# TOKEN_KEY, CHALLENGE_KEY and, for charts, GOOGLE_PLACES_KEY. The charts
+# variables above apply here too, unset; CHARTS_INSTALL_KEYS = "true" here lets
+# Simulator and starter builds take charts tokens on staging.

@@ -1,0 +1,213 @@
+{
+  "about": "The charts calls' wire, as the phone will send them and the Worker answers them (docs/harbour-api.md, \"Charts\"). `google` holds stand-in answers from Google (invented pubs; Google is never called in tests), and `responses` what the Worker must answer from them. The token request is wire.json's token body, signed over \"binnacle charts v1\" with the phone's charts key. `errorCodes` is every code a charts call can answer; the harbour's own list stays in wire.json. The app's charts client should check its types against this file, as HarbourWireTests does for wire.json. Change both sides with it.",
+  "now": 1797015600,
+  "errorCodes": [
+    "attest_required",
+    "bad_request",
+    "charts_spent",
+    "charts_unavailable",
+    "field_not_allowed",
+    "harbour_closed",
+    "install_unknown",
+    "method_not_allowed",
+    "not_configured",
+    "proof_invalid",
+    "rate_limited",
+    "rule",
+    "server_error",
+    "token_expired",
+    "token_invalid",
+    "token_missing",
+    "too_large",
+    "upgrade"
+  ],
+  "requests": {
+    "sound": {
+      "square": "15/16095/10207",
+      "openNow": true
+    },
+    "times": {
+      "origin": {
+        "latitude": 55.975,
+        "longitude": -3.172
+      },
+      "place": "ChIJ_test_anchor_and_lantern",
+      "modes": [
+        "walk",
+        "drive"
+      ]
+    }
+  },
+  "google": {
+    "search": {
+      "places": [
+        {
+          "id": "ChIJ_test_anchor_and_lantern",
+          "displayName": {
+            "text": "The Anchor and Lantern",
+            "languageCode": "en"
+          },
+          "location": {
+            "latitude": 55.9761,
+            "longitude": -3.1702
+          },
+          "rating": 4.5,
+          "userRatingCount": 812,
+          "currentOpeningHours": {
+            "openNow": true,
+            "nextCloseTime": "2026-12-11T23:00:00Z"
+          },
+          "businessStatus": "OPERATIONAL",
+          "primaryType": "pub",
+          "types": [
+            "pub",
+            "bar",
+            "point_of_interest",
+            "establishment"
+          ],
+          "shortFormattedAddress": "1 Lantern Wynd, Leith",
+          "googleMapsUri": "https://maps.google.com/?cid=1000000000000000001",
+          "attributions": [
+            {
+              "provider": "Example Data Co",
+              "providerUri": "https://example.com/data"
+            }
+          ],
+          "reviews": [
+            {
+              "text": {
+                "text": "A review the field mask never asks for, dropped if it ever came"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ChIJ_test_north_light",
+          "displayName": {
+            "text": "The North Light",
+            "languageCode": "en"
+          },
+          "location": {
+            "latitude": 55.9775,
+            "longitude": -3.1688
+          },
+          "rating": 4.2,
+          "userRatingCount": 64,
+          "currentOpeningHours": {
+            "openNow": true,
+            "nextCloseTime": "2026-12-12T00:00:00.000Z"
+          },
+          "businessStatus": "OPERATIONAL",
+          "primaryType": "bar",
+          "types": [
+            "bar",
+            "point_of_interest",
+            "establishment"
+          ],
+          "shortFormattedAddress": "2 Lighthouse Close, Leith",
+          "googleMapsUri": "https://maps.google.com/?cid=1000000000000000002"
+        },
+        {
+          "id": "ChIJ_test_shut_for_winter",
+          "displayName": {
+            "text": "The Shut Shutter"
+          },
+          "location": {
+            "latitude": 55.9752,
+            "longitude": -3.172
+          },
+          "businessStatus": "CLOSED_TEMPORARILY"
+        },
+        {
+          "id": "ChIJ_test_no_name",
+          "location": {
+            "latitude": 55.9744,
+            "longitude": -3.1731
+          }
+        }
+      ],
+      "nextPageToken": "test-page-token"
+    },
+    "walk": {
+      "routes": [
+        {
+          "distanceMeters": 212,
+          "duration": "164s"
+        }
+      ]
+    },
+    "drive": {
+      "routes": [
+        {
+          "distanceMeters": 640,
+          "duration": "118.6s"
+        }
+      ]
+    }
+  },
+  "responses": {
+    "sound": {
+      "places": [
+        {
+          "id": "ChIJ_test_anchor_and_lantern",
+          "name": "The Anchor and Lantern",
+          "latitude": 55.9761,
+          "longitude": -3.1702,
+          "address": "1 Lantern Wynd, Leith",
+          "rating": 4.5,
+          "ratingCount": 812,
+          "isOpen": true,
+          "closesAt": 1797030000,
+          "type": "pub",
+          "types": [
+            "pub",
+            "bar",
+            "point_of_interest",
+            "establishment"
+          ],
+          "googleMapsUri": "https://maps.google.com/?cid=1000000000000000001",
+          "attributions": [
+            {
+              "provider": "Example Data Co",
+              "providerUri": "https://example.com/data"
+            }
+          ]
+        },
+        {
+          "id": "ChIJ_test_north_light",
+          "name": "The North Light",
+          "latitude": 55.9775,
+          "longitude": -3.1688,
+          "address": "2 Lighthouse Close, Leith",
+          "rating": 4.2,
+          "ratingCount": 64,
+          "isOpen": true,
+          "closesAt": 1797033600,
+          "type": "bar",
+          "types": [
+            "bar",
+            "point_of_interest",
+            "establishment"
+          ],
+          "googleMapsUri": "https://maps.google.com/?cid=1000000000000000002"
+        }
+      ],
+      "returned": 4,
+      "more": true
+    },
+    "times": {
+      "walk": {
+        "seconds": 164,
+        "metres": 212
+      },
+      "drive": {
+        "seconds": 119,
+        "metres": 640
+      }
+    },
+    "spent": {
+      "error": "charts_spent",
+      "retryAfter": 46800
+    }
+  }
+}

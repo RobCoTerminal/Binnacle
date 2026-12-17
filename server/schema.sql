@@ -104,3 +104,26 @@ CREATE TABLE IF NOT EXISTS report (
   body       TEXT NOT NULL,
   reply_to   TEXT
 ) WITHOUT ROWID;
+
+-- Charts (src/charts.js): how many charts calls a phone has made tonight, under
+-- its night's charts ID. The ID is an HMAC of its charts key's install ID under
+-- the day's salt, with its own label: never a harbour handle or device MAC, and
+-- no other table names it. No square, origin, place or answer is kept. Deleted by
+-- the sweep once its night has turned (12:00 UTC).
+CREATE TABLE IF NOT EXISTS charts_phone (
+  id        TEXT PRIMARY KEY,             -- the night's charts ID, from the charts token
+  night     INTEGER NOT NULL,             -- the salt day it counts for
+  minute    INTEGER NOT NULL,             -- the UTC minute of in_minute
+  in_minute INTEGER NOT NULL,
+  in_night  INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Charts: Google requests by everyone, per kind and Google day (midnight
+-- Pacific, when Google's daily quotas reset), for the soft caps. Deleted by
+-- the sweep once its day is over.
+CREATE TABLE IF NOT EXISTS charts_day (
+  kind TEXT NOT NULL,                     -- 'search' or 'route'
+  day  INTEGER NOT NULL,                  -- the Pacific date, days since 1970
+  used INTEGER NOT NULL,
+  PRIMARY KEY (kind, day)
+) WITHOUT ROWID;

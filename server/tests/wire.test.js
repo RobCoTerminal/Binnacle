@@ -4,8 +4,9 @@
 // the file says, and send no error code the file doesn't list.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { CHARTS_FILES, codesIn } from './support/codes.js';
 import { EVENING, harbour } from './support/harbour.js';
 
 const wire = JSON.parse(readFileSync(new URL('./fixtures/wire.json', import.meta.url), 'utf8'));
@@ -15,17 +16,9 @@ test('the fixture is for the test harbour\'s evening', () => {
   assert.equal(wire.now, EVENING);
 });
 
-test('every error code the server can send is one the phone knows', () => {
-  const src = new URL('../src/', import.meta.url);
-  const codes = new Set();
-  for (const file of readdirSync(src).filter((f) => f.endsWith('.js'))) {
-    const text = readFileSync(new URL(file, src), 'utf8');
-    // fail(<status>, <code expression>): every quoted word in the expression.
-    for (const m of text.matchAll(/fail\(\s*\d{3},\s*([^,)]+)/g)) {
-      for (const q of m[1].matchAll(/'([a-z_]+)'/g)) codes.add(q[1]);
-    }
-  }
-  assert.deepEqual([...codes].sort(), wire.errorCodes);
+// The charts' codes are their own fixture's (charts.test.js).
+test('every error code the harbour can send is one the phone knows', () => {
+  assert.deepEqual(codesIn((f) => !CHARTS_FILES.includes(f)), wire.errorCodes);
 });
 
 test("the phone's writes are taken as they are and answered as the file says", async () => {

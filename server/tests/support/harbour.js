@@ -1,5 +1,7 @@
 // A harbour for tests: the Worker with a fake clock, the D1 and Cache API
 // stand-ins, and phones that register install keys and sign like CryptoKit.
+// Requests to Google go to `outbound`, a stand-in; without one they fail, so
+// no test ever reaches the network.
 
 import assert from 'node:assert/strict';
 import { b64u, unb64u, utf8 } from '../../src/bytes.js';
@@ -21,7 +23,11 @@ export const handleOf = (token) => JSON.parse(new TextDecoder().decode(unb64u(to
 export const randomTag = () => b64u(crypto.getRandomValues(new Uint8Array(16)));
 export const randomBox = (n = 256) => b64u(crypto.getRandomValues(new Uint8Array(n)));
 
-export function harbour({ start = EVENING, env = {}, delay, attestRoots } = {}) {
+const noNetwork = async () => {
+  throw new Error('no network in tests');
+};
+
+export function harbour({ start = EVENING, env = {}, delay, attestRoots, outbound = noNetwork } = {}) {
   let now = start;
   const clock = () => now;
   const d1 = new FakeD1();
@@ -32,6 +38,7 @@ export function harbour({ start = EVENING, env = {}, delay, attestRoots } = {}) 
       cache: () => cache,
       randomInt: typeof delay === 'number' ? () => delay : delay,
       attestRoots,
+      outbound,
     });
   let worker = make();
   const environment = {
@@ -109,6 +116,27 @@ export function harbour({ start = EVENING, env = {}, delay, attestRoots } = {}) 
     return p;
   }
 
+  // A phone's charts side: a key of its own, registered apart from any harbour
+  // key, and the night's charts token signed with it.
+  async function chartsPhone({ join = true } = {}) {
+    const key = await phone({ join: false });
+    const c = {
+      key,
+      token: null,
+      tokenRequest: (time) => key.signed('charts', time).then((body) => request('POST', '/v1/charts/token', { body })),
+      async join() {
+        const r = await c.tokenRequest();
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        c.token = r.body.token;
+        return r;
+      },
+      sound: (body, headers) => request('POST', '/v1/charts/sound', { body, token: c.token, headers }),
+      times: (body, headers) => request('POST', '/v1/charts/times', { body, token: c.token, headers }),
+    };
+    if (join) await c.join();
+    return c;
+  }
+
   async function phones(n) {
     const out = [];
     for (let i = 0; i < n; i++) out.push(await phone());
@@ -122,6 +150,7 @@ export function harbour({ start = EVENING, env = {}, delay, attestRoots } = {}) 
     request,
     phone,
     phones,
+    chartsPhone,
     sweep: () => worker.scheduled({ cron: '*/10 * * * *', scheduledTime: now * 1000 }, environment, ctx),
     noon: () => worker.scheduled({ cron: '0 12 * * *', scheduledTime: now * 1000 }, environment, ctx),
     // A new isolate in the same Cloudflare location: empty memory, same D1 and cache.

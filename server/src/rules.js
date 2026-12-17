@@ -47,6 +47,36 @@ export const RULES = Object.freeze({
   installDays: 180,
 });
 
+// Charts: the Worker's Google calls (src/charts.js, docs/google.md). Every value
+// is Claude's default from docs/google.md's leans, the owner's to change.
+export const CHARTS = Object.freeze({
+  // Per phone (its night's charts ID), strict, in D1. Sounds and times share them.
+  perMinute: 10,
+  perNight: 120, // the night turns with the salt, at 12:00 UTC
+  // Soft global caps per Google day (midnight Pacific, when Google's daily
+  // quotas reset), under the project's hard quotas. CHARTS_SEARCHES_A_DAY and
+  // CHARTS_ROUTES_A_DAY override them.
+  searchesADay: 250, // under the TestFlight lean of 300 Text Searches a day
+  routesADay: 300, // inside the Routes API's 10,000 free a month
+  googleZone: 'America/Los_Angeles',
+
+  // The search. Which type or query finds pubs best is still to be tested
+  // (docs/google.md, section 6): this is the one place it's set.
+  search: Object.freeze({ textQuery: 'pub', includedType: 'pub', strictTypeFiltering: false }),
+  pageSize: 20,
+
+  // A chart square is a Web Mercator tile, "z/x/y", from zoom 10 (about 22 km
+  // a side at Edinburgh) to 17 (about 170 m, near the survey's finest 156 m).
+  minZoom: 10,
+  maxZoom: 17,
+  // A times origin is in whole thousandths of a degree (about 60–110 m).
+  originStep: 1000,
+
+  timeout: 8, // seconds to wait for Google
+  retryMinute: 60, // after Google's per-minute quota
+  retryFailed: 30, // after Google failed some other way
+});
+
 export const STATE = Object.freeze({ dark: 0, underWay: 1, anchored: 2 });
 
 // The crons in wrangler.toml. Two of the free plan's five.

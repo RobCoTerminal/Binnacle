@@ -107,14 +107,15 @@ const staleTime = (c) => fail(403, 'proof_invalid', { serverTime: c.now });
 
 // The signed message: "binnacle <purpose> v1", 0, the install ID, 0, the time.
 // For an assertion, its SHA-256 is the client data hash. Returns the counter
-// to store.
-async function checkProof(c, body, purpose, install) {
+// to store. With `installKeys` false, an install key is refused as it is under
+// ATTEST=required (the charts token does this by default, src/charts.js).
+async function checkProof(c, body, purpose, install, installKeys = true) {
   if (Math.abs(body.time - c.now) > RULES.timeWindow) throw staleTime(c);
   const message = utf8(`binnacle ${purpose} v1\0${body.installId}\0${body.time}`);
   if (install.kind === 1) {
     if (body.signature === undefined) throw badRequest();
     // Leaving is never refused: an install key from before App Attest can always leave.
-    if (purpose === 'token' && attestMode(c.env) === 'required') throw fail(403, 'attest_required');
+    if (purpose !== 'leave' && (!installKeys || attestMode(c.env) === 'required')) throw fail(403, 'attest_required');
     const signature = unb64u(body.signature);
     if (!signature) throw badRequest();
     const key = await importP256(unb64u(install.public_key));
@@ -139,25 +140,33 @@ async function checkProof(c, body, purpose, install) {
   }
 }
 
-// The install's device MACs under today's salt (made if the noon cron hasn't
-// yet) and, while tokens made with it can still be live, yesterday's.
+// Today's salt, made if the noon cron hasn't yet. `salts` is SALTS_SQL's answer.
+export async function todaysSalt(c, salts) {
+  const day = saltDay(c.now);
+  const current = salts.find((s) => s.day === day);
+  if (current) return current;
+  await c.db.run('INSERT INTO salt (day, key) VALUES (?, ?) ON CONFLICT(day) DO NOTHING', day, b64u(c.random(32)));
+  return c.db.first('SELECT day, key FROM salt WHERE day = ?', day);
+}
+
+// The install's device MACs under today's salt and, while tokens made with it
+// can still be live, yesterday's.
 async function deviceMacs(c, salts, installId) {
   const day = saltDay(c.now);
-  let current = salts.find((s) => s.day === day);
-  if (!current) {
-    await c.db.run('INSERT INTO salt (day, key) VALUES (?, ?) ON CONFLICT(day) DO NOTHING', day, b64u(c.random(32)));
-    current = await c.db.first('SELECT day, key FROM salt WHERE day = ?', day);
-  }
+  const current = await todaysSalt(c, salts);
   const macs = [b64u(await hmac(current.key, utf8(installId)))];
   const previous = salts.find((s) => s.day === day - 1);
   if (previous && c.now < saltStart(day) + RULES.tokenTtl) macs.push(b64u(await hmac(previous.key, utf8(installId))));
   return macs;
 }
 
-// POST /v1/token — the night's token. One live handle per install: a new
-// token ends the previous handle's mooring (leaving a wake if it was counted),
-// notes and slots.
-export async function token(c) {
+// The first half of a token request, shared by the harbour's token and the
+// charts token (src/charts.js): the install, its proof over "binnacle
+// <purpose> v1", and the signed time claimed once, atomically, within the
+// install's 3 tokens a UTC day. Returns the body and the live salts. With
+// `installKeys` false, install keys are refused (403 attest_required) before
+// anything is claimed.
+export async function claimToken(c, purpose, { installKeys = true } = {}) {
   c.tokenKey();
   const body = proofBody(await readBody(c.req));
   const [installs, salts] = await c.db.batch([
@@ -166,7 +175,7 @@ export async function token(c) {
   ]);
   const found = installs[0];
   if (!found) throw fail(403, 'install_unknown');
-  const counter = await checkProof(c, body, 'token', found);
+  const counter = await checkProof(c, body, purpose, found, installKeys);
   if (body.time <= found.last_time) throw staleTime(c);
   const day = Math.floor(c.now / 86400);
   if ((found.tokens_day === day ? found.tokens : 0) >= RULES.tokensPerDay) throw limited((day + 1) * 86400 - c.now);
@@ -184,7 +193,14 @@ export async function token(c) {
     RULES.tokensPerDay,
   );
   if (claimed.length === 0) throw staleTime(c);
+  return { body, salts };
+}
 
+// POST /v1/token — the night's token. One live handle per install: a new
+// token ends the previous handle's mooring (leaving a wake if it was counted),
+// notes and slots.
+export async function token(c) {
+  const { body, salts } = await claimToken(c, 'token');
   const macs = await deviceMacs(c, salts, body.installId);
   const who = JSON.stringify({ macs, handles: [] });
   const h = b64u(c.random(16));

@@ -1,7 +1,9 @@
 // The harbour's Worker: routing, the per-request context and errors.
-// `makeWorker` takes the clock, randomness and cache so the tests can supply
-// their own; `index.js` makes the real one.
+// `makeWorker` takes the clock, randomness, cache and outbound requests (to
+// Google, for the charts) so the tests can supply their own; `index.js` makes
+// the real one.
 
+import { chartsToken, sound, times } from './charts.js';
 import { slotOf } from './common.js';
 import { randomBytes, randomInt } from './crypto.js';
 import { database, DbError } from './db.js';
@@ -24,7 +26,14 @@ const ROUTES = {
   '/v1/mooring': { PUT: moor, DELETE: unmoor },
   '/v1/report': { POST: report },
   '/v1/leave': { POST: leave },
+  '/v1/charts/token': { POST: chartsToken },
+  '/v1/charts/sound': { POST: sound },
+  '/v1/charts/times': { POST: times },
 };
+
+// What CLOSED leaves open: leaving, registering a key, and the charts, which
+// aren't the harbour and have their own off switch (no GOOGLE_PLACES_KEY).
+const OPEN_WHEN_CLOSED = new Set([leave, install, challenge, attest, chartsToken, sound, times]);
 
 const SLOT_ROUTES = {
   '': { PUT: openSlot, GET: readSlot, DELETE: closeSlot },
@@ -42,6 +51,8 @@ export function makeWorker(deps = {}) {
   const random = deps.random ?? randomBytes;
   const between = deps.randomInt ?? randomInt;
   const cacheOf = deps.cache ?? (() => globalThis.caches?.default ?? null);
+  // Requests to Google (src/google.js); the tests put a stand-in here.
+  const outbound = deps.outbound ?? ((url, init) => globalThis.fetch(url, init));
   const memory = {
     looks: new Window(RULES.looksPerMinute, 60),
     polls: new Window(RULES.pollsPerMinute, 60),
@@ -72,10 +83,8 @@ export function makeWorker(deps = {}) {
       // Leaving always goes through: whatever the build, and while closed.
       // Going dark goes through whatever the build, so a phone told to update
       // can still hide at once instead of showing until its state lapses.
-      if (handler !== leave) {
-        if (handler !== unmoor) checkClient(request, env);
-        if (env.CLOSED === 'true') throw fail(503, 'harbour_closed', { retryAfter: 3600 });
-      }
+      if (handler !== leave && handler !== unmoor) checkClient(request, env);
+      if (env.CLOSED === 'true' && !OPEN_WHEN_CLOSED.has(handler)) throw fail(503, 'harbour_closed', { retryAfter: 3600 });
 
       let db = null;
       const c = {
@@ -89,6 +98,7 @@ export function makeWorker(deps = {}) {
         },
         cache: cacheOf(),
         memory,
+        outbound,
         attestRoots: deps.attestRoots,
         random,
         delay: () => between(RULES.delayMin, RULES.delayMax),

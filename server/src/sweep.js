@@ -1,12 +1,13 @@
 // The scheduled handler's work. Every 10 minutes: delete the notes of states
 // that have lapsed, clear states no longer counted, and delete lapsed wakes,
-// slots, device rows, moorings whose token has ended, and a salt no live token
-// can use. At 12:00 UTC: the day's new salt, reports over 90 days and installs
-// unused for 180 days.
+// slots, device rows, moorings whose token has ended, a salt no live token can
+// use, and charts counts whose night or Google day is over. At 12:00 UTC: the
+// day's new salt, reports over 90 days and installs unused for 180 days.
 
 import { b64u } from './bytes.js';
 import { saltDay, saltStart } from './common.js';
 import { stepOf } from './counts.js';
+import { googleDay } from './google.js';
 import { RULES } from './rules.js';
 
 export async function sweep(db, now) {
@@ -34,6 +35,8 @@ export async function sweep(db, now) {
     ['DELETE FROM hail WHERE expires_at <= ?', now],
     ['DELETE FROM device WHERE expires_at <= ?', now],
     ['DELETE FROM salt WHERE day < ?1 - 1 OR (day = ?1 - 1 AND ?2 >= ?3)', day, now, saltStart(day) + RULES.tokenTtl],
+    ['DELETE FROM charts_phone WHERE night < ?', day],
+    ['DELETE FROM charts_day WHERE day < ?', googleDay(now).day],
   ]);
 }
 
