@@ -32,6 +32,7 @@ jobs:
         with:
           node-version: '22'
 
+      # The image carries its own, newer Swift; scripts/check.sh puts this one first.
       - name: Swift 6.2
         run: |
           sudo mkdir -p /opt/swift

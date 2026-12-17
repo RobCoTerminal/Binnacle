@@ -125,7 +125,8 @@ enum Preferences {
 /// - `-routes off`: straight-line estimates instead of the demo's stand-in routes.
 /// - `-survey sounding|again`: the demo's survey held at 3 of 7, before the first bearing or with a pub
 ///   on the plate.
-/// - `-format story|post`: the keepsake sheet's format, with `-screen keepsake`.
+/// - `-format story|post`: the keepsake or Rendezvous sheet's format, with `-screen keepsake` or
+///   `-screen rendezvous`.
 /// - `-type now|a|b|c|suffix`: the app's type (`TypePairing` in `Theme.swift`). `suffix`, the owner's
 ///   Suffix Serif, is the default and needs a build with the licensed fonts (`fonts/README.md`); `now` is
 ///   the system's type the app had before, and what a build without the fonts shows; `a`, `b` and `c` are

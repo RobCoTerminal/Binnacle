@@ -13,11 +13,12 @@ No Mac with Xcode is in use, so every app build and screenshot happens in CI (`C
 2. Run `scripts/check.sh`. It must pass, and the type-check's errors must be fixed, or shown to be a gap in a stand-in (`tools/typecheck/check.sh`, header).
 3. Have the change reviewed (`docs/review.md`) and fix what survives.
 4. Write "Expected in the next run" in `docs/log.md`: the shots and log lines that would show the change works.
-5. Commit without `[skip ci]`. Work in progress pushed earlier carries `[skip ci]`, and any push without it cancels the run in progress. Pushes that touch only docs, the design mock-ups, the server or the Linux checks start no macOS run at all.
+5. Commit the change and its "Expected" entry together, without `[skip ci]`, and push. Work in progress pushed earlier carries `[skip ci]`; any push without it that touches the app cancels the run in progress. A push whose files all match build.yml's `paths-ignore` (docs, `.md`, design mock-ups, the server, the Linux checks, `.claude/`) starts no macOS run, so if the app's code went out earlier under `[skip ci]` and this push is only docs, start the run by hand: `gh workflow run build.yml --repo RobCoTerminal/Binnacle --ref main`.
+6. Check that the run started: `gh run list --repo RobCoTerminal/Binnacle --workflow build.yml --limit 3` should show one for `HEAD`.
 
 ## While it runs
 
-- `gh run list --repo RobCoTerminal/Binnacle --limit 3` finds it; follow it with `gh run watch <id> --repo RobCoTerminal/Binnacle`, in the background.
+- `gh run list --repo RobCoTerminal/Binnacle --workflow build.yml --limit 3` finds it (each push that touches code also starts "Linux checks", which has no screenshots); follow it with `gh run watch <id> --repo RobCoTerminal/Binnacle`, in the background.
 - A job ended after about 15 minutes with "The job was not acquired by Runner of type hosted even after multiple attempts" is GitHub's macOS capacity, not the build: `gh run rerun <id> --repo RobCoTerminal/Binnacle`.
 
 ## When it's done

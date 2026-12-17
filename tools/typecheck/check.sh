@@ -25,7 +25,9 @@
 # `import CoreImage`.
 #
 # Usage: tools/typecheck/check.sh [extra swiftc flags]. Exit status is non-zero if either
-# module fails. Swift 6.2 must be on the PATH or at /opt/swift/swift-6.2-RELEASE-ubuntu24.04.
+# module fails. It uses Swift 6.2 from /opt/swift/swift-6.2-RELEASE-ubuntu24.04 when that is
+# there, ahead of any other Swift on the PATH (GitHub's Ubuntu image carries a newer one), and
+# otherwise whatever Swift the PATH has, saying which.
 # Output goes to .build/typecheck (gitignored), or to $TYPECHECK_BUILD.
 set -u
 H=$(cd "$(dirname "$0")" && pwd)
@@ -34,36 +36,36 @@ APP=$REPO/Binnacle
 CORE=$REPO/BinnacleCore/Sources/BinnacleCore
 B=${TYPECHECK_BUILD:-$REPO/.build/typecheck}
 
-if ! command -v swiftc >/dev/null 2>&1; then
-    export PATH=/opt/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin:$PATH
-fi
+PINNED=/opt/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin
+[ -x "$PINNED/swiftc" ] && export PATH=$PINNED:$PATH
 if ! command -v swiftc >/dev/null 2>&1; then
     echo "No Swift toolchain found. Install Swift 6.2 for Linux from https://www.swift.org/install/linux/" >&2
     echo "(or see the setup in scripts/check.sh's header), then run this again." >&2
     exit 3
 fi
 command -v python3 >/dev/null 2>&1 || { echo "python3 is needed to copy the sources" >&2; exit 3; }
+echo "Swift: $(swiftc --version 2>&1 | head -n 1)"
 
 mkdir -p "$B/modules"
 M=$B/modules
 
-module() { # name, source, swift version, extra flags...
-    local name=$1 src=$2 ver=$3; shift 3
+module() { # name, swift version, source files...
+    local name=$1 ver=$2; shift 2
     swiftc -emit-module -parse-as-library -swift-version "$ver" -module-name "$name" \
-        -I "$M" -emit-module-path "$M/$name.swiftmodule" "$@" $src 2>&1 \
+        -I "$M" -emit-module-path "$M/$name.swiftmodule" "$@" 2>&1 \
         | grep -v '^$' | sed "s|^|[$name] |"
     test "${PIPESTATUS[0]}" = 0 || { echo "module $name failed to build"; exit 2; }
 }
 
 # BinnacleCore: the real thing.
-module BinnacleCore "$(ls "$CORE"/*.swift | tr '\n' ' ')" 5
+module BinnacleCore 5 "$CORE"/*.swift
 # Stand-ins, dependencies first. Built in Swift 5 mode, as Apple's SDK interfaces are: in
 # Swift 6 mode SE-0434 would make every @MainActor closure parameter implicitly @Sendable,
 # which the real SDK does not.
-module FoundationGaps "$H/stubs/FoundationGaps.swift" 5
+module FoundationGaps 5 "$H/stubs/FoundationGaps.swift"
 # QuartzCore before UIKit, which re-exports it.
 for m in CoreText QuartzCore UIKit CoreImage AVFoundation CoreMotion CoreLocation OSLog Security LocalAuthentication CryptoKit MapKit AppIntents SwiftUI WidgetKit; do
-    module $m "$H/stubs/$m.swift" 5
+    module "$m" 5 "$H/stubs/$m.swift"
 done
 
 copy_sources() { # out dir, source dirs...

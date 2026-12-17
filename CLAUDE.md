@@ -16,7 +16,7 @@ scripts/screenshots.sh <udid> build/Build/Products/Debug-iphonesimulator/Binnacl
 (cd server && node --test)                       # the harbour's server; Node 22.13 or later, nothing to install
 ```
 
-Launch arguments (`-demo`, `-screen <name>`, `-sky`, `-type`, `-harbour` and the rest) are listed in one place, the comment on `LaunchOptions` in `Binnacle/Model/Support.swift`; `scripts/screenshots.sh` shows how CI uses them. When you add one, add it there.
+Launch arguments (`-demo`, `-screen <name>`, `-sky`, `-type`, `-harbour` and the rest) are listed in full in one place, the comment on `LaunchOptions` in `Binnacle/Model/Support.swift`; `scripts/screenshots.sh` shows how CI uses them. When you add one, add it there, and to the README's "Demo mode" if it's for someone trying the app.
 
 ## Building without Xcode
 
@@ -27,7 +27,7 @@ No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only
 
 When GitHub has no macOS runner free, it ends a queued job after about 15 minutes, as cancelled or as failed. The job's annotation reads "The job was not acquired by Runner of type hosted even after multiple attempts", with a notice about macOS capacity. Nothing in the build failed: re-run it with `gh run rerun <id>`.
 
-A run takes about an hour (54 to 66 minutes, 8 of them the accessibility settings step), plus the wait for a free runner, so batch related changes into one push. Push work in progress with `[skip ci]` in the commit message, and leave it off only the push meant to start a run: any push without it cancels the run in progress. Pushes that touch only docs, the design mock-ups, the server or the Linux checks start no macOS run (build.yml's `paths-ignore`). Before the push that starts a run, run `scripts/check.sh`, which catches in minutes most of what would fail an hour later, and have the change reviewed (`docs/review.md`). The `ci-run` skill (`.claude/skills/ci-run/`) has the whole loop.
+A run takes about an hour (54 to 66 minutes, 8 of them the accessibility settings step), plus the wait for a free runner, so batch related changes into one push. Push work in progress with `[skip ci]` in the commit message, and leave it off only the push meant to start a run: any push without it that touches the app cancels the run in progress. A push whose files all match build.yml's `paths-ignore` (docs, any `.md`, the design mock-ups, the server, the Linux checks, `.claude/`) starts no macOS run and cancels none. So if the app's code went out earlier under `[skip ci]`, a run-starting push that carries only docs starts nothing: start it with `gh workflow run build.yml --repo RobCoTerminal/Binnacle --ref main`, and after any push meant to start a run, check that `gh run list --workflow build.yml` shows it. Before the push that starts a run, run `scripts/check.sh`, which catches in minutes most of what would fail an hour later, and have the change reviewed (`docs/review.md`). The `ci-run` skill (`.claude/skills/ci-run/`) has the whole loop.
 
 ## Layout rules
 
@@ -43,7 +43,7 @@ A run takes about an hour (54 to 66 minutes, 8 of them the accessibility setting
 - `design/art-tests/` is the art test round that led to it (round 2: the sheets, the blind test at 132 px and the relighting test). `design/art-prompts.md` holds the sample prompts for the owner's first round.
 - `server/` is the harbour's Cloudflare Worker and its `node --test` tests, written and not deployed (`server/README.md`).
 - `tools/typecheck/` type-checks the app and the widget extension on Linux against hand-written stand-ins for Apple's frameworks. When it and CI's real build disagree, fix the stand-in to Apple's documented signature, never the app to the stand-in.
-- `.claude/settings.json` denies the git commands that throw away uncommitted work (`git clean`, `git checkout -- .`, `git restore`, `git stash drop` and `clear`, `git reset --hard`) and the Cloudflare connector's delete tools. That's Claude's default, which the owner can drop: commit work in progress instead, with `[skip ci]`.
+- `.claude/settings.json` denies the git commands that throw away uncommitted work (`git clean`, `git checkout -- .`, `git restore`, `git stash drop` and `clear`, `git reset --hard`) and the Cloudflare connector's delete tools. It's a guard rail, not a guarantee: a rule matches the command as written, so other spellings can slip past it. That's Claude's default, which the owner can drop: commit work in progress instead, with `[skip ci]`. To unstage a file, use `git reset -- <file>`.
 
 ## Direction comes from the owner
 
@@ -71,7 +71,7 @@ Some core tests check these defaults. When the owner changes one, change its tes
 
 ## Design
 
-One rich object in a quiet room. Only the compass is built as an object (brass, glass, wear). Everything around it stays flat in form: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Real Royal Navy crests and insignia aren't ours to use, so pins and insignia are original designs. The compass card, pins and insignia in the app are code-drawn stand-ins. Since 12 December 2026 generated art can replace them as well as a human engraver or illustrator's (the owner's call, `docs/decisions.md`). A generated set of the pins (all but Scapa Flow), the two insignia bases, the seal and the paper is finished in `design/art/` but isn't in the app yet. Wiring it in, with the code-drawn pieces kept as the fallback, is next in the plan: the owner asked for it on 17 December.
+One rich object in a quiet room. Only the compass is built as an object (brass, glass, wear). Everything around it stays flat in form: navy wool, North Sea grey and one restrained accent. The feel is Northern Scottish and naval (Scapa Flow), never pirate dress-up. Real Royal Navy crests and insignia aren't ours to use, so pins and insignia are original designs. The compass card, pins and insignia in the app are code-drawn stand-ins. Since 12 December 2026 generated art can replace them as well as a human engraver or illustrator's (the owner's call, `docs/decisions.md`). A generated set of the pins (all but Scapa Flow), the two insignia bases, the seal and the paper is finished in `design/art/` but isn't in the app yet. The owner asked for it on 17 December, "perfectly blended with the full system", and it's next in the plan; how it goes in (the code-drawn pieces kept as the fallback, the art lit by the room light) is Claude's proposal in its README.
 
 Every visual change is a readout of a physical value: heading, tilt, the real sun or moon, the binnacle lamp, wear. Nothing animates on a loop and no light is painted on. One light lights everything, so the nameplate's sheen and the wool's shading follow the same sky as the compass. `docs/instrument.md` has the model and the rules.
 
@@ -79,6 +79,6 @@ Liquid Glass: system chrome and the floating header buttons (the logbook, Settin
 
 ## Repo
 
-- `main` is the only branch, and more than one session has pushed to it: fetch before you push. Every push that touches code runs `.github/workflows/linux.yml` (`scripts/check.sh`, a few minutes; its type-check is advisory), and every push that touches the app runs `.github/workflows/build.yml` (core tests, app build with the widget extension, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, the type specimen and the harbour, a 15-second demo video, a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, and a few on an iPhone SE and a Pro Max).
+- `main` is the only branch, and more than one session has pushed to it: fetch before you push. Every push without `[skip ci]` that touches code runs `.github/workflows/linux.yml` (`scripts/check.sh`, a few minutes; its type-check is advisory), so run `scripts/check.sh` yourself before work-in-progress pushes; every such push that touches the app runs `.github/workflows/build.yml` (core tests, app build with the widget extension, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, the type specimen and the harbour, a 15-second demo video, a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, and a few on an iPhone SE and a Pro Max).
 - The repo is public. Commit as `Claude <noreply@anthropic.com>` (set in the local git config), never under the owner's personal name or email, and never commit API keys. Google's key is never in the repo, CI or a chat: today's build keeps a key pasted in Settings → Charts in the Keychain, for development, and the planned design keeps it only in Cloudflare, as the Worker's secret `GOOGLE_PLACES_KEY` (`docs/google.md`).
 - Bundle id `com.example.binnacle` is a placeholder until the owner picks one.

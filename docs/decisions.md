@@ -19,7 +19,7 @@ Answers to the list of open questions Claude brought him.
 - **Lock Screen and home screen widgets.** "Let's just utilize the best blend of aesthetic and tasteful functionality, whatever works the best. Minimal aesthetic beauty."
 - **Instagram Stories button.** "Meta app ID. Keep it open, I will bring it."
 - **The Rendezvous card.** "Rendezvous card is a good idea. Keep it up." Build it.
-- Not answered, so they keep what's built: the cardinal letters' place, the defaults in the plan's "Waiting on the owner" list, and the SE at AX3 with Drop anchor.
+- Not answered, so they keep what's built: the cardinal letters' place, the defaults in the plan's "Open to the owner" list (called "Waiting on the owner" until the plan was split that evening), and the SE at AX3 with Drop anchor.
 
 ## 15 December 2026
 
