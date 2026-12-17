@@ -24,10 +24,15 @@
 # compass alone under the day sky (-screen icon -icon <name> -sky day), each
 # also cropped to the screen's middle square at 1024 x 1024 px as
 # <name>-square.png, with sips.
+# "widgets" is the Almanac widget's faces on the Home Screen (-screen widgets),
+# "widgets-lock" and "widgets-tinted" its Lock Screen faces and its tinted,
+# no-position and iPhone SE faces (-widgets lock|tinted): a simulator can't
+# place a real widget from the command line.
 # "award-day" is the award sheet by daylight, "keepsake-post" the keepsake
-# sheet in the 4:5 format, and "cards" launches with -export-cards and copies
-# the exported PNGs into <out-dir>/cards/ (cards.png itself is only the
-# compass behind them). "promotion", "keepsake" and "specimens" open those
+# sheet in the 4:5 format, "rendezvous" the Rendezvous sheet for the demo's
+# nearest pub, and "cards" launches with -export-cards and copies the
+# exported PNGs, the Rendezvous cards among them, into <out-dir>/cards/
+# (cards.png itself is only the compass behind them). "promotion", "keepsake" and "specimens" open those
 # screens with -screen.
 # "<screen>-type-<pairing>" (settings-type-now, switches-type-b, logbook-type-now...)
 # opens that screen with -screen <screen> -type <pairing>: now, the system's
@@ -208,6 +213,10 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     compass-again) shoot "$shot" -survey again ;;
     compass-approximate) shoot "$shot" -accuracy reduced ;;
     icon-*) shoot "$shot" -screen icon -icon "${shot#icon-}" -sky day && square_icon "$OUT/$shot.png" ;;
+    # In British English, so the faces' times are on the 24-hour clock, as
+    # on the owner's phone (the simulator's own clock is 12-hour).
+    widgets) shoot "$shot" -screen widgets -AppleLocale en_GB ;;
+    widgets-*) shoot "$shot" -screen widgets -widgets "${shot#widgets-}" -AppleLocale en_GB ;;
     compass-*) shoot "$shot" -sky "${shot#compass-}" ;;
     switches-north) shoot "$shot" -screen switches -needle north -passage road ;;
     award-day) shoot "$shot" -screen award -sky day ;;

@@ -122,7 +122,8 @@ enum Preferences {
 /// `-harbour demo|riding` (with `-demo`) runs the demo harbour (`HarbourDemo`): joined and dark, or at
 /// anchor at The Ship's Lantern with the riding light up; never saved, and it sends nothing;
 /// `-accuracy reduced` (with `-demo`) shows the compass as with Precise Location off;
-/// `-screen icon` (with `-demo`, and `-icon whole|card|close`) shows the compass alone for the icon.
+/// `-screen icon` (with `-demo`, and `-icon whole|card|close`) shows the compass alone for the icon;
+/// `-screen widgets` (with `-demo`, and `-widgets home|lock|tinted`) shows the Almanac widget's faces.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -137,6 +138,8 @@ enum LaunchOptions {
     static var survey: String? { value(after: "-survey") }
     /// With `-screen icon`: how much of the compass the icon's square holds (`IconStudio`).
     static var icon: String? { value(after: "-icon") }
+    /// With `-screen widgets`: which page of the Almanac's faces (`WidgetGallery`).
+    static var widgets: String? { value(after: "-widgets") }
     static var format: KeepsakeFormat? { value(after: "-format").flatMap(KeepsakeFormat.init(rawValue:)) }
     static let exportCards = arguments.contains("-export-cards")
     /// With `-demo` only, never saved.

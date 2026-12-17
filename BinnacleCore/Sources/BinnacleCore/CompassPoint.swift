@@ -29,6 +29,16 @@ public enum CompassPoint {
     public static func name(of degrees: Double) -> String { names[index(of: degrees)] }
     public static func abbreviation(of degrees: Double) -> String { abbreviations[index(of: degrees)] }
 
+    /// The sixteen points a Lock Screen can carry: N, NNE … NNW, 22.5° apart.
+    public static let sixteen = [
+        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+    ]
+
+    public static func sixteenPoint(of degrees: Double) -> String {
+        sixteen[Int((Geo.normalize(degrees) / 22.5).rounded()) % 16]
+    }
+
     /// The heading under the lubber line, in whole degrees 0…359, for a card
     /// turned `card` degrees (the instrument's pose: the card turns against the heading).
     public static func lubber(card: Double) -> Int {

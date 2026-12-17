@@ -642,17 +642,26 @@ const Sky = (() => {
   const days = date => date.getTime() / 1000 / 86400 - 0.5 + 2440588 - 2451545;
   const rightAscension = (l, b) => Math.atan2(Math.sin(l) * Math.cos(obliquity) - Math.tan(b) * Math.sin(obliquity), Math.cos(l));
   const declination = (l, b) => Math.asin(Math.sin(b) * Math.cos(obliquity) + Math.cos(b) * Math.sin(obliquity) * Math.sin(l));
-  const siderealTime = (d, lw) => rad * (280.16 + 360.9856235 * d) - lw;
+  // Sidereal time and the sun of date, as Sky.swift has them (Meeus, eq. 12.4 and ch. 25).
+  const siderealTime = (d, lw) => rad * (280.46061837 + 360.98564736629 * d) - lw;
   function sunCoords(d) {
-    const m = rad * (357.5291 + 0.98560028 * d);
-    const centre = rad * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m));
-    const l = m + centre + rad * 102.9372 + Math.PI;
+    const m = rad * (357.52911 + 0.98560028 * d);
+    const centre = 1.914602 * Math.sin(m) + 0.019993 * Math.sin(2 * m) + 0.000289 * Math.sin(3 * m);
+    const l = rad * (280.46646 + 0.98564736 * d + centre);
     return { ra: rightAscension(l, 0), dec: declination(l, 0), dist: 149598000 };
   }
+  // Meeus's mean elements and the largest terms of his tables 47.A and 47.B, as Sky.swift has them.
   function moonCoords(d) {
-    const L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.229350 * d);
-    const l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F);
-    return { ra: rightAscension(l, b), dec: declination(l, b), dist: 385001 - 20905 * Math.cos(M) };
+    const s = Math.sin, c = Math.cos;
+    const L = 218.3164477 + 13.17639648 * d, D = rad * (297.8501921 + 12.19074912 * d), M = rad * (357.5291092 + 0.98560028 * d);
+    const Mm = rad * (134.9633964 + 13.06499295 * d), F = rad * (93.272095 + 13.22935024 * d);
+    const l = rad * (L + 6.288774 * s(Mm) + 1.274027 * s(2 * D - Mm) + 0.658314 * s(2 * D) + 0.213618 * s(2 * Mm) - 0.185116 * s(M)
+      - 0.114332 * s(2 * F) + 0.058793 * s(2 * D - 2 * Mm) + 0.057066 * s(2 * D - M - Mm) + 0.053322 * s(2 * D + Mm)
+      + 0.045758 * s(2 * D - M) - 0.040923 * s(M - Mm) - 0.03472 * s(D) - 0.030383 * s(M + Mm));
+    const b = rad * (5.128122 * s(F) + 0.280602 * s(Mm + F) + 0.277693 * s(Mm - F) + 0.173237 * s(2 * D - F)
+      + 0.055413 * s(2 * D - Mm + F) + 0.046271 * s(2 * D - Mm - F) + 0.032573 * s(2 * D + F) + 0.017198 * s(2 * Mm + F));
+    const dist = 385000.56 - 20905.355 * c(Mm) - 3699.111 * c(2 * D - Mm) - 2955.968 * c(2 * D) - 569.925 * c(2 * Mm);
+    return { ra: rightAscension(l, b), dec: declination(l, b), dist };
   }
   function horizontal(e, d, c) {
     const lw = rad * -c.longitude, phi = rad * c.latitude, H = siderealTime(d, lw) - e.ra;

@@ -127,9 +127,23 @@ jobs:
           tail -3 build.log
           exit $STATUS
 
+      # The widgets and the Take a Bearing control are an app extension the
+      # build embeds in the app's PlugIns folder. CI can't place a widget on
+      # a Home Screen, so the faces themselves are shot in the app
+      # (-screen widgets); this checks the extension is there and declared.
+      - name: Widget extension
+        run: |
+          WX="$APP/PlugIns/BinnacleWidgets.appex"
+          if [ ! -d "$WX" ]; then
+            echo "::error title=Widget extension::$WX is missing"
+            exit 1
+          fi
+          plutil -p "$WX/Info.plist" | grep -E "CFBundleIdentifier|NSExtensionPointIdentifier|NSWidgetWantsLocation"
+          ls "$WX"
+
       - name: Demo screenshots
         run: |
-          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post specimens cards settings onboarding" \
+          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens cards settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
           SHOTS="compass compass-sounding arrival switches switches-north passenger terms logbook award promotion keepsake settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large

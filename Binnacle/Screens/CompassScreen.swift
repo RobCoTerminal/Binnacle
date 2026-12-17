@@ -16,6 +16,8 @@ struct CompassScreen: View {
     @State private var boardOpen = false
     /// `-screen keepsake` and `-screen specimens`, in the demo.
     @State private var sharing: Keepsake?
+    /// The pub a Rendezvous card is being made for (`RendezvousSheet`).
+    @State private var rendezvousPub: Pub?
     @State private var showSpecimens = false
     /// The open board reaches the status line (on the SE).
     @State private var statusCovered = false
@@ -128,6 +130,7 @@ struct CompassScreen: View {
                 onPrevious: { model.cycleTarget(-1) },
                 onNext: { model.cycleTarget(1) }
             )
+            .contextMenu { plateMenu }
             .padding(.horizontal, 18)
             .accessibilityHidden(boardOpen)
 
@@ -182,6 +185,9 @@ struct CompassScreen: View {
         .sheet(item: $sharing) { keepsake in
             KeepsakeSheet(keepsake: keepsake, record: ServiceRecord(model: model))
         }
+        .sheet(item: $rendezvousPub) { pub in
+            RendezvousSheet(pub: pub, serial: model.logbook.serialNumber, patina: model.patina)
+        }
         .sheet(isPresented: $showSpecimens) {
             SpecimenTray()
                 .presentationBackground(Palette.navyDeep)
@@ -192,6 +198,16 @@ struct CompassScreen: View {
             startInstrument()
             openRequestedScreen()
             if model.isDemo && LaunchOptions.exportCards { ShareCards.exportForCI(model: model) }
+        }
+        // The Take a Bearing control: back to the compass from any sheet but
+        // an award, which is the moment's own (`AppModel.takeBearingFromControl`).
+        .onChange(of: model.compassCalls) {
+            showLogbook = false
+            showSettings = false
+            showSpecimens = false
+            sharing = nil
+            rendezvousPub = nil
+            harbour?.sheetUp = false
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -573,6 +589,23 @@ struct CompassScreen: View {
         .accessibilityHint(anchoredHere ? HarbourText.weighAnchorHint : HarbourText.dropAnchorHint(pub.name))
     }
 
+    /// A long press on the plate, with a pub on it: send a Rendezvous for
+    /// it, or open it in Maps (Google's pubs in Google Maps, by their place
+    /// ID). Nothing in north mode or before the first bearing.
+    @ViewBuilder private var plateMenu: some View {
+        if model.needle == .pub, let pub = model.target?.pub {
+            Button { rendezvousPub = pub } label: {
+                Label(RendezvousCopy.action, systemImage: "paperplane")
+            }
+            .accessibilityHint(RendezvousCopy.actionHint)
+            if let url = Rendezvous(pub: pub, serial: model.logbook.serialNumber).mapsURL {
+                Button { openURL(url) } label: {
+                    Label(RendezvousCopy.openInMaps, systemImage: "map")
+                }
+            }
+        }
+    }
+
     private func openRequestedScreen() {
         switch LaunchOptions.screen {
         case "logbook": showLogbook = true
@@ -580,6 +613,7 @@ struct CompassScreen: View {
         case "award": model.presentSampleAward()
         case "promotion": model.presentSamplePromotion()
         case "keepsake": sharing = model.earnedInOrder.last.map(Keepsake.pin)
+        case "rendezvous": rendezvousPub = model.isDemo ? Demo.pubs(now: Date()).first : nil
         case "specimens": showSpecimens = model.isDemo
         case "switches": boardOpen = true
         case "passenger":

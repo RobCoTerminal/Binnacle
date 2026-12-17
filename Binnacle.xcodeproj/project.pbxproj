@@ -8,10 +8,37 @@
 
 /* Begin PBXBuildFile section */
 		B1A000000000000000000082 /* BinnacleCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1A000000000000000000081 /* BinnacleCore */; };
+		B1A000000000000000000102 /* BinnacleWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B1A000000000000000000101 /* BinnacleWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B1A000000000000000000182 /* BinnacleCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1A000000000000000000181 /* BinnacleCore */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B1A000000000000000000103 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1A000000000000000000050 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1A000000000000000000140;
+			remoteInfo = BinnacleWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B1A000000000000000000043 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B1A000000000000000000102 /* BinnacleWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B1A000000000000000000001 /* Binnacle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Binnacle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1A000000000000000000101 /* BinnacleWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BinnacleWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -25,6 +52,16 @@
 			path = Support;
 			sourceTree = "<group>";
 		};
+		B1A000000000000000000110 /* BinnacleWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BinnacleWidgets;
+			sourceTree = "<group>";
+		};
+		B1A000000000000000000112 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,6 +73,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1A000000000000000000120 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1A000000000000000000182 /* BinnacleCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -43,6 +88,8 @@
 			isa = PBXGroup;
 			children = (
 				B1A000000000000000000010 /* Binnacle */,
+				B1A000000000000000000110 /* BinnacleWidgets */,
+				B1A000000000000000000112 /* Shared */,
 				B1A000000000000000000011 /* Support */,
 				B1A000000000000000000031 /* Products */,
 			);
@@ -52,6 +99,7 @@
 			isa = PBXGroup;
 			children = (
 				B1A000000000000000000001 /* Binnacle.app */,
+				B1A000000000000000000101 /* BinnacleWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -66,13 +114,16 @@
 				B1A000000000000000000041 /* Sources */,
 				B1A000000000000000000020 /* Frameworks */,
 				B1A000000000000000000042 /* Resources */,
+				B1A000000000000000000043 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B1A000000000000000000104 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B1A000000000000000000010 /* Binnacle */,
+				B1A000000000000000000112 /* Shared */,
 			);
 			name = Binnacle;
 			packageProductDependencies = (
@@ -81,6 +132,30 @@
 			productName = Binnacle;
 			productReference = B1A000000000000000000001 /* Binnacle.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B1A000000000000000000140 /* BinnacleWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1A000000000000000000160 /* Build configuration list for PBXNativeTarget "BinnacleWidgets" */;
+			buildPhases = (
+				B1A000000000000000000141 /* Sources */,
+				B1A000000000000000000120 /* Frameworks */,
+				B1A000000000000000000142 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B1A000000000000000000110 /* BinnacleWidgets */,
+				B1A000000000000000000112 /* Shared */,
+			);
+			name = BinnacleWidgets;
+			packageProductDependencies = (
+				B1A000000000000000000181 /* BinnacleCore */,
+			);
+			productName = BinnacleWidgets;
+			productReference = B1A000000000000000000101 /* BinnacleWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -93,6 +168,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					B1A000000000000000000040 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					B1A000000000000000000140 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -115,12 +193,20 @@
 			projectRoot = "";
 			targets = (
 				B1A000000000000000000040 /* Binnacle */,
+				B1A000000000000000000140 /* BinnacleWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		B1A000000000000000000042 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1A000000000000000000142 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -137,7 +223,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1A000000000000000000141 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B1A000000000000000000104 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B1A000000000000000000140 /* BinnacleWidgets */;
+			targetProxy = B1A000000000000000000103 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B1A000000000000000000071 /* Debug */ = {
@@ -271,7 +372,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Binnacle;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Binnacle uses the camera only to scan a friend's harbour code.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to point to the nearest pub and to confirm arrivals in your log. It works best with Precise Location on.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to point to the nearest pub, to confirm arrivals in your log and to time tonight's sky in its widgets. It works best with Precise Location on.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Binnacle uses the phone's motion sensors to keep the compass card level and to light it as you tilt it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Binnacle saves a card to your photo library only when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -309,7 +410,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Binnacle;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Binnacle uses the camera only to scan a friend's harbour code.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to point to the nearest pub and to confirm arrivals in your log. It works best with Precise Location on.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Binnacle uses your position to point to the nearest pub, to confirm arrivals in your log and to time tonight's sky in its widgets. It works best with Precise Location on.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Binnacle uses the phone's motion sensors to keep the compass card level and to light it as you tilt it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Binnacle saves a card to your photo library only when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -333,6 +434,64 @@
 			};
 			name = Release;
 		};
+		B1A000000000000000000161 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Binnacle;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.binnacle.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B1A000000000000000000162 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Binnacle;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.binnacle.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -341,6 +500,15 @@
 			buildConfigurations = (
 				B1A000000000000000000061 /* Debug */,
 				B1A000000000000000000062 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1A000000000000000000160 /* Build configuration list for PBXNativeTarget "BinnacleWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1A000000000000000000161 /* Debug */,
+				B1A000000000000000000162 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -365,6 +533,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		B1A000000000000000000081 /* BinnacleCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BinnacleCore;
+		};
+		B1A000000000000000000181 /* BinnacleCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BinnacleCore;
 		};

@@ -27,6 +27,9 @@ struct IconStudio: View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height) * scale
             LiveCompass(isOnCourse: false, patina: 0, serial: 417)
+                // The bezel's words would only show as fragments in the
+                // icon's corners; the whole compass keeps them.
+                .environment(\.bezelInscribed, (LaunchOptions.icon ?? "whole") == "whole")
                 .frame(width: side, height: side)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .allowsHitTesting(false)

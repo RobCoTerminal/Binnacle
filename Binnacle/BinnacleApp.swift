@@ -22,6 +22,8 @@ struct BinnacleApp: App {
         harbour.onStandArmed = { [weak instrument] armed in instrument?.standArmed = armed }
         instrument.onStandChanged = { [weak harbour] showing in harbour?.standViewChanged(showing) }
         harbour.attach(app: model)
+        // The Take a Bearing control (Shared/TakeBearingIntent.swift).
+        ControlActions.takeBearing = { [weak model] in model?.takeBearingFromControl() }
         _model = State(initialValue: model)
         _instrument = State(initialValue: instrument)
         _harbour = State(initialValue: harbour)
@@ -35,6 +37,9 @@ struct BinnacleApp: App {
                 .environment(harbour)
                 .preferredColorScheme(.dark)
                 .tint(Palette.brass)
+                .onOpenURL { url in
+                    if BinnacleLink.opensCompass(url) { model.openCompassFromLink() }
+                }
         }
     }
 }
@@ -47,6 +52,8 @@ struct RootView: View {
             LitWool()
             if LaunchOptions.isDemo && LaunchOptions.screen == "icon" {
                 IconStudio()
+            } else if LaunchOptions.isDemo && LaunchOptions.screen == "widgets" {
+                WidgetGallery()
             } else if (hasOnboarded || LaunchOptions.isDemo) && LaunchOptions.screen != "onboarding" {
                 CompassScreen()
                     .transition(.opacity)

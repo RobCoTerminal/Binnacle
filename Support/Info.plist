@@ -4,6 +4,17 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Binnacle</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>binnacle</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
 	<dict>
 		<key>Bearings</key>

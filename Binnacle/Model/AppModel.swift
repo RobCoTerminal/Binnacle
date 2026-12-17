@@ -454,6 +454,23 @@ final class AppModel {
         notePlate()
     }
 
+    /// Counts calls back to the compass from outside the app (the Take a
+    /// Bearing control, a widget's link); the compass screen closes whatever
+    /// sheet is up when it changes.
+    private(set) var compassCalls = 0
+
+    /// The Take a Bearing control, run in the app: back to the compass, and a
+    /// fresh bearing.
+    func takeBearingFromControl() {
+        compassCalls += 1
+        retakeBearing()
+    }
+
+    /// A widget's link (`binnacle://compass`): back to the compass, as it is.
+    func openCompassFromLink() {
+        compassCalls += 1
+    }
+
     /// Point at whatever is best from here, now: a fresh pick, which may wait
     /// a moment for routes. Nothing to retake in north mode.
     func retakeBearing() {

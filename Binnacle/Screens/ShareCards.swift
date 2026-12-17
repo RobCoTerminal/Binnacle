@@ -68,7 +68,8 @@ enum ShareCards {
 
     /// `-export-cards`, in the demo: every card as a real file in
     /// `Library/Caches/Cards/`, for CI to copy out and check (Scapa Flow,
-    /// with and without its pub; Petty Officer; the service record).
+    /// with and without its pub; Petty Officer; the service record; a
+    /// Rendezvous at the demo's nearest pub).
     static func exportForCI(model: AppModel) {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let pin = model.earned[.scapaFlow] ?? model.earnedInOrder.last else { return }
@@ -78,6 +79,8 @@ enum ShareCards {
         if let promotion = model.currentPromotion { cards.append(("promotion", .promotion(promotion), false)) }
         cards.append(("service-record", .serviceRecord, false))
         let queue = cards
+        // And a Rendezvous at the demo's nearest pub.
+        let meet = Demo.pubs(now: Date()).first
         // After the first frame, one card a turn, each image let go before the
         // next is drawn: eight full-size renders at once would hold up launch
         // and keep every one alive.
@@ -88,6 +91,15 @@ enum ShareCards {
                     autoreleasepool {
                         if let image = render(card.keepsake, format: format, namePub: card.namePub, record: record) {
                             _ = write(image, to: folder, name: "\(format.rawValue)-\(card.name).png")
+                        }
+                    }
+                }
+                if let meet {
+                    await Task.yield()
+                    autoreleasepool {
+                        let rendezvous = Rendezvous(pub: meet, serial: record.serial)
+                        if let image = RendezvousSheet.render(rendezvous, format: format, serial: record.serial, patina: record.patina) {
+                            _ = write(image, to: folder, name: "\(format.rawValue)-rendezvous.png")
                         }
                     }
                 }

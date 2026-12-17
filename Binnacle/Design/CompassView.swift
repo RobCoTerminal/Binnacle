@@ -693,12 +693,32 @@ struct BezelEngraving: View {
     var serial: Int
     var style: ArcText.Style = .engraved
 
+    @Environment(\.bezelInscribed) private var inscribed
+
     var body: some View {
         ZStack {
-            ArcText(text: "BINNACLE  ·  No. " + String(format: "%04d", serial), radius: radius, fontSize: fontSize, placement: .top, style: style)
-            ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom, style: style)
+            if inscribed {
+                ArcText(text: "BINNACLE  ·  No. " + String(format: "%04d", serial), radius: radius, fontSize: fontSize, placement: .top, style: style)
+                ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom, style: style)
+            }
         }
         .accessibilityHidden(true)
+    }
+}
+
+private struct BezelInscribedKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether the bezel carries its words. Off only for the app icon's
+    /// shots (`IconStudio`), where the ends of "TRUE BEARING TO THE NEAREST
+    /// PINT" would show as fragments in the icon's lower corners. Every
+    /// layer that draws the words (the engraving, its mask and its ink)
+    /// reads this, so the brass is left plain and whole.
+    var bezelInscribed: Bool {
+        get { self[BezelInscribedKey.self] }
+        set { self[BezelInscribedKey.self] = newValue }
     }
 }
 

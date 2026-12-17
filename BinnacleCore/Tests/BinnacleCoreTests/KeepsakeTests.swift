@@ -85,7 +85,7 @@ final class KeepsakeTests: XCTestCase {
     // MARK: Words
 
     func testNoKeepsakeWordCountsDrinksOrSpeaksOfRoundsRacesOrStreaks() {
-        let lines = KeepsakeCopy.all + BadgeCatalog.all.flatMap { [$0.title, $0.citation, $0.emblem] } + [BadgeCatalog.sealEmblem]
+        let lines = KeepsakeCopy.all + RendezvousCopy.all + BadgeCatalog.all.flatMap { [$0.title, $0.citation, $0.emblem] } + [BadgeCatalog.sealEmblem]
         for line in lines {
             let words = Set(line.lowercased().split { !$0.isLetter }.map(String.init))
             for word in ["pint", "pints", "drink", "drinks", "drank", "cheers", "round", "rounds", "race", "streak"] {

@@ -43,6 +43,19 @@ public enum Sky {
         return (1 + cos(inc)) / 2
     }
 
+    /// How far the moon stands east of the sun along the ecliptic, in degrees
+    /// 0 ..< 360: 0 at new moon, 90 at first quarter, 180 full, 270 last quarter.
+    public static func moonElongation(at date: Date) -> Double {
+        let d = days(since2000: date)
+        return Geo.normalize((moonLongitude(d) - sunLongitude(d)) / rad)
+    }
+
+    /// The sun's ecliptic longitude of date, degrees 0 ..< 360: 270 at the
+    /// December solstice, 90 at the June one.
+    public static func sunLongitude(at date: Date) -> Double {
+        Geo.normalize(sunLongitude(days(since2000: date)) / rad)
+    }
+
     // MARK: Almanac
 
     private static let rad = Double.pi / 180
@@ -69,24 +82,75 @@ public enum Sky {
         asin(sin(b) * cos(obliquity) + cos(b) * sin(obliquity) * sin(l))
     }
 
+    /// Greenwich mean sidereal time less the west longitude: the local
+    /// sidereal time, radians (Meeus, eq. 12.4, in days).
     private static func siderealTime(_ d: Double, westLongitude lw: Double) -> Double {
-        rad * (280.16 + 360.985_623_5 * d) - lw
+        rad * (280.460_618_37 + 360.985_647_366_29 * d) - lw
     }
 
+    /// The sun's ecliptic longitude, radians: its mean longitude of date and
+    /// the equation of the centre (Meeus, ch. 25). Of date, like the moon's
+    /// and the sidereal time, so the three agree; measured from the fixed
+    /// J2000 equinox, as these were before, everything ran half a degree late
+    /// by 2026, two minutes on a moonrise.
+    private static func sunLongitude(_ d: Double) -> Double {
+        let m = rad * (357.529_11 + 0.985_600_28 * d) // mean anomaly
+        let centre = 1.914_602 * sin(m) + 0.019_993 * sin(2 * m) + 0.000_289 * sin(3 * m)
+        return rad * (280.466_46 + 0.985_647_36 * d + centre)
+    }
+
+    /// The moon's ecliptic longitude and latitude (radians) and distance
+    /// (kilometres), from Meeus's mean elements and the largest periodic terms
+    /// of his tables 47.A and 47.B (Astronomical Algorithms, 2nd ed., ch. 47):
+    /// good to about a fifth of a degree, where the equation of the centre
+    /// alone was off by up to two degrees, which put moonrise a quarter of an
+    /// hour out.
+    private static func moonEcliptic(_ d: Double) -> (longitude: Double, latitude: Double, distance: Double) {
+        let meanLongitude = 218.316_447_7 + 13.176_396_48 * d
+        let elongation = rad * (297.850_192_1 + 12.190_749_12 * d) // D
+        let sunAnomaly = rad * (357.529_109_2 + 0.985_600_28 * d) // M
+        let anomaly = rad * (134.963_396_4 + 13.064_992_95 * d) // M′
+        let argument = rad * (93.272_095_0 + 13.229_350_24 * d) // F
+        let (dd, m, mm, f) = (elongation, sunAnomaly, anomaly, argument)
+        let longitude = meanLongitude
+            + 6.288_774 * sin(mm)
+            + 1.274_027 * sin(2 * dd - mm) // evection
+            + 0.658_314 * sin(2 * dd) // variation
+            + 0.213_618 * sin(2 * mm)
+            - 0.185_116 * sin(m) // annual equation
+            - 0.114_332 * sin(2 * f)
+            + 0.058_793 * sin(2 * dd - 2 * mm)
+            + 0.057_066 * sin(2 * dd - m - mm)
+            + 0.053_322 * sin(2 * dd + mm)
+            + 0.045_758 * sin(2 * dd - m)
+            - 0.040_923 * sin(m - mm)
+            - 0.034_720 * sin(dd) // parallactic inequality
+            - 0.030_383 * sin(m + mm)
+        let latitude = 5.128_122 * sin(f)
+            + 0.280_602 * sin(mm + f)
+            + 0.277_693 * sin(mm - f)
+            + 0.173_237 * sin(2 * dd - f)
+            + 0.055_413 * sin(2 * dd - mm + f)
+            + 0.046_271 * sin(2 * dd - mm - f)
+            + 0.032_573 * sin(2 * dd + f)
+            + 0.017_198 * sin(2 * mm + f)
+        let distance = 385_000.56
+            - 20_905.355 * cos(mm)
+            - 3_699.111 * cos(2 * dd - mm)
+            - 2_955.968 * cos(2 * dd)
+            - 569.925 * cos(2 * mm)
+        return (rad * longitude, rad * latitude, distance)
+    }
+
+    private static func moonLongitude(_ d: Double) -> Double { moonEcliptic(d).longitude }
+
     private static func sunCoordinates(_ d: Double) -> Equatorial {
-        let m = rad * (357.5291 + 0.985_600_28 * d) // mean anomaly
-        let centre = rad * (1.9148 * sin(m) + 0.02 * sin(2 * m) + 0.0003 * sin(3 * m))
-        let l = m + centre + rad * 102.9372 + .pi // ecliptic longitude, via the perihelion
+        let l = sunLongitude(d)
         return Equatorial(rightAscension: rightAscension(l, 0), declination: declination(l, 0), distance: 149_598_000)
     }
 
     private static func moonCoordinates(_ d: Double) -> Equatorial {
-        let meanLongitude = rad * (218.316 + 13.176_396 * d)
-        let meanAnomaly = rad * (134.963 + 13.064_993 * d)
-        let meanDistance = rad * (93.272 + 13.229_350 * d)
-        let l = meanLongitude + rad * 6.289 * sin(meanAnomaly)
-        let b = rad * 5.128 * sin(meanDistance)
-        let distance = 385_001 - 20_905 * cos(meanAnomaly)
+        let (l, b, distance) = moonEcliptic(d)
         return Equatorial(rightAscension: rightAscension(l, b), declination: declination(l, b), distance: distance)
     }
 

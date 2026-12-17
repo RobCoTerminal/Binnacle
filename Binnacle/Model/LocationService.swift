@@ -1,11 +1,14 @@
 import CoreLocation
 import BinnacleCore
+import WidgetKit
 
 /// Wraps CLLocationManager. Uses the system's fused true heading, not the raw
 /// magnetometer, and falls back to GPS course on devices without a compass.
 @MainActor
 final class LocationService: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus
+    /// The last location permission the widgets were told of.
+    private static let widgetsToldKey = "widgets.toldAuthorization"
     private(set) var location: CLLocation?
     private(set) var heading: Double?
     private(set) var headingAccuracy: Double?
@@ -127,6 +130,15 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             self.authorization = status
             if self.wantsUpdates { self.start() }
             self.onAuthorization?()
+            // The Almanac reads the sky from the widgets' own fix, which
+            // follows this permission: let it know at once when it differs
+            // from the last one it was told of, even if it changed in
+            // Settings while the app wasn't running.
+            let told = UserDefaults.standard.object(forKey: Self.widgetsToldKey) as? Int32
+            if told != status.rawValue {
+                UserDefaults.standard.set(status.rawValue, forKey: Self.widgetsToldKey)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 
