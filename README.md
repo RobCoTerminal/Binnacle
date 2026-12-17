@@ -173,7 +173,7 @@ Run the core tests on macOS or Linux with `swift test --package-path BinnacleCor
 - **Photo library.** `NSPhotoLibraryAddUsageDescription` is set, for Save Image.
 - **Instagram Stories button.** Not built: it needs a Meta App ID. The share sheet offers Instagram meanwhile.
 - **Attribution.** Google asks for its logo, or the text "Google Maps", wherever its data shows, and Apple's Maps terms (DPLA Attachment 6, 2.4) ask that Apple Maps data be shown with the corresponding map. The plate shows neither. Decide before release.
-- **Icon.** The current icon is still rendered from the mock-up. It's replaced by CI's `icon-card-square` shot of the app's own compass card (Claude's reading of the owner's 17 December "We can use the compass card", `docs/decisions.md`); a commissioned icon stays his option.
+- **Icon.** The current icon is still rendered from the mock-up. It's to be replaced by CI's `icon-card-square` shot of the app's own compass card (Claude's reading of the owner's 17 December "We can use the compass card", `docs/decisions.md`); a commissioned icon stays his option.
 - **Screenshots.** The CI run takes them in demo mode, with the status bar clock matching the demo's light (21:41 at night).
 
 ## If the project won't open

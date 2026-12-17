@@ -14,7 +14,7 @@ No Mac with Xcode is in use, so every app build and screenshot happens in CI (`C
 3. Have the change reviewed (`docs/review.md`) and fix what survives.
 4. Write "Expected in the next run" in `docs/log.md`: the shots and log lines that would show the change works.
 5. Commit the change and its "Expected" entry together, without `[skip ci]`, and push. Work in progress pushed earlier carries `[skip ci]`; any push without it that touches the app cancels the run in progress. A push whose files all match build.yml's `paths-ignore` (docs, `.md`, design mock-ups, the server, the Linux checks, `.claude/`) starts no macOS run, so if the app's code went out earlier under `[skip ci]` and this push is only docs, start the run by hand: `gh workflow run build.yml --repo RobCoTerminal/Binnacle --ref main`.
-6. Check that the run started: `gh run list --repo RobCoTerminal/Binnacle --workflow build.yml --limit 3` should show one for `HEAD`.
+6. Check that the run started: `gh run list --repo RobCoTerminal/Binnacle --workflow build.yml --commit "$(git rev-parse HEAD)"` should list one (it needs the full SHA).
 
 ## While it runs
 
