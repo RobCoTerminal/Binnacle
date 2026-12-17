@@ -75,6 +75,16 @@ enum AlmanacWords {
         return [p.label, p.figure].compactMap { $0 }.joined(separator: " ") + (p.toward.map { " · \($0)" } ?? "")
     }
 
+    /// The same line without its least part, for a face too narrow for the
+    /// whole of it: the compass point goes ("MOONSET 01:14"), and the share
+    /// lit beside a phase ("WAXING GIBBOUS"), since the moon drawn beside it
+    /// shows how much is lit. A phase keeps its day, which is the point of it.
+    static func shortCapsLine(_ line: AlmanacPage.Line) -> String {
+        let p = parts(line)
+        if case .lit = line { return p.label }
+        return [p.label, p.figure].compactMap { $0 }.joined(separator: " ")
+    }
+
     /// "Lamp lit 16:25", "Moonset 01:14", "First quarter, 53%", "Full moon Thu 24".
     static func sentence(_ line: AlmanacPage.Line) -> String {
         switch line {
@@ -141,6 +151,7 @@ struct AlmanacCaps: View {
     var text: String
     var size: CGFloat
     var color: Color
+    var minimumScale: CGFloat = 0.7
     @Environment(\.legibilityWeight) private var legibility
 
     var body: some View {
@@ -153,7 +164,28 @@ struct AlmanacCaps: View {
         .tracking(size * 0.14)
         .foregroundStyle(color)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(minimumScale)
+    }
+}
+
+/// A face's last caps line, whole wherever it fits and never cut off with an
+/// ellipsis: the whole line at its size, then smaller, down to about the
+/// smallest the caps shrank to before, and only then the short line
+/// (`AlmanacWords.shortCapsLine`). The Lock Screen's oblong face is the
+/// narrow one: "WAXING GIBBOUS 59%" and "SUNRISE 02:30 · N" didn't fit it.
+struct AlmanacCapsLine: View {
+    var line: AlmanacPage.Line
+    var size: CGFloat
+    var color: Color
+
+    var body: some View {
+        let whole = AlmanacWords.capsLine(line)
+        ViewThatFits(in: .horizontal) {
+            AlmanacCaps(text: whole, size: size, color: color)
+            AlmanacCaps(text: whole, size: size * 0.86, color: color)
+            AlmanacCaps(text: whole, size: size * 0.74, color: color)
+            AlmanacCaps(text: AlmanacWords.shortCapsLine(line), size: size * 0.74, color: color, minimumScale: 0.85)
+        }
     }
 }
 
@@ -263,7 +295,7 @@ struct AlmanacFace: View {
                 figure(head.figure ?? "", 24).foregroundStyle(ink.figure)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .widgetAccentable()
-                AlmanacCaps(text: AlmanacWords.capsLine(page.secondary), size: 11, color: ink.label)
+                AlmanacCapsLine(line: page.secondary, size: 11, color: ink.label)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -281,7 +313,7 @@ struct AlmanacFace: View {
             figure(head.figure ?? "", 36).foregroundStyle(ink.figure)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .widgetAccentable()
-            AlmanacCaps(text: AlmanacWords.capsLine(page.secondary), size: 11, color: ink.label)
+            AlmanacCapsLine(line: page.secondary, size: 11, color: ink.label)
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
