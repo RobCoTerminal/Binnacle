@@ -117,10 +117,12 @@ enum Preferences {
 /// `-screen keepsake`) opens the keepsake sheet on that format; `-export-cards` (with `-demo`) writes
 /// the demo's share cards as PNGs to `Library/Caches/Cards/`; `-tour` (with `-demo`) knocks the
 /// glass, changes pub, opens the board and throws the needle on a timetable, for the CI video;
-/// `-type now|a|b|c|suffix` (with `-demo`) sets the menus, the board, the plate and the card in one of
-/// the type study's pairings or the owner's Suffix Serif (`TypePairing`; `now`, the default, is today's type);
+/// `-type now|a|b|c|suffix` (with `-demo`) sets the app's words in the system's type it had before
+/// Suffix Serif (`now`), one of the type study's pairings, or Suffix Serif, the default (`TypePairing`);
 /// `-harbour demo|riding` (with `-demo`) runs the demo harbour (`HarbourDemo`): joined and dark, or at
-/// anchor at The Ship's Lantern with the riding light up; never saved, and it sends nothing.
+/// anchor at The Ship's Lantern with the riding light up; never saved, and it sends nothing;
+/// `-accuracy reduced` (with `-demo`) shows the compass as with Precise Location off;
+/// `-screen icon` (with `-demo`, and `-icon whole|card|close`) shows the compass alone for the icon.
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
@@ -133,10 +135,14 @@ enum LaunchOptions {
     static var passage: PassageMode? { value(after: "-passage").flatMap(PassageMode.init(rawValue:)) }
     static var routesOff: Bool { value(after: "-routes") == "off" }
     static var survey: String? { value(after: "-survey") }
+    /// With `-screen icon`: how much of the compass the icon's square holds (`IconStudio`).
+    static var icon: String? { value(after: "-icon") }
     static var format: KeepsakeFormat? { value(after: "-format").flatMap(KeepsakeFormat.init(rawValue:)) }
     static let exportCards = arguments.contains("-export-cards")
     /// With `-demo` only, never saved.
     static var typePairing: TypePairing? { isDemo ? value(after: "-type").flatMap(TypePairing.init(rawValue:)) : nil }
+    /// With `-demo` only: the status line as with Precise Location off.
+    static var reducedAccuracy: Bool { isDemo && value(after: "-accuracy") == "reduced" }
     /// With `-demo` only, never saved.
     static let harbour: HarbourLaunch? = isDemo ? value(after: "-harbour").flatMap(HarbourLaunch.init(rawValue:)) : nil
 

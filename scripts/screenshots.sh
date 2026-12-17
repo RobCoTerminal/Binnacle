@@ -18,16 +18,23 @@
 # open those screens with -screen.
 # "compass-sounding" and "compass-again" hold the demo's survey at 3 of 7
 # (-survey sounding|again): before the first bearing, and with a pub on the plate.
+# "compass-approximate" is the compass as with Precise Location off
+# (-accuracy reduced): the status line offers to turn it on.
+# "icon-whole", "icon-card" and "icon-close" are the app icon's sources: the
+# compass alone under the day sky (-screen icon -icon <name> -sky day), each
+# also cropped to the screen's middle square at 1024 x 1024 px as
+# <name>-square.png, with sips.
 # "award-day" is the award sheet by daylight, "keepsake-post" the keepsake
 # sheet in the 4:5 format, and "cards" launches with -export-cards and copies
 # the exported PNGs into <out-dir>/cards/ (cards.png itself is only the
 # compass behind them). "promotion", "keepsake" and "specimens" open those
 # screens with -screen.
-# "<screen>-type-<pairing>" (settings-type-a, switches-type-b, logbook-type-suffix...)
-# opens that screen with -screen <screen> -type <pairing>: the type study's
-# pairings a, b and c, or suffix, for comparing with the plain shot of the
-# same screen. "compass-type-<pairing>" is the compass itself (the app opens
-# nothing for -screen compass).
+# "<screen>-type-<pairing>" (settings-type-now, switches-type-b, logbook-type-now...)
+# opens that screen with -screen <screen> -type <pairing>: now, the system's
+# type the app had before Suffix Serif, or the type study's pairings a, b and
+# c, for comparing with the plain shot of the same screen in Suffix.
+# "compass-type-<pairing>" is the compass itself (the app opens nothing for
+# -screen compass).
 # The harbour's shots (docs/social.md), on its demo data (-harbour demo, or
 # riding: at anchor with the riding light up; demo only, never saved):
 # "harbour-compass" is the compass with the lantern and the plate's harbour
@@ -161,6 +168,20 @@ shoot () {
   echo "$OUT/$name.png"
 }
 
+# The screen's middle square of a shot, at 1024 x 1024 px, beside it as
+# <name>-square.png: an icon's source. A failed crop is a warning.
+square_icon () {
+  local file=$1 square=${1%.png}-square.png width
+  width=$(sips -g pixelWidth "$file" | awk '/pixelWidth/ {print $2}')
+  if [ -n "$width" ] \
+    && sips --cropToHeightWidth "$width" "$width" "$file" --out "$square" >/dev/null \
+    && sips -z 1024 1024 "$square" >/dev/null; then
+    echo "$square"
+  else
+    echo "::warning::couldn't crop $file to a square"
+  fi
+}
+
 # The cards -export-cards wrote, as files: the real 1080 x 1920 and
 # 1080 x 1350 PNGs, not screenshots of them. A failed copy is a warning.
 copy_cards () {
@@ -185,6 +206,8 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     # Before compass-*, which would read the suffix as a sky.
     compass-sounding) shoot "$shot" -survey sounding ;;
     compass-again) shoot "$shot" -survey again ;;
+    compass-approximate) shoot "$shot" -accuracy reduced ;;
+    icon-*) shoot "$shot" -screen icon -icon "${shot#icon-}" -sky day && square_icon "$OUT/$shot.png" ;;
     compass-*) shoot "$shot" -sky "${shot#compass-}" ;;
     switches-north) shoot "$shot" -screen switches -needle north -passage road ;;
     award-day) shoot "$shot" -screen award -sky day ;;

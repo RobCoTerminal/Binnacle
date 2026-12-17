@@ -18,10 +18,10 @@ struct OnboardingView: View {
 
                 VStack(spacing: 10) {
                     Text("Binnacle")
-                        .font(.system(size: 46, weight: .semibold, design: .serif))
+                        .typeface(.menuHeading(size: 46))
                         .foregroundStyle(Palette.ivory)
                     Text("A brass compass that points to the nearest pint.")
-                        .font(.system(.title3, design: .serif))
+                        .typeface(.serif(.title3, italic: true))
                         .italic()
                         .foregroundStyle(Palette.mist)
                         .multilineTextAlignment(.center)
@@ -47,7 +47,7 @@ struct OnboardingView: View {
 
                 Toggle(isOn: $ofAge) {
                     Text("I'm of legal drinking age where I live")
-                        .font(.system(.subheadline, design: .serif))
+                        .typeface(.serif(.subheadline))
                         .foregroundStyle(Palette.ivory)
                 }
                 .tint(Palette.brass)
@@ -61,8 +61,8 @@ struct OnboardingView: View {
                     .buttonStyle(BrassButtonStyle())
                     .disabled(!ofAge)
 
-                    Text("Your position is used only while Binnacle is open, to take bearings and confirm arrivals. The log stays on this phone.")
-                        .font(.footnote)
+                    Text("Binnacle works best with Precise Location on. Your position is used only while it's open, to take bearings and confirm arrivals, and the log stays on this phone.")
+                        .typeface(.menuNote)
                         .foregroundStyle(Palette.seaGrey)
                         .multilineTextAlignment(.center)
                 }
@@ -106,10 +106,10 @@ private struct HouseRule: View {
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(.headline, design: .serif))
+                    .typeface(.serif(.headline, weight: .semibold))
                     .foregroundStyle(Palette.ivory)
                 Text(text)
-                    .font(.subheadline)
+                    .typeface(.text(.subheadline))
                     .foregroundStyle(Palette.mist.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }

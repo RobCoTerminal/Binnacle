@@ -9,6 +9,7 @@ struct CompassScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
     @AppStorage(DefaultsKey.distanceStyle) private var distanceStyle: DistanceStyle = .nautical
     @State private var showLogbook = false
     @State private var showSettings = false
@@ -419,6 +420,21 @@ struct CompassScreen: View {
             } else if let sounding = model.surveyProgress, model.target != nil {
                 // A survey under way with a pub on the plate (by hand, on leaving the chart, after four hours).
                 Text(SurveyText.sounding(done: sounding.started, of: sounding.of)).foregroundStyle(Palette.brassLight)
+            } else if model.approximate {
+                // Asks for Precise Location while the app is in use, or opens
+                // Settings where iOS won't ask. Over "No compass fitted" and
+                // "On course": with an approximate fix neither the pub nor the
+                // course can be trusted (a default). Under the notices, the
+                // swing and a survey's soundings, which come and go.
+                Button("Turn on Precise Location") {
+                    let open = openURL
+                    model.turnOnPrecise {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { open(url) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Palette.brassLight)
+                .accessibilityHint("Without it the bearings are rough and arrivals can't be logged.")
             } else if !model.hasCompass, model.target != nil || model.needle == .north {
                 Text("No compass fitted. North is up.").foregroundStyle(Palette.seaGrey)
             } else if model.isOnCourse {
@@ -433,6 +449,7 @@ struct CompassScreen: View {
         .animation(.easeInOut(duration: 0.3), value: model.notice)
         .animation(.easeInOut(duration: 0.3), value: harbour?.notice)
         .animation(.easeInOut(duration: 0.3), value: model.isOnCourse)
+        .animation(.easeInOut(duration: 0.3), value: model.approximate)
         // Its coming and going, not each count.
         .animation(.easeInOut(duration: 0.3), value: model.surveyProgress != nil)
     }
@@ -497,7 +514,7 @@ struct CompassScreen: View {
             // (half size at accessibility sizes), so it fits one row beside
             // Drop anchor at xxLarge and xxxLarge.
             Label("\(arrival.pub.name) is in tonight's log", systemImage: "checkmark.seal")
-                .font(.system(.subheadline, design: .serif))
+                .typeface(.serif(.subheadline))
                 .lineLimit(3)
                 .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 0.8)
                 .foregroundStyle(Palette.mist)
@@ -836,16 +853,18 @@ struct BearingPlate: View {
         .engraved()
     }
 
+    /// Two sides of the caps row, their figures the readouts' (`Readout`):
+    /// "BEARING 1 OF 5" and "030° TRUE".
     private func caps(_ left: String, _ right: String) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack {
-                Text(left)
+                Readout(left, style: .caption2, bold: true)
                 Spacer(minLength: 12)
-                Text(right).monospacedDigit()
+                Readout(right, style: .caption2, bold: true).monospacedDigit()
             }
             VStack(spacing: 4) {
-                Text(left)
-                Text(right).monospacedDigit()
+                Readout(left, style: .caption2, bold: true)
+                Readout(right, style: .caption2, bold: true).monospacedDigit()
             }
         }
     }
@@ -853,7 +872,7 @@ struct BearingPlate: View {
     /// Your callsign centred, or "RIDING LIGHT" and "AT ANCHOR" apart.
     @ViewBuilder private func standCaps(_ stand: HarbourPlateContent.Stand) -> some View {
         if let callsign = stand.callsign {
-            Text(callsign).frame(maxWidth: .infinity)
+            Readout(callsign, style: .caption2, bold: true).frame(maxWidth: .infinity)
         } else {
             let parts = HarbourText.standLabel.components(separatedBy: " · ")
             caps(parts.first ?? "", parts.count > 1 ? parts[1] : "")
@@ -1017,15 +1036,15 @@ struct BearingPlate: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     PlateGlyph(icon: SwitchIcon(passage))
-                    Text(minutes).fixedSize()
+                    Readout(minutes, style: .footnote).fixedSize()
                     dot
-                    Text(status).fixedSize()
+                    Readout(status, style: .footnote).fixedSize()
                 }
                 // Too wide for one line: one text that wraps within the row's
                 // lines (two from xxLarge up), shrinking only if it must.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     PlateGlyph(icon: SwitchIcon(passage))
-                    Text(minutes + PassageText.dot + status)
+                    Readout(minutes + PassageText.dot + status, style: .footnote)
                         .smallRow(lines: smallLines, scale: smallScale)
                 }
             }
@@ -1067,7 +1086,7 @@ struct BearingPlate: View {
                 } else if let target {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         PlateGlyph(icon: .pint)
-                        Text(PassageText.plateBears(target.pub.name, bearing: Int(Geo.normalize(target.bearing.rounded()))))
+                        Readout(PassageText.plateBears(target.pub.name, bearing: Int(Geo.normalize(target.bearing.rounded()))), style: .footnote)
                             .smallRow(lines: smallLines, scale: smallScale)
                     }
                 } else {
@@ -1115,7 +1134,7 @@ struct BearingPlate: View {
                 if let stand = harbour.stand {
                     HStack(spacing: 8) {
                         PlateMark(icon: .ridingLight)
-                        Text(stand.seenBy).lineLimit(harbourLines).minimumScaleFactor(0.7)
+                        Readout(stand.seenBy, style: .caption2, bold: true).lineLimit(harbourLines).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
                     }
                 } else if !isNorth, let row = harbour.row, !row.left.isEmpty {
@@ -1163,13 +1182,13 @@ struct BearingPlate: View {
                 VStack(spacing: 4) {
                     HStack(spacing: 8) {
                         if let mark = row.leftMark { PlateMark(icon: HarbourIcon(mark)) }
-                        Text(row.left).lineLimit(1).minimumScaleFactor(0.6)
+                        Readout(row.left, style: .caption2, bold: true).lineLimit(1).minimumScaleFactor(0.6)
                         if row.right == nil, row.ridingLight { PlateMark(icon: .ridingLight) }
                     }
                     if let right = row.right {
                         HStack(spacing: 8) {
                             if let mark = row.rightMark { PlateMark(icon: HarbourIcon(mark)) }
-                            Text(right).lineLimit(1).minimumScaleFactor(0.6)
+                            Readout(right, style: .caption2, bold: true).lineLimit(1).minimumScaleFactor(0.6)
                             if row.ridingLight { PlateMark(icon: .ridingLight) }
                         }
                     }
@@ -1184,11 +1203,11 @@ struct BearingPlate: View {
     private func harbourLine(_ row: HarbourText.PlateRow, left: String? = nil, scale: CGFloat) -> some View {
         HStack(spacing: 8) {
             if let mark = row.leftMark { PlateMark(icon: HarbourIcon(mark)) }
-            Text(left ?? row.left).lineLimit(1)
+            Readout(left ?? row.left, style: .caption2, bold: true, scale: scale).lineLimit(1)
             Spacer(minLength: 10)
             if let right = row.right {
                 if let mark = row.rightMark { PlateMark(icon: HarbourIcon(mark)) }
-                Text(right).lineLimit(1)
+                Readout(right, style: .caption2, bold: true, scale: scale).lineLimit(1)
             }
             if row.ridingLight { PlateMark(icon: .ridingLight) }
         }
@@ -1238,14 +1257,14 @@ struct BearingPlate: View {
 }
 
 /// The plate's big figure: a distance, or a heading, with its caps unit. A
-/// figure never breaks.
+/// figure never breaks, and its digits are the readouts' (`Readout`).
 private struct BigFigure: View {
     let value: String
     let unit: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(value)
+            Readout(value, style: .title3, bold: true)
                 .typeface(.plateFigure)
                 .monospacedDigit()
             Text(unit).capsLabel(.caption2)

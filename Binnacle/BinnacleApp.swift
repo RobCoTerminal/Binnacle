@@ -45,7 +45,9 @@ struct RootView: View {
     var body: some View {
         ZStack {
             LitWool()
-            if (hasOnboarded || LaunchOptions.isDemo) && LaunchOptions.screen != "onboarding" {
+            if LaunchOptions.isDemo && LaunchOptions.screen == "icon" {
+                IconStudio()
+            } else if (hasOnboarded || LaunchOptions.isDemo) && LaunchOptions.screen != "onboarding" {
                 CompassScreen()
                     .transition(.opacity)
             } else {

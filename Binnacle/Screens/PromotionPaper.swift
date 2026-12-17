@@ -34,15 +34,15 @@ struct PromotionPaper: View {
                 .padding(.top, 44)
             if let kind = rank.paper {
                 Text(KeepsakeCopy.paperTitle(kind).uppercased())
-                    .font(.system(size: kindSize, weight: .semibold).width(.expanded))
+                    .typeface(.fixedCaps(size: kindSize))
                     .tracking(3)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .colorMultiply(level)
                     .padding(.top, 16)
             }
-            Text(KeepsakeCopy.serial(serial).uppercased())
-                .font(.system(size: serialSize, weight: .semibold).width(.expanded))
+            Readout(KeepsakeCopy.serial(serial).uppercased(), fixedSize: serialSize, bold: true)
+                .typeface(.fixedCaps(size: serialSize))
                 .tracking(2)
                 .foregroundStyle(Palette.ink.opacity(0.62))
                 .colorMultiply(level)
@@ -54,14 +54,15 @@ struct PromotionPaper: View {
             Spacer(minLength: 22)
             Balanced {
                 Text(KeepsakeCopy.paperBody(rank))
-                    .font(.system(size: bodySize, design: .serif).italic())
+                    .typeface(.fixed(size: bodySize, italic: true))
+                    .italic()
                     .foregroundStyle(Palette.rose)
                     .multilineTextAlignment(.center)
             }
             .colorMultiply(level)
             .padding(.horizontal, 40)
             Text(rank.title)
-                .font(.system(size: rankSize, weight: .semibold, design: .serif))
+                .typeface(.fixed(size: rankSize, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
@@ -87,7 +88,8 @@ struct PromotionPaper: View {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(enteredLines, id: \.self) { Text($0) }
                     }
-                    .font(.system(size: dateSize, design: .serif).italic())
+                    .typeface(.fixed(size: dateSize, italic: true))
+                    .italic()
                     .foregroundStyle(Palette.rose)
                     .colorMultiply(level)
                 }

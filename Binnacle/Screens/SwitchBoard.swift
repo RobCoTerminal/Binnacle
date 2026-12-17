@@ -450,7 +450,7 @@ private struct AnswerLine: View {
     var body: some View {
         // The lubber is read only in north mode, so the pub's answer isn't redrawn with the card.
         let lubber = model.needle == .north ? instrument?.lubber : nil
-        Text(BoardText.answer(model, lubber: lubber))
+        Readout(BoardText.answer(model, lubber: lubber), style: .callout)
             .typeface(.boardReadout)
             .foregroundStyle(Palette.ivory)
             .multilineTextAlignment(.center)

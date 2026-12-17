@@ -77,10 +77,11 @@ jobs:
 
       # The owner's licensed fonts (fonts/README.md), decrypted into
       # Binnacle/Fonts/ for this build only: the synchronized folder bundles
-      # them and -type suffix registers them. Nothing decrypted is uploaded,
-      # and Binnacle/Fonts/ is in .gitignore. Without the BINNACLE_FONTS_KEY
-      # secret (a fork, or a pull request from one) or if decryption fails,
-      # the build goes ahead without them and -type suffix keeps today's type.
+      # them and the app registers them at launch, since Suffix Serif is its
+      # type. Nothing decrypted is uploaded, and Binnacle/Fonts/ is in
+      # .gitignore. Without the BINNACLE_FONTS_KEY secret (a fork, or a pull
+      # request from one) or if decryption fails, the build goes ahead
+      # without them and the app keeps the system's type (-type now).
       - name: Licensed fonts
         continue-on-error: true
         env:
@@ -128,25 +129,26 @@ jobs:
 
       - name: Demo screenshots
         run: |
-          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post specimens cards settings onboarding" \
+          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post specimens cards settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
           SHOTS="compass compass-sounding arrival switches switches-north passenger terms logbook award promotion keepsake settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
 
       # The type specimen: the compass (its plate, card and logbook button),
-      # Settings, the board and the logbook in the type study's pairings a, b
-      # and c, and in the owner's Suffix Serif when the build has it (-type,
-      # demo only), beside the plain shots of the same screens. A step of its
-      # own, so a crash in code only these shots reach is reported without
-      # stopping the shots, the video and the phone sizes after it. Each
-      # pairing is its own run of the script, so one crashing doesn't take
-      # the others' shots with it.
+      # Settings, the board and the logbook in the system's type, as the app
+      # was before Suffix Serif and as a build without the licensed fonts
+      # still is (-type now, demo only), beside the plain shots in Suffix.
+      # Only when the build has the fonts: without them the plain shots are
+      # already the system's type. The type study's pairings a, b and c are
+      # still there to shoot (-type a|b|c) but no longer every run. A step of
+      # its own, so a crash in code only these shots reach is reported
+      # without stopping the shots, the video and the phone sizes after it.
       - name: Type specimen screenshots
         continue-on-error: true
         timeout-minutes: 15
         run: |
-          PAIRINGS="a b c"
-          if ls Binnacle/Fonts/*.otf >/dev/null 2>&1; then PAIRINGS="$PAIRINGS suffix"; fi
+          PAIRINGS=""
+          if ls Binnacle/Fonts/*.otf >/dev/null 2>&1; then PAIRINGS="now"; fi
           STATUS=0
           for p in $PAIRINGS; do
             SHOTS="compass-type-$p settings-type-$p switches-type-$p logbook-type-$p" \

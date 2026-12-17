@@ -96,6 +96,13 @@ final class AppModel {
     private(set) var declination: Double?
     private(set) var compassNeedsSwinging = false
     private(set) var access: LocationAccess = .undetermined
+    /// Location is on with Precise Location off: fixes a kilometre or more
+    /// out, too rough to point at the right pub or to log an arrival. The
+    /// status line offers to turn it on. The demo's `-accuracy reduced` shows it.
+    private(set) var approximate = false
+    /// Precise Location was asked for this launch, unprompted: once only
+    /// (`askForPreciseOnce`).
+    @ObservationIgnored private var askedForPrecise = false
 
     // What the needle points at
     private(set) var search: SearchState = .waiting
@@ -300,6 +307,7 @@ final class AppModel {
             startDemo()
         } else {
             location.start()
+            askForPreciseOnce()
         }
         // Looks only with a fix taken since: where the screen was last left
         // isn't where it's opened now, and a chart begun there would spend
@@ -335,6 +343,26 @@ final class AppModel {
 
     func requestLocation() {
         location.requestAuthorization()
+    }
+
+    /// With Precise Location off, asks for it while the app is in use, once a
+    /// launch and only when the screen is up: taking a bearing is what needs
+    /// it, and that starts as the app opens. A launch that was refused isn't
+    /// asked again; the status line's Turn on Precise Location asks then.
+    private func askForPreciseOnce() {
+        guard !isDemo, isActive, !askedForPrecise, access == .granted, location.reducedAccuracy else { return }
+        askedForPrecise = true
+        location.requestPrecise { _ in }
+    }
+
+    /// The status line's Turn on Precise Location: asks for it while the app
+    /// is in use, or where iOS won't ask, opens Binnacle's page in Settings,
+    /// which has the switch. Nothing in the demo.
+    func turnOnPrecise(openSettings: @escaping @MainActor @Sendable () -> Void) {
+        guard !isDemo else { return }
+        location.requestPrecise { shown in
+            if !shown { openSettings() }
+        }
     }
 
     // MARK: Derived
@@ -763,6 +791,7 @@ final class AppModel {
 
     private func authorizationDidChange() {
         if isDemo {
+            approximate = LaunchOptions.reducedAccuracy
             access = .granted
             return
         }
@@ -771,9 +800,13 @@ final class AppModel {
         case .denied, .restricted: access = .denied
         default: access = .undetermined
         }
+        let rough = access == .granted && location.reducedAccuracy
+        if rough != approximate { approximate = rough }
         // Location off, or Precise Location off: no fix will come that could
         // let go of the arrival room, or log there.
         if arrivalHeld != nil, access != .granted || location.reducedAccuracy { arrivalHeld = nil }
+        // Location just allowed with Precise Location off, or turned off since.
+        askForPreciseOnce()
     }
 
     /// Nothing is taken while the screen's away. With Precise Location on,

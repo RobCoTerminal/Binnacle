@@ -132,6 +132,9 @@ struct KeepsakeCard: View {
         }
         .frame(width: format.width, height: format.height)
         .clipped()
+        // A card is a picture: the same under Bold Text as without it, on
+        // the sheet and in the file.
+        .environment(\.legibilityWeight, .regular)
     }
 
     // A pin: the caps line, the pin, its own ribbon, the title, the citation,
@@ -150,7 +153,7 @@ struct KeepsakeCard: View {
         RibbonView(badge: badge.id, width: k.ribbonWidth, light: .studio)
             .offset(y: k.ribbon)
         Text(lines.title)
-            .font(.system(size: k.titleSize, weight: .semibold, design: .serif))
+            .typeface(.fixed(size: k.titleSize, weight: .semibold))
             .foregroundStyle(Palette.ivory)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -161,7 +164,8 @@ struct KeepsakeCard: View {
             if let body = lines.body {
                 Balanced {
                     Text(body)
-                        .font(.system(size: k.citationSize, design: .serif).italic())
+                        .typeface(.fixed(size: k.citationSize, italic: true))
+                        .italic()
                         .foregroundStyle(Palette.mist)
                         .multilineTextAlignment(.center)
                 }
@@ -214,7 +218,7 @@ struct KeepsakeCard: View {
         HStack(spacing: 12) {
             RankInsignia(tier: record.rank.tier, size: 44, light: .studio)
             Text(lines.title)
-                .font(.system(size: story ? 30 : 28, weight: .semibold, design: .serif))
+                .typeface(.fixed(size: story ? 30 : 28, weight: .semibold))
                 .foregroundStyle(Palette.ivory)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -227,7 +231,7 @@ struct KeepsakeCard: View {
             ForEach(lines.figures, id: \.self) { figure in
                 VStack(spacing: 3) {
                     Text("\(figure.value)")
-                        .font(.system(size: 22, weight: .semibold, design: .serif))
+                        .typeface(.fixed(size: 22, weight: .semibold))
                         .foregroundStyle(Palette.brassLight)
                     CardCaps(figure.unit, size: 9, tracking: 1.4, colour: Palette.seaGrey)
                 }
@@ -252,7 +256,8 @@ struct KeepsakeCard: View {
     }
 }
 
-/// Caps in SF Pro Expanded semibold, tracked, at a fixed size: the card's labels.
+/// Caps in the caps face, tracked, at a fixed size, their figures the
+/// readouts' (`Readout`): the card's labels and its serial.
 struct CardCaps: View {
     let text: String
     var size: CGFloat
@@ -267,8 +272,8 @@ struct CardCaps: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: size, weight: .semibold).width(.expanded))
+        Readout(text.uppercased(), fixedSize: size, bold: true)
+            .typeface(.fixedCaps(size: size))
             .tracking(tracking)
             .foregroundStyle(colour)
             .multilineTextAlignment(.center)

@@ -60,6 +60,23 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// The purpose key under `NSLocationTemporaryUsageDescriptionDictionary`
+    /// in `Support/Info.plist`, whose words say why.
+    static let precisePurpose = "Bearings"
+
+    /// Asks for Precise Location while the app is in use, with Precise
+    /// Location off for it. `shown` hears whether iOS showed the prompt, not
+    /// what was chosen: the choice comes as a change of authorization. iOS
+    /// shows nothing (and `shown` hears false) with Precise Location already
+    /// on, or with the app in the background (Apple's documentation for
+    /// `requestTemporaryFullAccuracyAuthorization(withPurposeKey:completion:)`).
+    func requestPrecise(shown: @escaping @MainActor @Sendable (Bool) -> Void) {
+        manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: Self.precisePurpose) { error in
+            // Called where the delegate's methods are: the main run loop.
+            MainActor.assumeIsolated { shown(error == nil) }
+        }
+    }
+
     func start() {
         wantsUpdates = true
         guard isAuthorized else { return }

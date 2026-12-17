@@ -112,14 +112,16 @@ enum Brass {
 
 // MARK: - Type
 
-/// The faces the app's words are set in. `now` is the type the app ships
-/// with: SF Pro, SF Pro Expanded caps and New York, much of it left to the
-/// system. `a`, `b` and `c` are the type study's three pairings, faces iOS
-/// ships, and `suffix` is the owner's own Suffix Serif, there to compare in
-/// real renders: `-type a|b|c|suffix`, with `-demo` only and never saved.
-/// Without it nothing changes. Each face is set by its PostScript name.
+/// The faces the app's words are set in. `suffix`, the owner's Suffix Serif,
+/// is the app's type (his call of 17 December 2026, `docs/decisions.md`).
+/// `now` is the type the app had before it: SF Pro, SF Pro Expanded caps and
+/// New York, much of it left to the system, and still what a build without
+/// the licensed fonts shows. `a`, `b` and `c` are the type study's three
+/// pairings, faces iOS ships. `-type now|a|b|c`, with `-demo` only and never
+/// saved, shows the others to compare. Each face is set by its PostScript name.
 enum TypePairing: String, CaseIterable, Sendable {
-    /// Today's type.
+    /// The system's type the app had before Suffix Serif, and what a build
+    /// without the licensed fonts shows.
     case now
     /// Charter throughout, the bezel's own face.
     case a
@@ -127,17 +129,18 @@ enum TypePairing: String, CaseIterable, Sendable {
     case b
     /// Georgia, Carter's Scotch Roman, with Charter caps.
     case c
-    /// Suffix Serif throughout (Jen Wagner Co.), the owner's licensed family.
-    /// Its files aren't in the repo in the clear: CI decrypts them from
+    /// Suffix Serif (Jen Wagner Co.), the owner's licensed family: the app's
+    /// type. Its files aren't in the repo in the clear: CI decrypts them from
     /// `fonts/` into `Binnacle/Fonts/` (`fonts/README.md`), and they're
     /// registered for this launch only (`FontShelf`). A build without them
-    /// keeps today's type. Its figures are proportional old-style, with no
-    /// tabular set, so `.monospacedDigit()` can't hold a live figure (the
-    /// plate's, the board's heading in north mode) still in it.
+    /// keeps `now`'s type. Its figures are proportional old-style, with no
+    /// tabular set, and its 1 is drawn like a small capital I, so the live
+    /// readouts set their figures in Charter's lining, tabular ones
+    /// (`Readout`), and the compass card stays in Charter, the bezel's face.
     case suffix
 
-    /// This launch's pairing.
-    static let current: TypePairing = LaunchOptions.typePairing ?? .now
+    /// This launch's pairing: Suffix Serif, unless the demo asks for another.
+    static let current: TypePairing = LaunchOptions.typePairing ?? .suffix
 
     /// The pairing's faces; none for `now`.
     var faces: TypeFaces? {
@@ -178,10 +181,15 @@ enum TypePairing: String, CaseIterable, Sendable {
         cardPoints: "Charter-Bold"
     )
 
-    /// Suffix Serif's weights as today's type uses SF and New York's:
-    /// Regular for words, Semibold where today is semibold, and Bold Text a
-    /// weight up from each (Medium, Bold). Thin and Light are registered too
-    /// but no role uses them. The names are the fonts' own (name ID 6).
+    /// Suffix Serif's weights as the old type used SF and New York's:
+    /// Regular for words, Semibold where it was semibold, Medium for small
+    /// words on dark grounds, and Bold Text a weight up from each. Thin and
+    /// Light are registered too but no role uses them. The names are the
+    /// fonts' own (name ID 6). The compass card and the live readouts'
+    /// figures are Charter's, the bezel's face: Suffix's old-style figures
+    /// won't line up around a ring (in `compass-type-suffix`, run 49672612135,
+    /// 120 sat small, 60 rose and 330 hung), and a readout's figures must
+    /// hold still and read as figures (`docs/type.md`, section 4).
     private static let suffixSerif = TypeFaces(
         roman: "SuffixSerif-Regular",
         italic: "SuffixSerif-Italic",
@@ -191,11 +199,16 @@ enum TypePairing: String, CaseIterable, Sendable {
         boldItalic: "SuffixSerif-SemiboldItalic",
         black: "SuffixSerif-Bold",
         blackItalic: "SuffixSerif-BoldItalic",
+        small: "SuffixSerif-Medium",
+        smallBold: "SuffixSerif-Semibold",
         caps: "SuffixSerif-Semibold",
         capsBold: "SuffixSerif-Bold",
         capsTracking: 0.14,
-        cardNumerals: "SuffixSerif-Medium",
-        cardPoints: "SuffixSerif-Bold"
+        cardNumerals: "Charter-Roman",
+        cardPoints: "Charter-Bold",
+        figures: "Charter-Roman",
+        figuresBold: "Charter-Bold",
+        figuresBlack: "Charter-Black"
     )
 }
 
@@ -220,6 +233,11 @@ struct TypeFaces: Sendable {
     /// Bold Text's step up from `bold` and `boldItalic`, where the family has one.
     var black: String?
     var blackItalic: String?
+    /// Small words on dark grounds, 13 pt and below: notes, footers, the
+    /// log's times (`docs/type.md`, section 7). Without it, `roman`.
+    var small: String?
+    /// Bold Text's small words. Without it, `medium`.
+    var smallBold: String?
     /// Caps: section heads, the board's labels, the plate's caps row and
     /// every other `capsLabel`.
     var caps: String?
@@ -230,6 +248,13 @@ struct TypeFaces: Sendable {
     /// The compass card's numerals, and its N, E, S and W.
     var cardNumerals: String?
     var cardPoints: String?
+    /// Lining, tabular figures for the live readouts (`Readout`), in a family
+    /// whose own figures are old-style: for words, for bold words, and Bold
+    /// Text's step up from bold. Without them, the readouts keep the words'
+    /// own figures.
+    var figures: String?
+    var figuresBold: String?
+    var figuresBlack: String?
 
     /// The face for words of a weight and slant. `bolder` is Bold Text,
     /// which steps each face up one, as it does the system's.
@@ -244,6 +269,20 @@ struct TypeFaces: Sendable {
 
     func capsFace(bolder: Bool) -> String? { bolder ? (capsBold ?? caps) : caps }
 
+    /// The face for small words; a family without one keeps its words' face.
+    func smallWords(bolder: Bool) -> String? {
+        bolder ? (smallBold ?? medium ?? bold) : (small ?? roman)
+    }
+
+    /// The readouts' figures, for words of a weight; nil keeps the words' own.
+    func figureFace(bold isBold: Bool, bolder: Bool) -> String? {
+        switch (isBold, bolder) {
+        case (false, false): return figures
+        case (false, true), (true, false): return figuresBold
+        case (true, true): return figuresBlack ?? figuresBold
+        }
+    }
+
     /// These faces less any name this phone can't find, logged. A role whose
     /// face is missing keeps today's font, where SwiftUI would quietly set
     /// SF Pro in its place.
@@ -251,7 +290,8 @@ struct TypeFaces: Sendable {
         var faces = self
         let names: [WritableKeyPath<TypeFaces, String?>] = [
             \.roman, \.italic, \.medium, \.mediumItalic, \.bold, \.boldItalic, \.black, \.blackItalic,
-            \.caps, \.capsBold, \.cardNumerals, \.cardPoints,
+            \.small, \.smallBold, \.caps, \.capsBold, \.cardNumerals, \.cardPoints,
+            \.figures, \.figuresBold, \.figuresBlack,
         ]
         for key in names {
             guard let name = faces[keyPath: key], UIFont(name: name, size: 12) == nil else { continue }
@@ -263,31 +303,46 @@ struct TypeFaces: Sendable {
 }
 
 /// Where words sit, by role: today's font for each, and its face in a
-/// pairing. A pairing's face is sized as the system's text style is at the
-/// default text size, and scales with Dynamic Type through
-/// `Font.custom(_:size:relativeTo:)`. Caps (section heads, the board's
-/// labels, the plate's caps row) are `capsLabel`'s, in `TypeFaces.caps`.
-/// Set a role with `.typeface(_:)`.
+/// pairing. "Today" is the type before Suffix Serif (`TypePairing.now`),
+/// which a build without the licensed fonts still shows. A pairing's face
+/// is sized as the system's text style is at the default text size, and
+/// scales with Dynamic Type through `Font.custom(_:size:relativeTo:)`. Caps
+/// (section heads, the board's labels, the plate's caps row) are
+/// `capsLabel`'s, in `TypeFaces.caps`. Set a role with `.typeface(_:)`.
 enum TypeRole {
     // The menus: Settings, the terms, the logbook and the keepsake sheet.
 
     /// A menu's rows, toggles and pickers. Today the system's body, left unset.
     case menuBody
-    /// A form section's footer. Today the system's, left unset.
+    /// A form section's footer, in the small face. Today the system's, left unset.
     case menuFooter
-    /// Small print: notes, the log's times, the terms' version line, the
-    /// passenger order's note. Today SF Pro footnote.
+    /// Small print, in the small face: notes, the log's times, the terms'
+    /// version line, the passenger order's note, the first launch's promise.
+    /// Today SF Pro footnote.
     case menuNote
     /// A menu's title in the navigation bar. Today the system's (`navigationTitle`).
     case menuTitle
-    /// A large heading at a size already scaled by `@ScaledMetric`: the
-    /// logbook's rank, a pin's name. Today New York semibold.
+    /// A large heading at a size of its own, mostly already scaled by
+    /// `@ScaledMetric`: the logbook's rank, a pin's name, the award's title;
+    /// onboarding's name at a fixed 46 pt. Today New York semibold.
     case menuHeading(size: CGFloat)
     /// Words New York sets today, at their text style and weight: the
     /// logbook's lines, Settings' note on the logbook, the terms, the keepsake's switch,
     /// the rank on the logbook button, the passenger order and the plate's
     /// Open Settings. Semibold and up take the pairing's bold face.
     case serif(Font.TextStyle, weight: Font.Weight? = nil, italic: Bool = false)
+    /// Words SF Pro sets today, at their text style: the first launch's house
+    /// rules. The pairing's words face.
+    case text(Font.TextStyle)
+    /// Words at a size of their own, fixed or already scaled by
+    /// `@ScaledMetric`: the share cards, the promotion paper, the specimen
+    /// tray. Today New York at that weight. Semibold and
+    /// up take the pairing's bold face, and `italic` its italic (today's
+    /// italic is the caller's `.italic()`, as with `serif`).
+    case fixed(size: CGFloat, weight: Font.Weight? = nil, italic: Bool = false)
+    /// Caps at a size of their own, which keep their own tracking: the share
+    /// cards' and the paper's. Today SF Pro Expanded semibold.
+    case fixedCaps(size: CGFloat)
     /// Brass and ghost button labels. Today New York headline.
     case button(bold: Bool)
 
@@ -319,6 +374,9 @@ enum TypeRole {
         case .menuNote: return Font.footnote
         case .menuHeading(let size): return Font.system(size: size, weight: .semibold, design: .serif)
         case .serif(let style, let weight, _): return Font.system(style, design: .serif, weight: weight)
+        case .text(let style): return Font.system(style)
+        case .fixed(let size, let weight, _): return Font.system(size: size, weight: weight ?? .regular, design: .serif)
+        case .fixedCaps(let size): return Font.system(size: size, weight: .semibold).width(.expanded)
         case .button(let bold): return Font.system(.headline, design: .serif, weight: bold ? .semibold : .regular)
         case .boardReadout: return Font.system(.callout, design: .serif)
         case .standingLine: return Font.system(.footnote, design: .serif)
@@ -346,10 +404,14 @@ enum TypeRole {
         }
         switch self {
         case .menuBody: return scaled(words(), .body)
-        case .menuFooter, .menuNote: return scaled(words(), .footnote)
+        case .menuFooter, .menuNote: return scaled(faces.smallWords(bolder: bolder), .footnote)
         case .menuTitle: return scaled(words(bold: true), .headline)
         case .menuHeading(let size): return words(bold: true).map { Font.custom($0, fixedSize: size) }
         case .serif(let style, let weight, let italic): return scaled(words(bold: weight.map(Self.isBold) ?? false, italic: italic), style)
+        case .text(let style): return scaled(words(), style)
+        case .fixed(let size, let weight, let italic):
+            return words(bold: weight.map(Self.isBold) ?? false, italic: italic).map { Font.custom($0, fixedSize: size) }
+        case .fixedCaps(let size): return faces.capsFace(bolder: bolder).map { Font.custom($0, fixedSize: size) }
         case .button(let bold): return scaled(words(bold: bold), .headline)
         case .boardReadout: return scaled(words(), .callout)
         case .standingLine(let italic): return scaled(words(italic: italic), .footnote)
@@ -387,11 +449,19 @@ enum TypeRole {
 /// This launch's faces.
 enum Typography {
     /// The pairing's faces, every name checked on the phone; nil for `now`.
-    /// `suffix` registers the bundled fonts first.
+    /// `suffix` registers the bundled fonts first. A pairing whose words face
+    /// isn't on the phone (a build without the licensed fonts) is nil too, so
+    /// the whole app keeps `now`'s type, the card and the readouts with it,
+    /// rather than mixing Charter's figures into the system's words.
     static let faces: TypeFaces? = {
         guard let faces = TypePairing.current.faces else { return nil }
         if TypePairing.current == .suffix { FontShelf.registerBundled() }
-        return faces.checked()
+        let checked = faces.checked()
+        guard checked.roman != nil else {
+            log.warning("No words face for \(TypePairing.current.rawValue, privacy: .public); keeping the system's type")
+            return nil
+        }
+        return checked
     }()
 
     static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Binnacle", category: "type")
@@ -541,6 +611,65 @@ private struct CapsFace: ViewModifier {
             content
                 .font(.system(style, weight: .semibold).width(.expanded))
                 .tracking(1.4)
+        }
+    }
+}
+
+/// Words with figures in them that are read off the instrument: the plate's
+/// caps row, big figure, small row and harbour row, and the board's answer
+/// line. In a pairing with readout figures (Suffix Serif), the figures are
+/// set in Charter's, which are lining and tabular, so a heading or a
+/// distance holds still as it changes, sits on the line, and its 1 never
+/// reads as an I (`docs/type.md`, section 4). The words around them keep
+/// the face the environment gives them (`typeface`, `capsLabel`). Without
+/// readout figures (`now`, a build without the licensed fonts), plain Text,
+/// exactly as before: callers that held their figures to even widths then
+/// still add `.monospacedDigit()` (the caps row's right side, the big
+/// figure), which does nothing to Charter's. Which characters are figures:
+/// `FigureRuns` in the core.
+struct Readout: View {
+    let text: String
+    /// The text style the words are set at, and below 1 the caps' scale
+    /// (`CapsLabel`), so the figures grow and shrink with them; or a fixed size.
+    private let size: Size
+    /// Whether the words are a bold face (the caps, the big figure).
+    let bold: Bool
+    @Environment(\.legibilityWeight) private var legibility
+
+    private enum Size {
+        case style(Font.TextStyle, scale: CGFloat)
+        case fixed(CGFloat)
+    }
+
+    init(_ text: String, style: Font.TextStyle, bold: Bool = false, scale: CGFloat = 1) {
+        self.text = text
+        self.size = .style(style, scale: scale)
+        self.bold = bold
+    }
+
+    /// At a size of its own, as the cards and the paper set their words.
+    init(_ text: String, fixedSize: CGFloat, bold: Bool = false) {
+        self.text = text
+        self.size = .fixed(fixedSize)
+        self.bold = bold
+    }
+
+    var body: some View {
+        if let face = Typography.faces?.figureFace(bold: bold, bolder: legibility == .bold) {
+            let font = figureFont(face)
+            FigureRuns.split(text).reduce(Text(verbatim: "")) { line, run in
+                let piece = Text(verbatim: run.text)
+                return Text("\(line)\(run.isFigure ? piece.font(font) : piece)")
+            }
+        } else {
+            Text(text)
+        }
+    }
+
+    private func figureFont(_ face: String) -> Font {
+        switch size {
+        case .style(let style, let scale): .custom(face, size: TypeRole.size(of: style) * scale, relativeTo: style)
+        case .fixed(let points): .custom(face, fixedSize: points)
         }
     }
 }

@@ -2,11 +2,13 @@
 
 Binnacle's words are set in Suffix Serif by Jen Wagner Co. (2025), the owner's licensed family. This guide sums up what the twelve files offer and suggests how to cast the app's roles; the full detail is in the study's inventory. The facts about the files were measured (see "How we know" below); general knowledge, untested points and Claude's own readings say so. The role map in section 7 is a recommendation, and the owner can change it.
 
+**Built, 17 December 2026.** Suffix Serif is the app's type in every launch (the owner's call, `docs/decisions.md`), cast by section 7's map with Medium for small words (`TypePairing.suffix` in `Binnacle/Design/Theme.swift`). Two parts go another way, both Claude's defaults that the owner can change. The compass card is Charter, the bezel's face: Charter Roman numerals and Charter Bold points, as in pairing A, because Suffix's numerals didn't line up around the ring in run 49672612135's `compass-type-suffix` (section 7, the card); Charter Bold numerals are the other option. And the live readouts set their figures in Charter's lining, tabular ones rather than in cells (section 4, fix 3). A build without the fonts shows the system's type throughout (`-type now`).
+
 **In short**
 
 - Six weights, each with a true cursive italic: Thin, Light, Regular, Medium, Semibold and Bold. That is the whole family; the foundry makes nothing more.
 - The lowercase is small (x-height 0.417 em) and the lines are tall (1.53 em in Regular, against 1.29 for the system's body). Small text wants a little more size or weight than the system faces get, and rows will be taller.
-- There is one set of figures, old-style and proportional, and nothing in the font makes them even. Live readouts need a fixed cell per digit, or the system face's figures.
+- There is one set of figures, old-style and proportional, and nothing in the font makes them even. Live readouts need even figures from somewhere else: the app sets theirs in Charter's (section 4, fix 3).
 - No small caps, fractions, superscripts or case-sensitive punctuation. The caps labels already use real capitals spaced by hand, which suits this font.
 - Two botanical ornaments, a sprig and a rose, sit on A and B behind a stylistic set and at their own code points.
 - Latin only: English and nearly every European language written in Latin script. No Vietnamese, Greek or Cyrillic.
@@ -138,7 +140,7 @@ From 111° to 047°, a Semibold 20 pt heading grows by 11 pt. Right-aligned, the
 
 The live figures are the plate's big figure (a distance or a heading), the heading in the board's answer line in north mode, and the right-hand side of the plate's caps row. Static numbers, like the logbook's counts and the dates and times in the log, are fine proportional.
 
-**`.monospacedDigit()` won't help.** Apple's documentation for `Font.monospacedDigit()`: "If the base font doesn't support fixed-width, or monospace digits, the font remains unchanged." Suffix has no tabular figures: no `tnum`, no alternate digits, and no AAT tables either. So expect no effect. In Chromium, asking for tabular lining figures measured exactly the same width as plain text. This hasn't been seen on a phone yet. The app applies `.monospacedDigit()` today to the plate's big figure (`BigFigure` in `CompassScreen.swift`), the plate's caps row and the logbook's counts. In Suffix those calls do nothing. That's harmless, but they aren't a fix.
+**`.monospacedDigit()` won't help.** Apple's documentation for `Font.monospacedDigit()`: "If the base font doesn't support fixed-width, or monospace digits, the font remains unchanged." Suffix has no tabular figures: no `tnum`, no alternate digits, and no AAT tables either. So expect no effect. In Chromium, asking for tabular lining figures measured exactly the same width as plain text. This hasn't been seen on a phone yet. The plate's big figure and the right side of its caps row still apply `.monospacedDigit()` for the system's type, and the logbook's counts do too; in Suffix the readouts' figures are Charter's (fix 3), and the counts' call does nothing.
 
 **Fix 1: a cell per digit.** Centre each digit in a frame as wide as the face's widest digit, the zero, and leave the degree sign, point and unit at their own widths. Then every heading measures the same (42.7 pt for 111°, 188° and 047° in Semibold 20), and the digits hold their columns (the "fixed cells" columns in figures.png). The cell is 0.588 em in Regular, 0.598 in Medium, 0.606 in Semibold and 0.616 in Bold (705, 717, 727 and 739 units): 12.1 pt for Semibold at 20 pt.
 
@@ -176,7 +178,9 @@ struct CelledFigure: View {
 
 **Fix 2: the system face's figures, for live numbers only.** SF Pro offers fixed-width digits through `.monospacedDigit()` (Apple's example for the modifier uses the system font, whose default digits are proportional), so a live number in the system font with `.monospacedDigit()` holds still with no layout work. Its default figures are lining (general knowledge), so it doesn't bounce either. Pairing D in pairs.png sketches this; Chromium drew Inter there in place of SF Pro. The cost is a change of voice: lining sans-serif figures beside old-style serif words.
 
-Claude's lean is to try fix 1 first, since it keeps one voice. If the airy 111° or the bounce bothers on the CI screenshots, fix 2 is a small change per readout. It's the owner's call.
+Claude's lean was to try fix 1 first, since it keeps one voice, and the owner accepted Claude's leans on 17 December.
+
+**Fix 3, built instead: Charter's figures, for live numbers only.** Charter, the bezel's face and an iOS system font, has lining, tabular figures: in the free Bitstream Charter metrics every digit is 556 units wide in Roman and 581 in Bold, about 683 tall against a cap height of 672 (iOS's Charter is assumed to match; the CI shots are the check). So a readout's digits in Charter hold still with no cells and don't bounce, and its 1 reads as a 1, where Suffix's reads as a small capital I ("BEARING I OF 5"). Fix 1 would have kept the I and the bounce. The words around the figures stay Suffix. `Readout` in `Theme.swift` sets them, with `FigureRuns` in the core saying which characters count as figures (digits, a point, comma or colon between two, a degree sign after one). It's used for the plate's caps row, big figure, small row and harbour row, the board's answer line, and the serials in the cards' and the paper's caps. This replaced fix 1 after the owner's answer, so it's Claude's default, not his: fix 1 or fix 2 is a change inside `Readout` if he prefers either.
 
 ## 5. Coverage
 
@@ -203,7 +207,7 @@ One typographic note: some literals use the straight apostrophe inside words (ca
 
 ## 6. How the weights behave at phone sizes
 
-These are readings of the Chromium renders in sizes.png and italics.png, at 2× on flat navy, without the wool's vignette and twill. The colours tested were ivory (13.4:1) and North Sea grey (5.5:1) on navy, and ink (13.8:1) and rose (9.4:1; #3B362E, the dark warm grey-brown of the paper's italic lines, not pink) on the ivory paper; the ratios are WCAG figures computed from the hex values. Core Text at 3× may differ, especially for light text on a dark ground. The first real check is the CI screenshots named `*-type-suffix` (compass, settings, switches and logbook, plus settings at accessibility XL), taken in the simulator whenever the build has the fonts.
+These are readings of the Chromium renders in sizes.png and italics.png, at 2× on flat navy, without the wool's vignette and twill. The colours tested were ivory (13.4:1) and North Sea grey (5.5:1) on navy, and ink (13.8:1) and rose (9.4:1; #3B362E, the dark warm grey-brown of the paper's italic lines, not pink) on the ivory paper; the ratios are WCAG figures computed from the hex values. Core Text at 3× may differ, especially for light text on a dark ground. The first real check was the CI screenshots named `*-type-suffix` (compass, settings, switches and logbook, plus settings at accessibility XL). Since 17 December every plain shot is in Suffix whenever the build has the fonts, with `*-type-now` beside the same four screens for the system's type.
 
 | Weight | 11 pt on navy | 13 pt on navy | 15 pt and up on navy | Sea grey on navy, 11–17 |
 |---|---|---|---|---|
@@ -227,7 +231,7 @@ This is a recommendation for the owner to change as he likes, not a rule.
 
 Three weights (Regular, Medium and Semibold) and one italic carry the app, Bold steps in for Bold Text, and the light weights wait in reserve for a display moment. Claude's reading is that fewer faces make the app read as one voice. Each face is also one more file to register and load. At 43–48 KB a file the cost is probably small, but it wasn't measured, and it grows with every face.
 
-This is close to what `TypePairing.suffix` in `Binnacle/Design/Theme.swift` already wires, and to pairing A, "Book", in pairs.png. It makes two changes: Medium for small words on dark grounds (pairing C's strength), and six faces registered instead of twelve.
+`TypePairing.suffix` in `Binnacle/Design/Theme.swift` wires this map, close to pairing A, "Book", in pairs.png, with Medium for small words on dark grounds (pairing C's strength) since 17 December. Registering six faces instead of twelve is still open.
 
 | Role | In code today | Face | Under Bold Text |
 |---|---|---|---|
@@ -239,18 +243,18 @@ This is close to what `TypePairing.suffix` in `Binnacle/Design/Theme.swift` alre
 | Italics: logbook meta lines, the standing line, pin captions, the paper's body | `standingLine`, `.serif(…, italic: true)` | Italic | Medium Italic |
 | Spaced capitals: section heads, the board's labels, the plate's caps row | `capsLabel` | Semibold at 11–12 pt, tracked 0.14 em | Bold |
 | Buttons | `button` | Semibold on brass, Regular on the ghost button | Bold on brass, Medium on the ghost |
-| Live readouts: the plate's figure, the heading in north mode | `plateFigure`, `boardReadout` | Semibold on the plate, Regular in the answer line, digits in cells (section 4) | One step up, in that face's cells |
+| Live readouts: the plate's figure, the heading in north mode | `plateFigure`, `boardReadout`, through `Readout` | Semibold on the plate, Regular in the answer line, digits in Charter's lining, tabular figures (section 4, fix 3) | One step up; Charter Bold, or Black on the bold rows |
 | The logbook's counts | `.serif(.title2, weight: .semibold)` | Semibold, proportional (they don't move) | Bold |
-| Share cards and the promotion paper | New York, set directly | The same map: Semibold title and rank, Italic body, Semibold caps | |
+| Share cards and the promotion paper | `.fixed`, `.fixedCaps` | The same map: Semibold title and rank, Italic body, Semibold caps | As without it: a card is a picture |
 
 The other caps weights tried in pairs.png were Medium at +0.16 em (B) and Bold at +0.12 em (C). Both work; Semibold at 0.14 em is what's wired.
 
 Role by role:
 
 - **The logbook.** Pub names in roman (Regular, or Semibold where they're headings), with the place, date and time under them in Italic. That separates the two cleanly (italics.png). Claude would avoid italic pub names at 13–17 pt, because the italic h can read as b.
-- **The plate.** An engraved Semibold title at 22 pt and figure at 20 (in cells), a Regular small row at 13, and Semibold caps.
+- **The plate.** An engraved Semibold title at 22 pt and figure at 20 (its digits Charter's), a Regular small row at 13, and Semibold caps.
 - **The board.** A Regular answer line at 16 pt, an Italic standing line at 13 (it reads in ivory or sea grey), and Semibold caps labels.
-- **The compass card** is part of the object, at fixed sizes. The pairing currently gives it Medium numerals and Bold N, E, S and W. Old-style numerals won't line up around a ring: 120 and 210 sit at x-height, 60 rises, and 30, 150, 240, 300 and 330 hang below. The specimens didn't render the card. One option is to keep it in Suffix and judge it on the `compass-type-suffix` screenshot. The other is to leave the card in the bezel's face (Charter Bold today), so the instrument's engraved figures stay one set. Claude's lean is the second; it's the owner's call.
+- **The compass card** is part of the object, at fixed sizes. Old-style numerals won't line up around a ring: 120 and 210 sit at x-height, 60 rises, and 30, 150, 240, 300 and 330 hang below. Run 49672612135's `compass-type-suffix` showed just that with Suffix Medium numerals. The owner's answer on 17 December was Suffix "if it works", else Claude's lean, the bezel's face. So the card is Charter: Roman numerals and Bold N, E, S and W, as pairing A set them and as the system's type did (medium and bold). Roman for the numerals is Claude's call, lighter than the bezel's engraved Charter Bold, as printing is next to engraving; Charter Bold numerals are a one-word change (`TypePairing.suffixSerif`).
 - **The ornaments.** The sprig and the rose suit the promotion paper and the share cards as a rule or a border, typed as U+E238 and U+E239. Claude's reading is that their botanical character sits a little apart from the naval look, so the paper is the place to try them first.
 - **Size.** If Suffix reads small beside the system faces in the CI screenshots, scale its sizes by one factor in `TypeRole.size(of:)`, rather than retuning roles one by one. A factor of 1.1 matches a Times-metric serif's lowercase. Larger sizes make the tall lines taller still, so check the plate and the list rows afterwards.
 
@@ -262,20 +266,20 @@ Role by role:
 - Thin and Thin Italic, which add little over Light.
 - Semibold Italic and Bold Italic, since no role uses a heavy italic.
 
-"In reserve" means they stay encrypted in `fonts/` and aren't decrypted or registered until a role uses them. Today CI decrypts all twelve and `FontShelf` registers every bundled file. Trimming that is a small change to the CI step or to `FontShelf`. In `TypeFaces`, this map would add a face for small words (Medium) and drop the heavy italics (`boldItalic`, `blackItalic`), which no role uses today.
+"In reserve" means they stay encrypted in `fonts/` and aren't decrypted or registered until a role uses them. Today CI decrypts all twelve and `FontShelf` registers every bundled file. Trimming that is a small change to the CI step or to `FontShelf`. `TypeFaces` has the small words' face (Medium) since 17 December; dropping the heavy italics (`boldItalic`, `blackItalic`), which no role uses, is still open.
 
 ## 8. Using it in the app
 
 - **Follow Dynamic Type.** `Font.custom(postScriptName, size:, relativeTo:)` "scales relative to the given textStyle" (Apple). Give it the system style's size at the default text size, and the style it stands in for, as `TypeRole` does. `Font.custom(_:size:)` alone scales with body, and `Font.custom(_:fixedSize:)` doesn't scale with Dynamic Type (Apple's `Font.custom` documentation), which is right only for the compass card.
 - **Name every face.** Claude's suggestion: pass the PostScript name of the exact weight and slant, and leave `.bold()`, `.fontWeight()` and `.italic()` off Suffix fonts. Apple's documentation says SwiftUI doesn't synthesize bold or italic for custom fonts (Applying custom fonts to text), so `.italic()` shouldn't fake a slant; whether it reaches `SuffixSerif-Italic`, given the split legacy family names, is untested. How SwiftUI picks a weight when the family has no 700 is untested too, and Apple's `Font.bold()` page says `.bold()` can mean emphasized styling rather than the bold weight. Naming `SuffixSerif-Italic` gets the real cursive without relying on either.
-  The app already puts `.italic()` on a Suffix italic in three places in `Binnacle/Screens/LogbookView.swift` (line numbers as of 11 December 2026): the progress line (lines 80–81, `.typeface(.serif(.subheadline, italic: true))` then `.italic()`), the empty logbook's line (149–150) and a pin's citation (286–287), both `.typeface(.serif(.body, italic: true))` then `.italic()`. In the Suffix pairing those roles already resolve to `SuffixSerif-Italic` (`Theme.swift`), so `.italic()` is applied to a face that is already italic. How that renders is untested; the first look is the `logbook-type-suffix` screenshot. The share cards and the promotion paper use `.italic()` on New York today; in Suffix, naming the italic file would be the safer route.
+  The app already puts `.italic()` on a Suffix italic in three places in `Binnacle/Screens/LogbookView.swift` (line numbers as of 11 December 2026): the progress line (lines 80–81, `.typeface(.serif(.subheadline, italic: true))` then `.italic()`), the empty logbook's line (149–150) and a pin's citation (286–287), both `.typeface(.serif(.body, italic: true))` then `.italic()`. In the Suffix pairing those roles already resolve to `SuffixSerif-Italic` (`Theme.swift`), so `.italic()` is applied to a face that is already italic. Since 17 December the same pattern, an italic role and then `.italic()` for the system's type, is also on onboarding's tagline, the award's citation, the paper's body and dates and the pin card's citation. Run 49672612135's `switches-type-suffix` shows it on the board's standing line, which does the same: the true cursive, not slanted twice.
 - **Bold Text.** Step each face up one weight when `legibilityWeight` is `.bold`, as `TypeFaces.words(bold:italic:bolder:)` does: Regular to Medium, Italic to Medium Italic, Medium to Semibold, Semibold to Bold.
-- **Register at launch, fall back quietly.** `FontShelf.registerBundled()` registers each `.otf` the build bundled from `Binnacle/Fonts/` with `CTFontManagerRegisterFontsForURL(url, .process, nil)`. The font is "available to the current process for the duration of the process" (Apple), and nothing is installed on the phone. It runs before the first face is looked up (`Typography.faces`); today that happens only with `-demo -type suffix`. `TypeFaces.checked()` then drops any name `UIFont(name:size:)` can't find, logs it, and that role keeps the system face. A build without the fonts, such as a fork or a local build, looks like today's app.
+- **Register at launch, fall back quietly.** `FontShelf.registerBundled()` registers each `.otf` the build bundled from `Binnacle/Fonts/` with `CTFontManagerRegisterFontsForURL(url, .process, nil)`. The font is "available to the current process for the duration of the process" (Apple), and nothing is installed on the phone. It runs before the first face is looked up (`Typography.faces`), at every launch since 17 December, Suffix being the app's type. `TypeFaces.checked()` then drops any name `UIFont(name:size:)` can't find, logs it, and that role keeps the system face; if the words face (`SuffixSerif-Regular`) is missing, the whole app keeps the system's type, card and figures too. A build without the fonts, such as a fork or a local build, looks like the app before Suffix (`-type now`).
 - **Text UIKit draws itself**, such as the segmented pickers, doesn't appear to take SwiftUI's `.font` (seen in the app, not documented by Apple). The segmented pickers get Suffix through `UISegmentedControl.appearance()` (`Typography.dressUIKit()`), and menu titles through a title toolbar item (`typesetTitle`).
 - **Missing characters** fall back to a system font one character at a time (general knowledge; not checked on a device). Draw the ornaments only when Suffix is registered.
 - **The files.** The fonts are never in the repo in the clear: each is encrypted in `fonts/*.otf.gpg`, and CI's "Licensed fonts" step decrypts them into the git-ignored `Binnacle/Fonts/` with the private key from the `BINNACLE_FONTS_KEY` secret before it builds. `fonts/README.md` explains how to add or replace a font and what happens without the secret.
 
-**Still to check on a phone** (the `*-type-suffix` screenshots are the first look):
+**Still to check on a phone** (the CI shots are the first look: every plain shot is in Suffix since 17 December):
 
 - Core Text's rendering at 3× on navy, above all Thin and Light, and anything at 11–13 pt.
 - That `.monospacedDigit()` does nothing with Suffix.
@@ -283,4 +287,4 @@ Role by role:
 - Suffix's x-height on screen beside SF Pro and New York.
 - That Core Text applies `liga`, `kern` and `calt` by default.
 - How iOS groups the legacy family names.
-- How `.bold()` and `.italic()` resolve in this family, including `.italic()` on top of `SuffixSerif-Italic` at the three `LogbookView` sites in section 8.
+- How `.bold()` and `.italic()` resolve in this family, including `.italic()` on top of `SuffixSerif-Italic` at the sites in section 8 (in the simulator the standing line's renders as the true cursive).

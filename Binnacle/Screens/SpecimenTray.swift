@@ -21,7 +21,7 @@ struct SpecimenTray: View {
                                 // A long name wraps onto a second line, as in
                                 // the logbook's grid, rather than shrinking.
                                 Text(definition.title)
-                                    .font(.system(size: 11, weight: .semibold, design: .serif))
+                                    .typeface(.fixed(size: 11, weight: .semibold))
                                     .foregroundStyle(Palette.ivory)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2, reservesSpace: true)
@@ -62,7 +62,7 @@ struct SpecimenTray: View {
         VStack(spacing: 6) {
             content()
             Text(caption)
-                .font(.system(size: 11, design: .serif))
+                .typeface(.fixed(size: 11))
                 .foregroundStyle(Palette.seaGrey)
         }
     }
