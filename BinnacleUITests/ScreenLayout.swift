@@ -20,48 +20,76 @@ struct ElementKey: Hashable, Sendable {
 }
 
 /// Where the screen's containers are, from one snapshot of the app's elements taken before
-/// the audit: each one's frame and the elements inside it, itself included. The containers
-/// are the app's elements with these accessibility identifiers (`KnownIssues.containers`):
-/// the join card and the passenger order (modal, over a shade), the switch board, the plate's
-/// harbour row, and the plate's small row (one element to VoiceOver, whose words XCTest most
-/// likely audits one by one). A container that isn't on the screen isn't there.
+/// the audit: each one's frame and the elements inside it, itself included, and every element
+/// the snapshot holds. The containers are the app's elements with these accessibility
+/// identifiers (`KnownIssues.containers`): the join card and the passenger order (modal, over a
+/// shade), the switch board, the plate's harbour row, and the plate's small row (one element to
+/// VoiceOver, whose words XCTest most likely audits one by one). A container that isn't on the
+/// screen isn't there. With a modal card up, the snapshot most likely holds only the card (in
+/// run 50366107284 it found no other container on those screens), so "every element" is the
+/// card's there.
 @MainActor struct ScreenLayout {
     struct Container {
         let frame: CGRect
         let members: Set<ElementKey>
+        /// The frames of its members with nothing in them, its own words included: a switch,
+        /// the board's band.
+        let leaves: [CGRect]
     }
 
-    /// The app's frame: the screen.
+    /// The app's frame: the screen. Empty where the screen wasn't read.
     let screen: CGRect
     let containers: [String: Container]
+    /// Every element in the snapshot.
+    let elements: Set<ElementKey>
+    /// The navigation bars, with what's in them.
+    let bars: [Container]
 
     init(_ app: XCUIApplication, containers identifiers: Set<String>) {
         guard let root = try? app.snapshot() else {
-            screen = .zero
-            containers = [:]
+            self = .unread
             return
         }
         var found: [String: Container] = [:]
+        var all: Set<ElementKey> = []
+        var navigation: [Container] = []
         var stack: [any XCUIElementSnapshot] = [root]
         while let node = stack.popLast() {
+            all.insert(ElementKey(node))
+            if node.elementType == .navigationBar { navigation.append(Self.container(node)) }
             let id = node.identifier
             if identifiers.contains(id), found[id] == nil {
-                found[id] = Container(frame: node.frame, members: Self.members(of: node))
+                found[id] = Self.container(node)
             }
             stack.append(contentsOf: node.children)
         }
         screen = root.frame
         containers = found
+        elements = all
+        bars = navigation
     }
 
-    private static func members(of node: any XCUIElementSnapshot) -> Set<ElementKey> {
+    private init(screen: CGRect, containers: [String: Container], elements: Set<ElementKey>, bars: [Container]) {
+        self.screen = screen
+        self.containers = containers
+        self.elements = elements
+        self.bars = bars
+    }
+
+    /// The screen not read: no containers and no elements, so nothing matches by where it is.
+    /// For audits no entry answers (`KnownIssues.answer(_:)`), and where the snapshot fails.
+    static let unread = ScreenLayout(screen: .zero, containers: [:], elements: [], bars: [])
+
+    private static func container(_ node: any XCUIElementSnapshot) -> Container {
         var keys: Set<ElementKey> = []
+        var leaves: [CGRect] = []
         var stack: [any XCUIElementSnapshot] = [node]
         while let next = stack.popLast() {
             keys.insert(ElementKey(next))
+            if next.children.isEmpty { leaves.append(next.frame) }
             stack.append(contentsOf: next.children)
         }
-        return keys
+        return Container(frame: node.frame, members: keys, leaves: leaves)
     }
 
     /// The element is the container `id` or inside it (or carries its identifier).
@@ -75,11 +103,30 @@ struct ElementKey: Hashable, Sendable {
         containers[id] != nil && !self.element(element, isInside: id)
     }
 
-    /// The element lies at least partly under the container `id` without being inside it.
+    /// The element lies wholly within a navigation bar's frame and isn't part of the bar:
+    /// content scrolled under it.
+    func elementIsUnderABar(_ element: any XCUIElementSnapshot) -> Bool {
+        let key = ElementKey(element), frame = element.frame
+        return bars.contains { bar in
+            !bar.members.contains(key) && bar.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame)
+        }
+    }
+
+    /// The element lies at least partly under the container `id`: outside it, and not one of
+    /// its own words. XCTest audits the words inside an element that keeps them to itself (a
+    /// switch with its children ignored) one by one, and those words aren't in the snapshot,
+    /// so they read as outside it: on switches in run 50366107284 the selected options PUB
+    /// and ON FOOT were let through as under the board. A word that isn't in the snapshot and
+    /// lies within one of the container's members with nothing in it is taken to be that
+    /// member's. What the board covers of the plate is in the snapshot (the plate row's words
+    /// matched as inside it there).
     func element(_ element: any XCUIElementSnapshot, isUnder id: String) -> Bool {
         guard let container = containers[id], self.element(element, isOutside: id) else { return false }
-        let overlap = container.frame.intersection(element.frame)
-        return !overlap.isNull && overlap.width > 0.5 && overlap.height > 0.5
+        let frame = element.frame
+        let overlap = container.frame.intersection(frame)
+        guard !overlap.isNull, overlap.width > 0.5, overlap.height > 0.5 else { return false }
+        if elements.contains(ElementKey(element)) { return true }
+        return !container.leaves.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(frame) }
     }
 }
 

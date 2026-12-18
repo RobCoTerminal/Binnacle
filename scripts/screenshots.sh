@@ -5,7 +5,9 @@
 #
 # content-size is optional and takes simctl's Dynamic Type names, for example
 # "large" (the default size) or "accessibility-extra-large".
-# SETTLE sets the seconds to wait before each shot (default 8).
+# SETTLE sets the seconds to wait before each shot (default 8), and FIRST_WAIT
+# the seconds more before the first shot where this script boots the
+# simulator itself (default 6).
 #
 # SHOTS chooses the shots, separated by spaces, in order. Each is saved as
 # <name>.png. "compass" is the compass screen under the demo's night sky,
@@ -74,6 +76,10 @@ OUT=$3
 SIZE=$4
 BUNDLE_ID=${BUNDLE_ID:-com.example.binnacle}
 SETTLE=${SETTLE:-8}
+# The first launch on a simulator just booted comes up slowest: on the Pro
+# Max in run 50366107284 the plate's first cross-fade had only begun at 8 s.
+# Claude's default.
+FIRST_WAIT=${FIRST_WAIT:-6}
 SHOTS=${SHOTS:-compass arrival logbook award settings onboarding}
 
 if [ -z "$UDID" ] || [ -z "$APP" ] || [ -z "$OUT" ]; then
@@ -85,7 +91,8 @@ read -r -a SHOT_NAMES <<< "$SHOTS" || true
 read -r -a EXTRA_ARGS <<< "${LAUNCH_ARGS:-}" || true
 
 mkdir -p "$OUT"
-xcrun simctl boot "$UDID" 2>/dev/null || true
+# simctl boot fails where the simulator is already booted.
+if xcrun simctl boot "$UDID" 2>/dev/null; then first_launch=1; else first_launch=0; fi
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 # The clock matches the demo's sky: 21:41 for its night, 12:50 for -sky day
 # and 16:01 for -sky dusk (simctl has refused every form of 16:00 it was
@@ -154,6 +161,10 @@ shoot () {
     pid=$(xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} | awk '{print $NF}')
     launches=$((launches + 1))
     sleep "$SETTLE"
+    if [ "$first_launch" = 1 ]; then
+      first_launch=0
+      sleep "$FIRST_WAIT"
+    fi
     xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null
     tries=0
     while [ "$(wc -c < "$OUT/$name.png")" -lt 200000 ] && [ "$tries" -lt 2 ]; do

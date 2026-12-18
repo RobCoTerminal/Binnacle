@@ -45,6 +45,8 @@ struct KnownIssue: Sendable {
         case outside(String)
         /// Under the container with this identifier, and not in it.
         case under(String)
+        /// Wholly within a navigation bar's frame and not part of the bar.
+        case underBar
         /// Less than a point of its frame is on the screen, across or down: none of it, or a sliver.
         case offScreen
         /// The screen's edge cuts its frame, less than half of it is on the screen across or down
@@ -74,6 +76,7 @@ struct KnownIssue: Sendable {
             case .inside(let id): return seen.layout.element(element, isInside: id)
             case .outside(let id): return seen.layout.element(element, isOutside: id)
             case .under(let id): return seen.layout.element(element, isUnder: id)
+            case .underBar: return seen.layout.elementIsUnderABar(element)
             // Only where the screen was read: with no snapshot, nothing is off it.
             case .offScreen: return !seen.layout.screen.isEmpty && seen.visible == nil
             case .cutToGround(let below):
@@ -149,17 +152,20 @@ enum KnownIssues {
         KnownIssue(audit: .dynamicType, elementType: nil, match: .insidePartlyScaled("passenger.order"), screens: ["passenger"],
                    why: "The passenger order's words grow with the text; where they don't fit, the order scrolls (accessibility-xl/passenger). SwitchBoard.swift, the order card's ViewThatFits."),
 
-        // Contrast on what the system draws, or what is dimmed or covered on purpose.
+        // Contrast on what the system draws, or what is dimmed or covered on purpose (and text
+        // sizes behind a modal card, audited on the screen without it).
         KnownIssue(audit: .contrast, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
                    why: "The same bar buttons on the system's glass: light words on a dark bar measured about 10.5:1 against the glass (11.7:1 against its darkest pixels) in run 50236439048's element screenshots, so the audit's sample is taken to be the glass's. The system draws them."),
         KnownIssue(audit: .contrast, elementType: nil, match: .disabled, screens: nil,
                    why: "A control shown disabled is dimmed on purpose; contrast rules leave inactive controls out (WCAG 2.2, 1.4.3)."),
-        KnownIssue(audit: .contrast, elementType: nil, match: .outside("harbour.joinCard"), screens: ["harbour-join"],
-                   why: "Under the join card or the shade behind it: the card is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. HarbourJoinCard.swift, HarbourJoinShade."),
-        KnownIssue(audit: .contrast, elementType: nil, match: .outside("passenger.order"), screens: ["passenger"],
-                   why: "Under the passenger order or the shade behind it: the order is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. SwitchBoard.swift, PassengerOrderShade."),
+        KnownIssue(audit: [.contrast, .dynamicType], elementType: nil, match: .outside("harbour.joinCard"), screens: ["harbour-join"],
+                   why: "Under the join card or the shade behind it: the card is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. Its text sizes are audited on compass, without the card. HarbourJoinCard.swift, HarbourJoinShade."),
+        KnownIssue(audit: [.contrast, .dynamicType], elementType: nil, match: .outside("passenger.order"), screens: ["passenger"],
+                   why: "Under the passenger order or the shade behind it: the order is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. Its text sizes are audited on switches, without the order. SwitchBoard.swift, PassengerOrderShade."),
         KnownIssue(audit: .contrast, elementType: nil, match: .under("compass.board"), screens: ["switches"],
-                   why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. CompassScreen.swift."),
+                   why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. The board's own words, those XCTest finds inside a switch included, aren't under it (ScreenLayout.swift). CompassScreen.swift."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .underBar, screens: nil,
+                   why: "Scrolled under a sheet's navigation bar, which covers it: harbour you opens the sheet scrolled to You, and the crew count above went under the bar in run 50366107284 (1.4:1, the bar's glass), where it measures 5.7:1 on harbour, scrolled to the top. The system draws the bar. Claude's default."),
         // Contrast on words laid out at opacity 0 and hidden from VoiceOver, still elements
         // to XCTest (run 50274972688's trees list them).
         KnownIssue(audit: .contrast, elementType: nil, match: .identifier("board.answer"), screens: shutBoard,
@@ -194,6 +200,12 @@ enum KnownIssues {
     static func title(_ title: String, on screens: Set<String>) -> KnownIssue {
         KnownIssue(audit: .dynamicType, elementType: nil, match: .label([title]), screens: screens,
                    why: "A menu's title stops growing at xxLarge, as the system's title does. Theme.swift, TypesetTitle.")
+    }
+
+    /// Whether any entry answers one of `audits`. None answers clipped text, so the
+    /// accessibility sizes' passes, which audit only that, don't read the screen first.
+    static func answer(_ audits: XCUIAccessibilityAuditType) -> Bool {
+        all.contains { !$0.audit.intersection(audits).isEmpty }
     }
 
     /// The entry that lets the issue through on `screen`, or nil. An issue with no element, or

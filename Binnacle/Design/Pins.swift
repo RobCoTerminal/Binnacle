@@ -235,7 +235,7 @@ struct PinView: View, Equatable {
     /// studio light is the cards', and also a pin's in the app wherever
     /// `RoomLit` finds no instrument driver (previews, and any screen not
     /// given one), so the grain shows there too. The grain is masked to the
-    /// pin's metal first (rim and emblem, not the enamel) and blended last: a blend mode inside the mask
+    /// pin's metal first (rim, emblem and cloison line, not the enamel) and blended last: a blend mode inside the mask
     /// may be drawn in a layer of its own, isolated from the pin, and the
     /// overlay would then lay a flat grey veil over it instead of graining
     /// it. Claude's default, the owner's to change.
@@ -255,7 +255,7 @@ struct PinView: View, Equatable {
                             ZStack {
                                 PinMetal(style: style).fill(style: FillStyle(eoFill: true))
                                 PinEmblemMetal(style: style).fill()
-                                PinCloisonMetal(style: style, light: light).fill()
+                                PinCloisonMetal(style: style, light: light)
                             }
                         }
                         .opacity(Self.studioGrain)
@@ -296,21 +296,25 @@ private struct PinEmblemMetal: Shape {
     }
 }
 
-/// The raised gilt line inside a struck pin's field, as `Strike.pin` strokes
-/// it: its dark and lit strokes, each offset along the light, together.
-/// Metal, so grained with the rim and the emblem (it was left smooth with
-/// the enamel in run 50274972688).
-private struct PinCloisonMetal: Shape {
+/// The raised gilt line inside a struck pin's field, drawn as `Strike.pin`
+/// draws it (`Strike.strokeCloison`): its dark and lit strokes, each offset
+/// along the light, clipped to the field. Metal, so grained with the rim and
+/// the emblem (it was left smooth with the enamel in run 50274972688). In run
+/// 50366107284 this was one path, the two stroked paths' union intersected
+/// with the field, filled, and the grain lay over the whole field: the path
+/// filled all of it, for a reason not established. Drawing the strokes as
+/// the pin does uses no path arithmetic.
+private struct PinCloisonMetal: View {
     let style: PinStyle
     let light: PinLight
 
-    func path(in rect: CGRect) -> Path {
-        guard let cloison = Strike.cloison(style, in: rect) else { return Path() }
-        let t = light.toward, n = cloison.offset
-        let stroke = StrokeStyle(lineWidth: cloison.width)
-        let dark = cloison.line.offsetBy(dx: -t.dx * n, dy: -t.dy * n).strokedPath(stroke)
-        let lit = cloison.line.offsetBy(dx: t.dx * n, dy: t.dy * n).strokedPath(stroke)
-        return dark.union(lit).intersection(Strike.field(style, in: rect))
+    var body: some View {
+        Canvas { context, canvas in
+            let rect = CGRect(origin: .zero, size: canvas)
+            guard let cloison = Strike.cloison(style, in: rect) else { return }
+            Strike.strokeCloison(cloison, field: Strike.field(style, in: rect), light: light, context: context,
+                                 dark: .color(.black), lit: .color(.black))
+        }
     }
 }
 
@@ -482,6 +486,18 @@ enum Strike {
         return (style.outline(in: rect.insetBy(dx: 0.13 * s, dy: 0.13 * s)), max(0.5, 0.011 * s), 0.003 * s)
     }
 
+    /// Strokes the cloison inside the field, clipped to it: the dark stroke offset away
+    /// from the light, the lit one toward it. `pin` draws the line with this, and the
+    /// studio grain's mask (`PinCloisonMetal`) covers it with the same strokes in black.
+    static func strokeCloison(_ cloison: (line: Path, width: CGFloat, offset: CGFloat), field: Path, light: PinLight,
+                              context: GraphicsContext, dark: GraphicsContext.Shading, lit: GraphicsContext.Shading) {
+        let t = light.toward, n = cloison.offset, w = cloison.width
+        var line = context
+        line.clip(to: field)
+        line.stroke(cloison.line.offsetBy(dx: -t.dx * n, dy: -t.dy * n), with: dark, lineWidth: w)
+        line.stroke(cloison.line.offsetBy(dx: t.dx * n, dy: t.dy * n), with: lit, lineWidth: w)
+    }
+
     /// The square the emblem is struck in: `PinStyle.emblemBox` on the pin's centre.
     static func emblemBox(_ style: PinStyle, in rect: CGRect) -> CGRect {
         let place = style.emblemBox
@@ -535,11 +551,8 @@ enum Strike {
             if detailed {
                 // A raised gilt line inside the field: dark away from the light, lit toward it.
                 if let cloison = Self.cloison(style, in: rect) {
-                    let t = light.toward, n = cloison.offset, w = cloison.width
-                    var line = context
-                    line.clip(to: field)
-                    line.stroke(cloison.line.offsetBy(dx: -t.dx * n, dy: -t.dy * n), with: .color(.black.opacity(0.45)), lineWidth: w)
-                    line.stroke(cloison.line.offsetBy(dx: t.dx * n, dy: t.dy * n), with: .color(Color(hex: Gilt.shine).opacity(0.85)), lineWidth: w)
+                    strokeCloison(cloison, field: field, light: light, context: context,
+                                  dark: .color(.black.opacity(0.45)), lit: .color(Color(hex: Gilt.shine).opacity(0.85)))
                 }
                 gloss(field, in: enamel, light: light, context: context)
             }
