@@ -118,6 +118,9 @@ struct CompassScreen: View {
                 .opacity(boardOpen && statusCovered ? 0 : 1)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: boardOpen && statusCovered)
                 .accessibilityHidden(boardOpen && statusCovered)
+                // For the UI tests' audit, which finds the line with nothing
+                // to say as an empty node (`KnownIssues`); VoiceOver doesn't read it.
+                .accessibilityIdentifier("compass.statusLine")
             Spacer(minLength: 6)
 
             // Under the open board: they keep updating, but VoiceOver skips them.

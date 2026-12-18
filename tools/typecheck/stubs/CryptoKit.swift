@@ -1,7 +1,7 @@
 // CryptoKit stand-in, added for the harbour (H3); no earlier version of this
 // file. Only what the app uses, with the signatures on Apple's documentation
 // pages (developer.apple.com/documentation/cryptokit/..., read 12 Dec 2026),
-// saved as JSON under scratchpad/h3/docs/ and scratchpad/h3/docs2/:
+// from the JSON of these pages:
 //   cryptokit_chachapoly.json, _chachapoly_sealedbox.json, _chachapoly_nonce.json,
 //   _curve25519_keyagreement_privatekey.json, _curve25519_keyagreement_publickey.json,
 //   _sharedsecret.json, _hkdf.json (iOS 14), _hmac.json, _hashedauthenticationcode.json,

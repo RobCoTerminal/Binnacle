@@ -1,7 +1,7 @@
 // Core Image stand-in, added for the harbour's bring-aboard code (H3): only
 // what Binnacle/Harbour/InviteCode.swift uses, with the iOS 26 SDK's
 // signatures from developer.apple.com/tutorials/data/documentation/coreimage/...json,
-// read 12 December 2026 and saved at scratchpad/h3/docs3/coreimage_*.json.
+// read 12 December 2026.
 // In the SDK `qrCodeGenerator()` and `CIQRCodeGenerator` come with
 // `import CoreImage.CIFilterBuiltins`, a Clang submodule; check.sh turns that
 // import into `import CoreImage` for this Swift stand-in (line kept).
@@ -50,8 +50,7 @@ open class CIContext: NSObject, @unchecked Sendable {
 }
 
 // Added for the code's colours (H3 review fixes, 12 December 2026), from
-// developer.apple.com/tutorials/data/documentation/coreimage/...json saved at
-// scratchpad/h3/docs4/:
+// developer.apple.com/tutorials/data/documentation/coreimage/...json:
 // cicolor (iOS 5): `class CIColor` : NSObject, Sendable (coreimage_cicolor.json)
 // cicolor/init(red:green:blue:) (iOS 5): `convenience init(red: CGFloat, green: CGFloat, blue: CGFloat)`
 open class CIColor: NSObject, @unchecked Sendable {

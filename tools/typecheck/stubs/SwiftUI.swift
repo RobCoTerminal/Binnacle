@@ -1207,7 +1207,7 @@ public protocol DynamicProperty {}
 public struct Binding<Value>: DynamicProperty, @unchecked Sendable {
     public var wrappedValue: Value { get { fatalError() } nonmutating set {} }
     public var projectedValue: Binding<Value> { self }
-    // H3 (backup SwiftUI.swift.before-h3): `@preconcurrency` and `@_inheritActorContext` on both
+    // H3: `@preconcurrency` and `@_inheritActorContext` on both
     // closures, as the cached iOS 26.2 interface has them (SwiftUICore.swiftinterface, line 11557),
     // so closures written on the main actor stay there.
     @preconcurrency public init(@_inheritActorContext get: @escaping @isolated(any) @Sendable () -> Value, @_inheritActorContext set: @escaping @isolated(any) @Sendable (Value) -> Void) {}
@@ -1609,9 +1609,9 @@ extension View {
     nonisolated public func toolbar<Content>(@ToolbarContentBuilder content: () -> Content) -> some View where Content: ToolbarContent { _StubView() }
 }
 
-// MARK: - Added for the harbour, H3 (backup: SwiftUI.swift.before-h3)
+// MARK: - Added for the harbour, H3
 
-// From the cached iOS 26.2 interface (scratchpad/sdkiface/SwiftUI.swiftinterface, line 22626):
+// From the iOS 26.2 SDK's SwiftUI.swiftinterface:
 // `@preconcurrency @MainActor public protocol UIViewRepresentable : View where Self.Body == Never`,
 // its requirements (makeUIView, updateUIView, static dismantleUIView, makeCoordinator), the
 // default `dismantleUIView` and, where Coordinator == (), `makeCoordinator`; and

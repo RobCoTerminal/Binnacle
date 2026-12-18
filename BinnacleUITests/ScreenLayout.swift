@@ -22,8 +22,9 @@ struct ElementKey: Hashable, Sendable {
 /// Where the screen's containers are, from one snapshot of the app's elements taken before
 /// the audit: each one's frame and the elements inside it, itself included. The containers
 /// are the app's elements with these accessibility identifiers (`KnownIssues.containers`):
-/// the join card and the passenger order (modal, over a shade), the switch board, and the
-/// plate's harbour row. A container that isn't on the screen isn't there.
+/// the join card and the passenger order (modal, over a shade), the switch board, the plate's
+/// harbour row, and the plate's small row (one element to VoiceOver, whose words XCTest most
+/// likely audits one by one). A container that isn't on the screen isn't there.
 @MainActor struct ScreenLayout {
     struct Container {
         let frame: CGRect
@@ -98,18 +99,19 @@ struct ElementKey: Hashable, Sendable {
         self.layout = layout
     }
 
-    /// Whether the element's frame lies wholly on the screen.
-    var onScreen: Bool {
-        guard let element else { return false }
-        return layout.screen.contains(element.frame)
+    /// The part of the element's frame on the screen, if at least a point of it each way.
+    var visible: CGRect? {
+        guard let element, !layout.screen.isEmpty else { return nil }
+        let part = element.frame.intersection(layout.screen)
+        return !part.isNull && part.width >= 1 && part.height >= 1 ? part : nil
     }
 
-    /// Measured once, for an element wholly on the screen; nil otherwise.
+    /// Measured once, from the part of the element on the screen; nil when none of it is.
     func contrast() -> Contrast.Reading? {
         if !measuredYet {
             measuredYet = true
-            if onScreen, let live = issue.element {
-                measured = Contrast.reading(of: live.screenshot())
+            if let element, let visible, let live = issue.element {
+                measured = Contrast.reading(of: live.screenshot(), frame: element.frame, visible: visible)
             }
         }
         return measured

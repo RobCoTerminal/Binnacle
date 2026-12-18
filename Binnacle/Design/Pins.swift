@@ -255,7 +255,7 @@ struct PinView: View, Equatable {
                             ZStack {
                                 PinMetal(style: style).fill(style: FillStyle(eoFill: true))
                                 PinEmblemMetal(style: style).fill()
-                                PinCloisonMetal(style: style).fill()
+                                PinCloisonMetal(style: style, light: light).fill()
                             }
                         }
                         .opacity(Self.studioGrain)
@@ -296,17 +296,21 @@ private struct PinEmblemMetal: Shape {
     }
 }
 
-/// The raised gilt line inside a struck pin's field, as wide as `Strike.pin`
-/// strokes it: metal, so grained with the rim and the emblem (it was left
-/// smooth with the enamel in run 50274972688).
+/// The raised gilt line inside a struck pin's field, as `Strike.pin` strokes
+/// it: its dark and lit strokes, each offset along the light, together.
+/// Metal, so grained with the rim and the emblem (it was left smooth with
+/// the enamel in run 50274972688).
 private struct PinCloisonMetal: Shape {
     let style: PinStyle
+    let light: PinLight
 
     func path(in rect: CGRect) -> Path {
         guard let cloison = Strike.cloison(style, in: rect) else { return Path() }
-        return cloison.line
-            .strokedPath(StrokeStyle(lineWidth: cloison.width + 2 * cloison.offset))
-            .intersection(Strike.field(style, in: rect))
+        let t = light.toward, n = cloison.offset
+        let stroke = StrokeStyle(lineWidth: cloison.width)
+        let dark = cloison.line.offsetBy(dx: -t.dx * n, dy: -t.dy * n).strokedPath(stroke)
+        let lit = cloison.line.offsetBy(dx: t.dx * n, dy: t.dy * n).strokedPath(stroke)
+        return dark.union(lit).intersection(Strike.field(style, in: rect))
     }
 }
 
@@ -469,9 +473,6 @@ enum Strike {
         static let oxidised = Metal(face: [Color(hex: 0x4F391E), Color(hex: 0x2C2216)], lit: Palette.brass, dark: Color(hex: 0x0E0C0A))
     }
 
-    /// The pin's enamel field: the star's disc in its medallion, or the
-    /// outline inset 0.085 of the width.
-    /// The square the emblem is struck in: `PinStyle.emblemBox` on the pin's centre.
     /// The raised gilt line inside a struck pin's field: its path, the width of each of its
     /// two strokes (the dark and the lit), and how far each is offset from the path. nil on
     /// the star, which has none, and where the pin is drawn under 40 pt, too small for it.
@@ -481,12 +482,15 @@ enum Strike {
         return (style.outline(in: rect.insetBy(dx: 0.13 * s, dy: 0.13 * s)), max(0.5, 0.011 * s), 0.003 * s)
     }
 
+    /// The square the emblem is struck in: `PinStyle.emblemBox` on the pin's centre.
     static func emblemBox(_ style: PinStyle, in rect: CGRect) -> CGRect {
         let place = style.emblemBox
         let side = place.size * rect.width
         return CGRect(x: rect.midX - side / 2, y: rect.midY + place.drop * rect.width - side / 2, width: side, height: side)
     }
 
+    /// The pin's enamel field: the star's disc in its medallion, or the
+    /// outline inset 0.085 of the width.
     static func field(_ style: PinStyle, in rect: CGRect) -> Path {
         let s = rect.width
         if style.form == .star {

@@ -25,10 +25,9 @@ nonisolated(unsafe) public let kSecAttrAccessibleAfterFirstUnlock: CFString = "c
 @discardableResult public func SecItemDelete(_ query: CFDictionary) -> OSStatus { 0 }
 @discardableResult public func SecItemAdd(_ attributes: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { 0 }
 
-// --- Added for the harbour, H3 (backup: Security.swift.before-h3). ---
+// --- Added for the harbour, H3. ---
 // security/ksecattraccessibleafterfirstunlockthisdeviceonly (iOS 4):
-// `let kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFString`, saved at
-// scratchpad/h3/docs2/security_ksecattraccessibleafterfirstunlockthisdeviceonly.json.
+// `let kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFString`.
 nonisolated(unsafe) public let kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFString = "cku"
 
 // CoreFoundation types the call below names (CFAllocator, CFError are CF classes;
@@ -37,13 +36,11 @@ public final class CFAllocator {}
 public final class CFError {}
 public typealias CFOptionFlags = UInt
 
-// security/secaccesscontrol (iOS 2): `class SecAccessControl` (a CF type; not Sendable),
-// saved at scratchpad/h3/docs2/security_secaccesscontrol.json.
+// security/secaccesscontrol (iOS 2): `class SecAccessControl` (a CF type; not Sendable).
 public final class SecAccessControl {}
 
 // security/secaccesscontrolcreateflags (iOS 8): `struct SecAccessControlCreateFlags`,
-// OptionSet, Sendable, `init(rawValue: CFOptionFlags)`, `static var privateKeyUsage`,
-// saved at scratchpad/h3/docs2/security_secaccesscontrolcreateflags.json.
+// OptionSet, Sendable, `init(rawValue: CFOptionFlags)`, `static var privateKeyUsage`.
 public struct SecAccessControlCreateFlags: OptionSet, Sendable {
     public let rawValue: CFOptionFlags
     public init(rawValue: CFOptionFlags) { self.rawValue = rawValue }
@@ -53,7 +50,6 @@ public struct SecAccessControlCreateFlags: OptionSet, Sendable {
 
 // security/secaccesscontrolcreatewithflags(_:_:_:_:) (iOS 8):
 // `func SecAccessControlCreateWithFlags(_ allocator: CFAllocator?, _ protection: CFTypeRef,
-//   _ flags: SecAccessControlCreateFlags, _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> SecAccessControl?`,
-// saved at scratchpad/h3/docs2/security_secaccesscontrolcreatewithflags__________.json.
+//   _ flags: SecAccessControlCreateFlags, _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> SecAccessControl?`.
 public func SecAccessControlCreateWithFlags(_ allocator: CFAllocator?, _ protection: CFTypeRef, _ flags: SecAccessControlCreateFlags,
                                             _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> SecAccessControl? { SecAccessControl() }

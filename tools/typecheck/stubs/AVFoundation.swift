@@ -1,7 +1,7 @@
 // AVFoundation stand-in, added for the harbour's code scanner (H3): only what
 // Binnacle/Harbour/CodeScanner.swift uses, with the iOS 26 SDK's signatures
 // from developer.apple.com/tutorials/data/documentation/avfoundation/...json,
-// read 12 December 2026 and saved at scratchpad/h3/docs3/avfoundation_*.json.
+// read 12 December 2026.
 // Bodies are placeholders. The classes are NSObject subclasses and, as the
 // docs list them, not Sendable, except AVCaptureVideoPreviewLayer (Sendable).
 @_exported import FoundationGaps
@@ -58,7 +58,7 @@ open class AVCaptureSession: NSObject {
     open func startRunning() {}
     open func stopRunning() {}
     // avcapturesession/beginconfiguration(), commitconfiguration() (iOS 4): `func beginConfiguration()`,
-    // `func commitConfiguration()` (added for the H3 review fixes; scratchpad/h3/docs4/avfoundation_*.json)
+    // `func commitConfiguration()` (added for the H3 review fixes)
     open func beginConfiguration() {}
     open func commitConfiguration() {}
 }

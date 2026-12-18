@@ -1,6 +1,6 @@
 // CoreText stand-in: only what the app uses, with Apple's documented
 // signatures (developer.apple.com/documentation/coretext/..., fetched
-// 11 Dec 2026; JSON saved under typespec/fixes/docs/). Added for the type
+// 11 Dec 2026). Added for the type
 // specimen's Suffix pairing; no earlier version of this file.
 @_exported import FoundationGaps
 

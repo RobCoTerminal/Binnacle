@@ -15,9 +15,8 @@ public struct CAFrameRateRange: Equatable, Sendable {
     public static let `default` = CAFrameRateRange(minimum: 0, maximum: 0)
 }
 
-// --- Added for the harbour, H3 (backup: QuartzCore.swift.before-h3). ---
-// quartzcore/calayer (iOS 2): `class CALayer` : NSObject (not Sendable),
-// saved at scratchpad/h3/docs3/quartzcore_calayer.json.
+// --- Added for the harbour, H3. ---
+// quartzcore/calayer (iOS 2): `class CALayer` : NSObject (not Sendable).
 open class CALayer: NSObject {
     public override init() { super.init() }
 }

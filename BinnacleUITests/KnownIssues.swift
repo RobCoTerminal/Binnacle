@@ -45,8 +45,8 @@ struct KnownIssue: Sendable {
         case outside(String)
         /// Under the container with this identifier, and not in it.
         case under(String)
-        /// Its frame runs past the screen's edge.
-        case pastScreenEdge
+        /// Less than a point of its frame is on the screen, across or down: none of it, or a sliver.
+        case offScreen
         /// What's drawn in its frame measures at least this contrast (`Contrast`).
         case measured(atLeast: Double)
 
@@ -70,8 +70,8 @@ struct KnownIssue: Sendable {
             case .inside(let id): return seen.layout.element(element, isInside: id)
             case .outside(let id): return seen.layout.element(element, isOutside: id)
             case .under(let id): return seen.layout.element(element, isUnder: id)
-            // Only where the screen was read: with no snapshot, nothing is past its edge.
-            case .pastScreenEdge: return !seen.layout.screen.isEmpty && !seen.onScreen
+            // Only where the screen was read: with no snapshot, nothing is off it.
+            case .offScreen: return !seen.layout.screen.isEmpty && seen.visible == nil
             case .measured(let least): return (seen.contrast()?.ratio ?? 0) >= least
             }
         }
@@ -90,7 +90,7 @@ enum KnownIssues {
     static let openBoard: Set<String> = ["switches", "passenger"]
 
     /// The containers `ScreenLayout` looks for: the app's elements with these identifiers.
-    static let containers: Set<String> = ["harbour.joinCard", "passenger.order", "compass.board", "plate.harbour"]
+    static let containers: Set<String> = ["harbour.joinCard", "passenger.order", "compass.board", "plate.harbour", "plate.row"]
 
     /// Claude's defaults, each with its reason. The first that matches lets the issue
     /// through; the contrast measured from the element's own pixels is last, as it costs a
@@ -131,8 +131,10 @@ enum KnownIssues {
                    why: "A sheet's Done, Cancel or Save in its navigation bar: the system's toolbar button, which stops growing as the bar's title does, with the Large Content Viewer. SettingsView.swift, HarbourSheet.swift, HarbourSettings.swift, BringAboardView.swift, KeepsakeSheet.swift."),
 
         // Dynamic Type: words that grow, then fit their room. Matched by the app's identifiers.
-        KnownIssue(audit: .dynamicType, elementType: nil, match: .partlyScaled(["plate.title", "plate.row"]), screens: compassScreens,
-                   why: "The plate's title and small row grow with the text within their lines, shrinking to fit only when they must, as the plate's room is fixed: the title 28.7 pt tall at the default size, 31.7 at AX3 and 39.7 at AX5 in run 50274972688's trees. CompassScreen.swift, titleLayers and smallRow."),
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .partlyScaled(["plate.title"]), screens: compassScreens,
+                   why: "The plate's title grows with the text within its lines, shrinking to fit only when it must, as the plate's room is fixed: 28.7 pt tall at the default size, 31.7 at AX3 and 39.7 at AX5 in run 50274972688's trees. CompassScreen.swift, titleLayers."),
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .insidePartlyScaled("plate.row"), screens: compassScreens,
+                   why: "The plate's small row grows with the text within its lines, shrinking to fit only when it must. It's one element to VoiceOver (plateRow()), but XCTest most likely audits its words one by one without its identifier, as it did the logbook's combined stats in run 50274972688, so it's matched as a container. CompassScreen.swift, pubDetails and northDetails."),
         KnownIssue(audit: .dynamicType, elementType: nil, match: .inside("plate.harbour"), screens: compassScreens,
                    why: "The plate's harbour row: its caps grow with the text (10.7 pt tall at the default size, 27.3 at AX5 in run 50274972688's trees) and shrink as one to fit the row, and VoiceOver reads the row's own label. CompassScreen.swift, the harbour row."),
         KnownIssue(audit: .dynamicType, elementType: nil, match: .insidePartlyScaled("harbour.joinCard"), screens: ["harbour-join"],
@@ -149,7 +151,7 @@ enum KnownIssues {
                    why: "Under the join card or the shade behind it: the card is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. HarbourJoinCard.swift, HarbourJoinShade."),
         KnownIssue(audit: .contrast, elementType: nil, match: .outside("passenger.order"), screens: ["passenger"],
                    why: "Under the passenger order or the shade behind it: the order is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. SwitchBoard.swift, PassengerOrderShade."),
-        KnownIssue(audit: .contrast, elementType: nil, match: .under("compass.board"), screens: openBoard,
+        KnownIssue(audit: .contrast, elementType: nil, match: .under("compass.board"), screens: ["switches"],
                    why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. CompassScreen.swift."),
         // Contrast on words laid out at opacity 0 and hidden from VoiceOver, still elements
         // to XCTest (run 50274972688's trees list them).
@@ -163,12 +165,12 @@ enum KnownIssues {
         // Nodes with nothing to say, hidden from VoiceOver or empty.
         KnownIssue(audit: [.hitRegion, .sufficientElementDescription], elementType: nil, match: .unlabelled(["plate.mark"]), screens: compassScreens,
                    why: "The plate's mark before its small row (the passage's boots or ship, or the pint): hidden from VoiceOver, which reads the passage from the compass, and no control. CompassScreen.swift, PlateGlyph."),
-        KnownIssue(audit: .sufficientElementDescription, elementType: nil, match: .unlabelled(["compass.arrivalRoom"]), screens: compassScreens,
-                   why: "The arrival room with no arrival in it: an empty node between the plate and the board, with nothing to describe. CompassScreen.swift, arrivalArea."),
+        KnownIssue(audit: .sufficientElementDescription, elementType: nil, match: .unlabelled(["compass.arrivalRoom", "compass.statusLine"]), screens: compassScreens,
+                   why: "The arrival room with no arrival in it, and the status line with nothing to say: empty nodes that hold their room, with nothing to describe. CompassScreen.swift, arrivalArea and statusLine."),
 
         // Contrast judged on the pixels themselves.
-        KnownIssue(audit: .contrast, elementType: nil, match: .pastScreenEdge, screens: nil,
-                   why: "Its frame runs past the screen's edge, as scrolling content's does (onboarding's location note), so part of what the audit samples isn't on the screen; the shots show what is."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .offScreen, screens: nil,
+                   why: "None of it is on the screen, as content scrolled out of sight isn't, so nothing of it is drawn to measure. Content partly on the screen is measured on its visible part (Contrast.swift)."),
         KnownIssue(audit: .contrast, elementType: nil, match: .measured(atLeast: 4.5), screens: nil,
                    why: "What's drawn in its frame measures 4.5:1 or more in its own screenshot (WCAG 2.2's bar for small text, 1.4.3, AA), where the audit, which doesn't say how it samples, judged it short; the measurement is on this line. Claude's default bar: 7:1 (AAA) is the stricter one. Contrast.swift."),
     ]

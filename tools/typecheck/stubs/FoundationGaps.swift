@@ -33,9 +33,9 @@ public struct CGAffineTransform: Equatable, Sendable {
 extension CGPoint {
     public func applying(_ t: CGAffineTransform) -> CGPoint { self }
 }
-// --- Added for the harbour, H3 (backup: FoundationGaps.swift.before-h3). ---
+// --- Added for the harbour, H3. ---
 // coregraphics/cgimage: `class CGImage`, Equatable, Hashable, Sendable (a Core
-// Foundation type), saved at scratchpad/h3/docs3/coregraphics_cgimage.json.
+// Foundation type).
 public final class CGImage: Hashable, @unchecked Sendable {
     public static func == (a: CGImage, b: CGImage) -> Bool { a === b }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
@@ -43,6 +43,8 @@ public final class CGImage: Hashable, @unchecked Sendable {
     // coregraphics/cgimage/width, height: `var width: Int { get }`, `var height: Int { get }`
     public var width: Int { 0 }
     public var height: Int { 0 }
+    // coregraphics/cgimage/cropping(to:): `func cropping(to rect: CGRect) -> CGImage?`
+    public func cropping(to rect: CGRect) -> CGImage? { nil }
 }
 // coregraphics/cgcolorspace: `class CGColorSpace` (a Core Foundation type, Sendable), and
 // coregraphics/cgcolorspacecreatedevicergb(): `func CGColorSpaceCreateDeviceRGB() -> CGColorSpace`
@@ -72,12 +74,12 @@ public struct Selector: Hashable, Sendable {
 }
 public func _harnessSelector<T>(_ method: T) -> Selector { Selector("") }
 
-// objectivec/autoreleasepool(invoking:) (iOS 1.0), saved at survey/research/apple/autoreleasepool_invoking.json:
+// objectivec/autoreleasepool(invoking:) (iOS 1.0):
 // `func autoreleasepool<E, Result>(invoking body: () throws(E) -> Result) throws(E) -> Result where E : Error, Result : ~Copyable`
 public func autoreleasepool<E, Result>(invoking body: () throws(E) -> Result) throws(E) -> Result where E: Error, Result: ~Copyable { try body() }
 
-// --- Added for the type specimen's fixes (backup: FoundationGaps.swift.before-typespec-fixes). ---
-// foundation/bundle/urls(forresourceswithextension:subdirectory:) (iOS 4.0), saved at typespec/fixes/docs/:
+// --- Added for the type specimen's fixes. ---
+// foundation/bundle/urls(forresourceswithextension:subdirectory:) (iOS 4.0):
 // `func urls(forResourcesWithExtension ext: String?, subdirectory subpath: String?) -> [URL]?`
 // swift-corelibs-foundation's returns [NSURL]?; this is Darwin's, chosen where [URL] is asked for.
 extension Bundle {

@@ -44,15 +44,13 @@ open class MKMapItem: NSObject {
     open var location: CLLocation { CLLocation(latitude: 0, longitude: 0) }
     open var address: MKAddress? { nil }
 
-    // --- Added for the harbour, H3 (backup: MapKit.swift.before-h3). ---
-    // mapkit/mkmapitem/identifier (iOS 18): `var identifier: MKMapItem.Identifier? { get }`,
-    // saved at scratchpad/h3/docs/mapkit_mkmapitem_identifier_swift_property.json.
+    // --- Added for the harbour, H3. ---
+    // mapkit/mkmapitem/identifier (iOS 18): `var identifier: MKMapItem.Identifier? { get }`.
     open var identifier: MKMapItem.Identifier? { nil }
 
     // mapkit/mkmapitem/identifier-swift.class (iOS 18): `class Identifier`, inherits
     // NSObject, conforms to RawRepresentable, Hashable, Codable, NSCopying (not
-    // Sendable); `init?(identifierString: String)`. Saved at
-    // scratchpad/h3/docs2/mapkit_mkmapitem_identifier-swift.class.json. Its
+    // Sendable); `init?(identifierString: String)`. Its
     // RawRepresentable conformance gives `rawValue: String` and `init?(rawValue:)`.
     open class Identifier: NSObject, RawRepresentable {
         public let rawValue: String
@@ -63,9 +61,7 @@ open class MKMapItem: NSObject {
 
 // mapkit/mkmapitemrequest (iOS 16): `class MKMapItemRequest`, inherits NSObject (not
 // Sendable); `init(mapItemIdentifier: MKMapItem.Identifier)` (iOS 18) and
-// `var mapItem: MKMapItem { get async throws }`, saved at
-// scratchpad/h3/docs/mapkit_mkmapitemrequest.json and
-// scratchpad/h3/docs/mapkit_mkmapitemrequest_getmapitem_completionhandler__.json.
+// `var mapItem: MKMapItem { get async throws }`.
 open class MKMapItemRequest: NSObject {
     public init(mapItemIdentifier: MKMapItem.Identifier) { super.init() }
     open var mapItem: MKMapItem { get async throws { MKMapItem() } }

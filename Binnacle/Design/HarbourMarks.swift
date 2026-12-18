@@ -3,8 +3,8 @@ import BinnacleCore
 
 // The harbour's marks: the ship's lantern (the header button, unlit or lit),
 // the riding light, heading in, the crew's rings, the compass rose and
-// Moving on's flag P. Drawn on a 24-unit grid, as the mock-ups were
-// (`scratchpad/harbour/mocks/html/`), and given as filled outlines like the
+// Moving on's flag P. Drawn on a 24-unit grid, as the mock-ups were,
+// and given as filled outlines like the
 // board's marks (`SwitchGlyph`), so they take any style: brass on the wool,
 // `engraved()` on the plate. The anchor is the app's own `AnchorShape`.
 // Code-drawn stand-ins, like the pins, until an illustrator's replace them.

@@ -44,11 +44,14 @@ struct PromotionPaper: View {
             Readout(KeepsakeCopy.serial(serial).uppercased(), fixedSize: serialSize, bold: true)
                 .typeface(.fixedCaps(size: serialSize))
                 .tracking(2)
-                // Faint small print, but readable: at 0.62 it measured 3.7:1
-                // on the paper in the room's light (run 50274972688), under
-                // the 4.5:1 small text needs; 0.78 gives about 5:1 (Claude's
-                // default).
-                .foregroundStyle(Palette.ink.opacity(0.78))
+                // Faint small print, but readable in any light: at 0.62 it
+                // measured 3.7:1 on the paper under the demo's full moon (run
+                // 50274972688), under the 4.5:1 small text needs. The paper's
+                // light drops to its floor on a moonless night (`paperLight`,
+                // 0.62), where 0.78 would give about 4.2:1; 0.9 gives about
+                // 5:1 there, by the arithmetic, and 6.5 to 7:1 under the moon
+                // (Claude's default).
+                .foregroundStyle(Palette.ink.opacity(0.9))
                 .colorMultiply(level)
                 .padding(.top, 6)
             // Whatever room the words leave inside the paper's proportions is

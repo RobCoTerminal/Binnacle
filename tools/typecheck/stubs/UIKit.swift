@@ -40,23 +40,20 @@ import CoreText
 // uikit/uiapplication: @MainActor class; `nonisolated class let openSettingsURLString: String`
 @MainActor open class UIApplication: NSObject, @unchecked Sendable {
     nonisolated public static let openSettingsURLString: String = "app-settings:"
-    // --- Added for the harbour, H3 (backup: UIKit.swift.before-h3). ---
-    // uikit/uiapplication/shared (iOS 2): `class var shared: UIApplication { get }`,
-    // saved at scratchpad/h3/docs2/uikit_uiapplication_shared.json.
+    // --- Added for the harbour, H3. ---
+    // uikit/uiapplication/shared (iOS 2): `class var shared: UIApplication { get }`.
     open class var shared: UIApplication { UIApplication() }
-    // uikit/uiapplication/isidletimerdisabled (iOS 2): `var isIdleTimerDisabled: Bool { get set }`,
-    // saved at scratchpad/h3/docs/uikit_uiapplication_isidletimerdisabled.json.
+    // uikit/uiapplication/isidletimerdisabled (iOS 2): `var isIdleTimerDisabled: Bool { get set }`.
     open var isIdleTimerDisabled: Bool = false
 }
 
 // uikit/uiimage: class UIImage, Sendable
 open class UIImage: NSObject, @unchecked Sendable {
     public override init() { super.init() }
-    // --- Added for the harbour, H3 (backup: UIKit.swift.before-h3). ---
+    // --- Added for the harbour, H3. ---
     // uikit/uiimage/init(cgimage:scale:orientation:)-2ouhh (iOS 4):
     //   `init(cgImage: CGImage, scale: CGFloat, orientation: UIImage.Orientation)`
     // uikit/uiimage/orientation: `enum Orientation` (Int raw values, Sendable).
-    // Saved at scratchpad/h3/docs3/uikit_uiimage_*.json.
     public init(cgImage: CGImage, scale: CGFloat, orientation: UIImage.Orientation) { super.init() }
     // uikit/uiimage/init(named:): `init?(named name: String)` (iOS 2)
     public init?(named name: String) { return nil }
@@ -98,7 +95,7 @@ extension NSAttributedString.Key {
     public static let accessibilitySpeechQueueAnnouncement = NSAttributedString.Key(rawValue: "UIAccessibilitySpeechAttributeQueueAnnouncement")
 }
 
-// --- Added for the type specimen (backup: UIKit.swift.before-typespec). ---
+// --- Added for the type specimen. ---
 
 // uikit/uifont: `class UIFont` (iOS 2), Sendable; not main-actor isolated.
 // uikit/uifont/init(name:size:): `init?(name fontName: String, size fontSize: CGFloat)` (iOS 2)
@@ -203,7 +200,7 @@ open class UIFontDescriptor: NSObject {
         public static var normal: UIControl.State { State(rawValue: 0) }
         public static var selected: UIControl.State { State(rawValue: 1 << 2) }
         // uikit/uicontrol/state-swift.struct/highlighted: `static var highlighted: UIControl.State { get }`
-        // (added in the type specimen's fixes; backup UIKit.swift.before-typespec-fixes)
+        // (added in the type specimen's fixes)
         public static var highlighted: UIControl.State { State(rawValue: 1 << 0) }
     }
 }
@@ -222,7 +219,7 @@ extension UIAccessibility {
     @MainActor public static var isBoldTextEnabled: Bool { false }
 }
 
-// --- Added for phase 2's accessibility shots (backup: UIKit.swift.before-ax). ---
+// --- Added for phase 2's accessibility shots. ---
 // uikit/uiaccessibility/isdarkersystemcolorsenabled: `static var isDarkerSystemColorsEnabled: Bool { get }` (iOS 8)
 // uikit/uiaccessibility/isreducemotionenabled: `static var isReduceMotionEnabled: Bool { get }` (iOS 8)
 // uikit/uiaccessibility/isreducetransparencyenabled: `static var isReduceTransparencyEnabled: Bool { get }` (iOS 8)
@@ -233,11 +230,11 @@ extension UIAccessibility {
     @MainActor public static var isReduceTransparencyEnabled: Bool { false }
 }
 
-// --- Added for the harbour, H3 (backup: UIKit.swift.before-h3). ---
+// --- Added for the harbour, H3. ---
 // uikit/uiresponder: `@MainActor class UIResponder` : NSObject (iOS 2).
 @MainActor open class UIResponder: NSObject {}
 
-// uikit/uiview (iOS 2): `@MainActor class UIView` : UIResponder; saved at scratchpad/h3/docs3/uikit_uiview*.json.
+// uikit/uiview (iOS 2): `@MainActor class UIView` : UIResponder.
 // uiview/init(frame:): `init(frame: CGRect)`; uiview/layerclass: `class var layerClass: AnyClass { get }`;
 // uiview/layer: `var layer: CALayer { get }`. `UIView()` is Objective-C's inherited `-init`,
 // written here as a convenience init so subclasses inherit it as they do in the SDK.
