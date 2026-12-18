@@ -544,9 +544,9 @@ jobs:
         timeout-minutes: 15
         run: bash scripts/ui-tests.sh build "$UDID"
 
-      # At Large, the default size: the launch timed (AppLaunchTests) in a pass of its own, an
-      # experiment, as run 50236439048 recorded no launch metric for reasons unknown; then
-      # every audit iOS has on every screen without the compass (BinnacleUITests). Each pass's
+      # At Large, the default size: the launch timed by the clock (AppLaunchTests) in a pass of
+      # its own, 2 minutes in run 50274972688; then every audit iOS has on every screen without
+      # the compass (BinnacleUITests), 5 minutes there. Each pass's
       # watchdog interrupts xcodebuild before the step is killed: the two deadlines, 23
       # minutes, and about 45 s each for an interrupted pass to write its results.
       - name: UI tests at the default text size

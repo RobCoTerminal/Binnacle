@@ -166,10 +166,15 @@ public struct CardMetrics: Sendable {
     public let parallelGap = 6.0
     /// The record's compass: its card turned this far, no pointer.
     public let recordCard = -18.0
-    /// The Rendezvous's compass: its card turned -40° and the pointer +40° on
-    /// it, so the needle stands straight up under the bezel's own lubber mark,
-    /// where the bearing line comes down from the pub's name.
-    public let rendezvousPose = (card: -40.0, pointer: 40.0)
+    /// The Rendezvous's compass: its card turned as the record's, -18°, and
+    /// the pointer +18° on it, so the needle stands straight up under the
+    /// bezel's own lubber mark, where the bearing line comes down from the
+    /// pub's name. The crystal's glint is fixed to the card's light, at about
+    /// -40° and half the radius: at -40° the card's N sat 24 px from it and
+    /// read washed pink (run 50274972688), and turning the card +40° would
+    /// have put the W there. At -18° the N is 64 px clear and every other
+    /// letter further. Claude's default.
+    public let rendezvousPose = (card: -18.0, pointer: 18.0)
 
     // The Rendezvous.
 

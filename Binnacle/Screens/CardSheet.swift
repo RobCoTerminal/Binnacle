@@ -114,12 +114,16 @@ struct CardFaces: CardMeasure {
         return pieces
     }
 
-    /// The line for CoreText: each piece's font, the tracking after every
-    /// letter (`kern`, as SwiftUI's `tracking` adds it) and the dots' rise.
+    /// The line for CoreText: each piece's font, its tracking and the dots'
+    /// rise. The tracking is CoreText's own (`tracking`, the attribute
+    /// SwiftUI's `tracking(_:)` sets), not `kern`: Apple documents tracking as
+    /// trailing whitespace after each letter, the last too, that turns off
+    /// nonessential ligatures, so with `kern` the measured line wasn't quite
+    /// the line SwiftUI drew.
     private static func line(_ text: String, _ style: CardStyle) -> CTLine {
         let attributed = NSMutableAttributedString()
         for piece in pieces(text, style) {
-            var attributes: [NSAttributedString.Key: Any] = [.font: piece.font, .kern: CGFloat(style.tracking)]
+            var attributes: [NSAttributedString.Key: Any] = [.font: piece.font, .tracking: CGFloat(style.tracking)]
             if piece.rise != 0 { attributes[.baselineOffset] = piece.rise }
             attributed.append(NSAttributedString(string: piece.text, attributes: attributes))
         }
@@ -139,21 +143,31 @@ struct CardFaces: CardMeasure {
         return CardInk(ascent: Double(bounds.maxY), descent: Double(-bounds.minY), width: Double(bounds.width))
     }
 
-    /// How far to move a line's frame so its ink, not its frame, is centred
-    /// where the plan centres it, points. SwiftUI's `tracking` adds its space
-    /// after every letter, the last too, so a tracked line's frame runs on
-    /// past its ink and the ink sat `tracking / 2` left of the axis (3.24 px
-    /// on every caps line in run 50236439048, the title and imprint rules'
-    /// breaks uneven by 7 px); and the first and last letters' side bearings
-    /// differ. The plan measures ink (`ink(_:_:)`) and centres it, so the
-    /// line is drawn by its ink as well.
-    static func inkOffset(_ text: String, _ style: CardStyle) -> CGFloat {
-        guard !text.isEmpty else { return 0 }
+    /// Where to draw a line so its ink, not its frame, is centred on `x`
+    /// (the card's points), with its start on a whole pixel: the width of a
+    /// frame to set the line in from its leading edge, and how far to move
+    /// that frame from the axis it is centred on. Both are whole pixels, so
+    /// SwiftUI's own rounding has nothing left to move. Centring the line's
+    /// own frame left it to SwiftUI, which rounds the frame and its place to
+    /// the pixel grid: every line moved by whole pixels in run 50274972688,
+    /// and the ink sat 0.26 to 1.56 px left of the axis, the imprint rule's
+    /// break 29.4 px on its left and 31.75 on its right. The first and last
+    /// letters' side bearings differ, and a tracked line's frame runs on past
+    /// its ink by the tracking, so the plan measures ink (`ink(_:_:)`) and
+    /// the line is placed by its ink too.
+    static func placement(_ text: String, _ style: CardStyle, centre x: CGFloat, axis: CGFloat, scale: CGFloat)
+        -> (frame: CGFloat, offset: CGFloat) {
+        guard !text.isEmpty else { return (0, x - axis) }
         let line = Self.line(text, style)
-        // The frame: the typographic width, trailing tracking and all, from the origin.
-        let frame = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let pixel = 1 / max(scale, 1)
+        // The frame: the typographic width, trailing tracking and all, and a
+        // pixel or two to spare, in an even count of pixels so its centre lies on one.
+        let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let frame = ((advance / pixel + 2) / 2).rounded(.up) * 2 * pixel
+        // The line's start, on the nearest pixel to where its ink is centred on x.
         let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        return frame / 2 - glyphs.midX
+        let start = ((x - glyphs.midX) / pixel).rounded() * pixel
+        return (frame, start - (axis - frame / 2))
     }
 
     /// The line for SwiftUI, from the same pieces and fonts.
@@ -240,16 +254,19 @@ enum CardColour {
 struct CardText: View {
     let line: CardPlan.Line
     var colour: Color?
-    /// The card's axis: lines are centred on it unless the plan moves them.
+    /// The card's axis, a whole pixel: the frame is centred on it, then moved.
     var axis: CGFloat = 180
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let place = CardFaces.placement(line.text, line.style, centre: CGFloat(line.x), axis: axis, scale: displayScale)
         CardFaces.text(line.text, line.style)
             .foregroundStyle(colour ?? CardColour.of(line.role))
             .lineLimit(1)
             .fixedSize()
+            .frame(width: place.frame, alignment: .leading)
             .baseline(CGFloat(line.baseline))
-            .offset(x: CGFloat(line.x) - axis + CardFaces.inkOffset(line.text, line.style))
+            .offset(x: place.offset)
     }
 }
 

@@ -59,20 +59,21 @@ final class CompassScreenTests: XCTestCase {
     @MainActor func testCompassByDay() { check(.compassByDay, audits: .contrast) }
 }
 
-/// The launch, as a pass of its own before the screens. Run 50236439048 recorded no launch
-/// metric, not even a "measured" line in its log, for reasons not known; a pass of its own,
-/// and the clock beside the launch metric, are an experiment to tell more.
+/// The launch, as a pass of its own before the screens. `XCTApplicationLaunchMetric` recorded
+/// nothing on CI's simulator in two runs (50236439048 and 50274972688: no "measured" line, no
+/// value in the metrics) while the clock beside it did, so the clock is the measure.
 final class AppLaunchTests: XCTestCase {
-    /// The launch, timed by `XCTApplicationLaunchMetric` until the app is responsive after its
-    /// first frame, and by the clock around `launch()`, which also waits for the app to go
-    /// idle: three measured launches after one that isn't counted (Apple: "iterationCount+1
-    /// times, ignoring the first iteration"). Three is Claude's default, to keep CI short.
-    /// `-still` holds the demo's phone steady, so the app can go idle. A Debug build on a
-    /// simulator, so a number to compare between runs, not a phone's.
+    /// The launch, timed by the clock around `launch()`: three measured launches after one
+    /// that isn't counted (Apple: "iterationCount+1 times, ignoring the first iteration"),
+    /// three being Claude's default, to keep CI short. Each takes in ending the last launch,
+    /// the app's start, XCTest's automation session (about 2 s) and its wait for the app to go
+    /// idle (about 3.5 s): 7.65 s on average in run 50274972688. `-still` holds the demo's
+    /// phone steady, so the app can go idle. A Debug build on a simulator, so a number to
+    /// compare between runs, not a phone's.
     @MainActor func testLaunchTime() {
         let options = XCTMeasureOptions.default
         options.iterationCount = 3
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTClockMetric()], options: options) {
+        measure(metrics: [XCTClockMetric()], options: options) {
             let app = XCUIApplication()
             app.launchArguments = ["-demo", "-still"]
             app.launch()
