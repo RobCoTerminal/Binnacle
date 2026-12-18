@@ -104,3 +104,22 @@ public func _harnessPredicate(format predicateFormat: String, _ args: any CVarAr
 extension NSMutableAttributedString {
     public convenience init() { self.init(string: "") }
 }
+// --- Added for the share cards' placement by each glyph's drawn ink (18 Dec 2026). ---
+// corefoundation/cfindex: `typealias CFIndex = Int`.
+public typealias CFIndex = Int
+// corefoundation/cfrange: `struct CFRange`, with `init(location: CFIndex, length: CFIndex)`.
+public struct CFRange: Sendable {
+    public var location: CFIndex
+    public var length: CFIndex
+    public init(location: CFIndex, length: CFIndex) { self.location = location; self.length = length }
+}
+// coregraphics/cgglyph: `typealias CGGlyph = CGFontIndex`; coregraphics/cgfontindex:
+// `typealias CGFontIndex = UInt16`.
+public typealias CGFontIndex = UInt16
+public typealias CGGlyph = CGFontIndex
+// coregraphics/cgpath: `class CGPath` (a Core Foundation type, Sendable);
+// coregraphics/cgpath/boundingboxofpath: `var boundingBoxOfPath: CGRect { get }`, the
+// smallest rectangle round the path's points, not its curves' control points.
+public final class CGPath: @unchecked Sendable {
+    public var boundingBoxOfPath: CGRect { .null }
+}

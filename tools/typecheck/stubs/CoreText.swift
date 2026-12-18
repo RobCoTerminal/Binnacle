@@ -68,3 +68,31 @@ public func CTLineGetBoundsWithOptions(_ line: CTLine, _ options: CTLineBoundsOp
 // share cards.
 nonisolated(unsafe) public let kCTTrackingAttributeName: NSString = "CTTracking"
 nonisolated(unsafe) public let kCTBaselineOffsetAttributeName: NSString = "CTBaselineOffset"
+
+// --- Added for the share cards' placement by each glyph's drawn ink (18 Dec 2026, from
+// run 50366107284). Signatures from developer.apple.com/tutorials/data/documentation/
+// coretext/...json, fetched 18 Dec 2026. ---
+
+// corefoundation/cfarray: `class CFArray`, toll-free bridged with NSArray.
+public typealias CFArray = NSArray
+// coretext/ctrun: `class CTRun`.
+public final class CTRun: NSObject {}
+// coretext/ctlinegetglyphruns(_:): `func CTLineGetGlyphRuns(_ line: CTLine) -> CFArray`
+public func CTLineGetGlyphRuns(_ line: CTLine) -> CFArray { [] }
+// coretext/ctrungetglyphcount(_:): `func CTRunGetGlyphCount(_ run: CTRun) -> CFIndex`
+public func CTRunGetGlyphCount(_ run: CTRun) -> CFIndex { 0 }
+// coretext/ctrungetglyphs(_:_:_:): `func CTRunGetGlyphs(_ run: CTRun, _ range: CFRange,
+//   _ buffer: UnsafeMutablePointer<CGGlyph>)`
+public func CTRunGetGlyphs(_ run: CTRun, _ range: CFRange, _ buffer: UnsafeMutablePointer<CGGlyph>) {}
+// coretext/ctrungetpositions(_:_:_:): `func CTRunGetPositions(_ run: CTRun, _ range: CFRange,
+//   _ buffer: UnsafeMutablePointer<CGPoint>)`
+public func CTRunGetPositions(_ run: CTRun, _ range: CFRange, _ buffer: UnsafeMutablePointer<CGPoint>) {}
+// coretext/ctrungetattributes(_:): `func CTRunGetAttributes(_ run: CTRun) -> CFDictionary`.
+// CFDictionary is NSDictionary's toll-free twin; typed NSDictionary here, as Security's
+// stand-in already names a CFDictionary and a file may import both.
+public func CTRunGetAttributes(_ run: CTRun) -> NSDictionary { [:] }
+// coretext/ctfontcreatepathforglyph(_:_:_:): `func CTFontCreatePathForGlyph(_ font: CTFont,
+//   _ glyph: CGGlyph, _ matrix: UnsafePointer<CGAffineTransform>?) -> CGPath?`
+public func CTFontCreatePathForGlyph(_ font: CTFont, _ glyph: CGGlyph, _ matrix: UnsafePointer<CGAffineTransform>?) -> CGPath? { nil }
+// coretext/kctfontattributename: `let kCTFontAttributeName: CFString` (NSString here, as above).
+nonisolated(unsafe) public let kCTFontAttributeName: NSString = "NSFont"

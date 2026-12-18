@@ -155,12 +155,13 @@ struct CardFaces: CardMeasure {
     /// that frame from the axis it is centred on. Both are whole pixels, so
     /// SwiftUI's own rounding has nothing left to move. Centring the line's
     /// own frame left it to SwiftUI, which rounds the frame and its place to
-    /// the pixel grid: every line moved by whole pixels in run 50274972688,
-    /// and the ink sat 0.26 to 1.56 px left of the axis, the imprint rule's
-    /// break 29.4 px on its left and 31.75 on its right. The first and last
-    /// letters' side bearings differ, and a tracked line's frame runs on past
-    /// its ink by the tracking, so the plan measures ink (`ink(_:_:)`) and
-    /// the line is placed by its ink too.
+    /// the pixel grid: every line moved by whole pixels in run 50274972688.
+    /// The first and last letters' side bearings differ, and a tracked line's
+    /// frame runs on past its ink by the tracking, so the plan measures ink
+    /// (`ink(_:_:)`) and the line is placed by its ink too: the ink as it's
+    /// drawn (`drawnInk`). Placed by CoreText's glyph-path bounds, 62 of 169
+    /// lines still sat more than half a pixel left of the axis in run
+    /// 50366107284 (down to 1.56 px, "Café de Kade").
     static func placement(_ text: String, _ style: CardStyle, centre x: CGFloat, axis: CGFloat, scale: CGFloat)
         -> (frame: CGFloat, offset: CGFloat) {
         guard !text.isEmpty else { return (0, x - axis) }
@@ -170,10 +171,51 @@ struct CardFaces: CardMeasure {
         // pixel or two to spare, in an even count of pixels so its centre lies on one.
         let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         let frame = ((advance / pixel + 2) / 2).rounded(.up) * 2 * pixel
-        // The line's start, on the nearest pixel to where its ink is centred on x.
-        let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        let start = ((x - glyphs.midX) / pixel).rounded() * pixel
+        // The line's start, on the nearest pixel to where its drawn ink is centred on x.
+        let ink = drawnInk(line, pixel: pixel) ?? {
+            let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            return (glyphs.minX, glyphs.maxX)
+        }()
+        let start = ((x - (ink.minX + ink.maxX) / 2) / pixel).rounded() * pixel
         return (frame, start - (axis - frame / 2))
+    }
+
+    /// The line's ink from its start as it's drawn there on a whole pixel: each
+    /// glyph's outline at its origin brought down to a whole pixel, the outline
+    /// measured by its own points (`boundingBoxOfPath`), not its curves'
+    /// control points. Run 50366107284's cards bear out both. Each glyph sat
+    /// where its origin floored to a whole pixel puts it (six tracked caps
+    /// lines fit at 0.07 to 0.12 px, against 0.39 to 0.51 rounded), so a
+    /// line's ink lost up to a pixel at its end against CoreText's measure.
+    /// And CoreText's glyph-path bounds behaved as the outlines' control
+    /// points (inference), which run 2 px past the curve of Suffix's "e" at
+    /// the cards' 40 pt. This model, run on the real fonts with HarfBuzz,
+    /// gave 117 of that run's line centres to 0.06 px (sd; at most 0.18) and,
+    /// with the start chosen by it, leaves 6 of them more than half a pixel
+    /// out, by 0.53 at most, against 33. Whole-pixel starts can't do better
+    /// than half a pixel. nil if no glyph has an outline.
+    private static func drawnInk(_ line: CTLine, pixel: CGFloat) -> (minX: CGFloat, maxX: CGFloat)? {
+        var low = CGFloat.infinity, high = -CGFloat.infinity
+        let runs = CTLineGetGlyphRuns(line) as! [CTRun]
+        for run in runs {
+            let count = CTRunGetGlyphCount(run)
+            guard count > 0, let face = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] else { continue }
+            let font = face as! CTFont
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var origins = [CGPoint](repeating: .zero, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: 0), &origins)
+            for (glyph, origin) in zip(glyphs, origins) {
+                guard let outline = CTFontCreatePathForGlyph(font, glyph, nil) else { continue }
+                let box = outline.boundingBoxOfPath
+                guard !box.isNull, box.width > 0 else { continue }
+                // A thousandth of a pixel for float noise at a whole pixel.
+                let x = (origin.x / pixel + 0.001).rounded(.down) * pixel
+                low = min(low, x + box.minX)
+                high = max(high, x + box.maxX)
+            }
+        }
+        return low <= high ? (low, high) : nil
     }
 
     /// The line for SwiftUI, from the same pieces and fonts.
