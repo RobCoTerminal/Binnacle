@@ -113,9 +113,10 @@ enum ShareCards {
     ///   40-character Google pub), `rendezvous-apple` (no credit) and
     ///   `rendezvous-numbered` (a street with a number, "11 Commercial Quay",
     ///   for Charter's figures in the address line);
-    /// - and on Story only, the compass probe: the service record with the
-    ///   compass's shaders on (`compass-shaders`) and off (`compass-painted`),
-    ///   to settle `CardLayout.compassShaders`.
+    /// - and on Story only, the compass pair: the service record with the
+    ///   compass's shaders on (`compass-shaders`, the cards' own compass, so
+    ///   the same file as `service-record`) and off (`compass-painted`, the
+    ///   painted fallback `CardLayout.compassShaders` brings back).
     /// Then `export-done`.
     static func exportForCI(model: AppModel) {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
@@ -205,10 +206,11 @@ enum ShareCards {
                 })
             }
         }
-        // The compass probe: does ImageRenderer draw the compass's Metal
-        // shaders (SwiftUI's layerEffect and colorEffect)? Turned brass and the
-        // crystal in the first file mean yes; a blank, a placeholder or the
-        // painted bezel there mean no (docs/log.md, 18 December 2026).
+        // The compass pair: the cards' compass, drawn with its Metal shaders
+        // (ImageRenderer draws them, run 50236439048), and the painted one it
+        // replaced, kept as the fallback. The first matches `service-record`
+        // byte for byte while `CardLayout.compassShaders` is on (run
+        // 50274972688); a change that breaks the shaders on paper shows here.
         for (name, shaders) in [("compass-shaders", true), ("compass-painted", false)] {
             jobs.append(CIJob(name: name, format: .story) {
                 render(.serviceRecord, format: .story, namePub: false, record: record, compassShaders: shaders)

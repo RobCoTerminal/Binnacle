@@ -152,6 +152,9 @@ struct CompassScreen: View {
                 .frame(height: roomHeight)
                 .padding(.horizontal, 22)
                 .accessibilityHidden(boardOpen)
+                // With no arrival the room is an empty node the audit can't
+                // describe; the identifier lets the UI tests know it.
+                .accessibilityIdentifier("compass.arrivalRoom")
 
             Color.clear.frame(height: lipHeight)
         }
@@ -476,7 +479,10 @@ struct CompassScreen: View {
             } else if model.isOnCourse {
                 Text("On course").foregroundStyle(Palette.brassLight)
             } else {
-                Text(" ")
+                // Nothing to say: the line's frame keeps its 26 pt. A blank
+                // text here was an element with nothing in it, which the audit
+                // failed for contrast and Dynamic Type (run 50274972688).
+                Color.clear
             }
         }
         .capsLabel(.caption2)
@@ -886,8 +892,11 @@ struct BearingPlate: View {
 
     // MARK: Caps row
 
-    /// Both modes' caps are laid out, the other mode's unseen, over the row's
-    /// lines, so the row is as tall either way.
+    /// One mode's caps at a time, crossfading, over the row's unseen lines
+    /// and the widest caps, which keep the row as tall either way. The mode
+    /// that isn't up isn't there at all: laid out unseen, its words were
+    /// elements the audit failed for contrast under the other mode's, the
+    /// stand view and the open board (run 50274972688).
     private var capsRow: some View {
         ZStack(alignment: .top) {
             VStack(spacing: 4) {
@@ -897,10 +906,14 @@ struct BearingPlate: View {
             // The widest the pub caps get, unseen, so the row wraps (or
             // doesn't) the same way in every state.
             caps("Bearing 88 of 88", "888° true").hidden()
-            caps(pubTopLeft, pubTopRight)
-                .plateLayer(shown: pubShown)
-            caps(PassageText.plateHeading, northTopRight)
-                .plateLayer(shown: northShown)
+            if pubShown {
+                caps(pubTopLeft, pubTopRight)
+                    .transition(.opacity)
+            }
+            if northShown {
+                caps(PassageText.plateHeading, northTopRight)
+                    .transition(.opacity)
+            }
             if let stand = harbour?.stand {
                 standCaps(stand)
             }
@@ -998,12 +1011,14 @@ struct BearingPlate: View {
                 ZStack {
                     Text(title)
                         .plateLayer(shown: pubShown)
+                        .accessibilityIdentifier("plate.title")
                     if northShown {
                         northTitle
                             .minimumScaleFactor(min(0.5, wordsScale))
                     }
                     if standing {
                         Text(HarbourText.roomAtOurTable)
+                            .accessibilityIdentifier("plate.title")
                     }
                 }
                 .minimumScaleFactor(wordsScale)
@@ -1106,6 +1121,7 @@ struct BearingPlate: View {
                 }
             }
             .typeface(.plateSmall)
+            .plateRow()
         }
     }
 
@@ -1146,6 +1162,7 @@ struct BearingPlate: View {
                         Readout(PassageText.plateBears(target.pub.name, bearing: Int(Geo.normalize(target.bearing.rounded()))), style: .footnote)
                             .smallRow(lines: smallLines, scale: smallScale)
                     }
+                    .plateRow()
                 } else {
                     Text(PassageText.plateNoPub)
                 }
@@ -1205,6 +1222,7 @@ struct BearingPlate: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(harbourSpoken(harbour))
         .accessibilityHidden(harbourSpoken(harbour).isEmpty)
+        .accessibilityIdentifier("plate.harbour")
     }
 
     /// Below xxLarge, one line that shrinks as one, words and spacing
@@ -1342,6 +1360,7 @@ private struct PlateGlyph: View {
         SwitchGlyph(icon: icon, size: min(22, size))
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             .accessibilityHidden(true)
+            .accessibilityIdentifier("plate.mark")
     }
 }
 
@@ -1398,6 +1417,17 @@ private extension View {
         opacity(shown ? 1 : 0)
             .accessibilityHidden(!shown)
             .allowsHitTesting(shown)
+    }
+
+    /// The plate's small row as one element, so VoiceOver reads its words in
+    /// one stop, with the mark before them (hidden from VoiceOver) inside
+    /// it. Left on its own, the mark was a 9.5 by 12.7 pt node that the
+    /// audit failed as too small to hit and unlabelled (run 50274972688),
+    /// though it's no control; the harbour row's and the lip's marks, inside
+    /// elements of their own, never were. The identifier is the UI tests'.
+    func plateRow() -> some View {
+        accessibilityElement(children: .combine)
+            .accessibilityIdentifier("plate.row")
     }
 
     /// The plate's small row: centred, within `lines` lines, shrinking to

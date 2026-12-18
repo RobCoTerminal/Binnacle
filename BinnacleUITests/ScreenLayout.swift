@@ -1,0 +1,117 @@
+import XCTest
+
+/// An element as the audit's issue and the screen's snapshot both see it: its type, label
+/// and frame (to a tenth of a point). The two snapshots are taken a moment apart of a screen
+/// held still (`-still`), so an element reads the same in both.
+struct ElementKey: Hashable, Sendable {
+    let type: UInt
+    let label: String
+    let x: Int, y: Int, width: Int, height: Int
+
+    @MainActor init(_ element: any XCUIElementAttributes) {
+        type = element.elementType.rawValue
+        label = element.label
+        let frame = element.frame
+        x = Int((frame.minX * 10).rounded())
+        y = Int((frame.minY * 10).rounded())
+        width = Int((frame.width * 10).rounded())
+        height = Int((frame.height * 10).rounded())
+    }
+}
+
+/// Where the screen's containers are, from one snapshot of the app's elements taken before
+/// the audit: each one's frame and the elements inside it, itself included. The containers
+/// are the app's elements with these accessibility identifiers (`KnownIssues.containers`):
+/// the join card and the passenger order (modal, over a shade), the switch board, and the
+/// plate's harbour row. A container that isn't on the screen isn't there.
+@MainActor struct ScreenLayout {
+    struct Container {
+        let frame: CGRect
+        let members: Set<ElementKey>
+    }
+
+    /// The app's frame: the screen.
+    let screen: CGRect
+    let containers: [String: Container]
+
+    init(_ app: XCUIApplication, containers identifiers: Set<String>) {
+        guard let root = try? app.snapshot() else {
+            screen = .zero
+            containers = [:]
+            return
+        }
+        var found: [String: Container] = [:]
+        var stack: [any XCUIElementSnapshot] = [root]
+        while let node = stack.popLast() {
+            let id = node.identifier
+            if identifiers.contains(id), found[id] == nil {
+                found[id] = Container(frame: node.frame, members: Self.members(of: node))
+            }
+            stack.append(contentsOf: node.children)
+        }
+        screen = root.frame
+        containers = found
+    }
+
+    private static func members(of node: any XCUIElementSnapshot) -> Set<ElementKey> {
+        var keys: Set<ElementKey> = []
+        var stack: [any XCUIElementSnapshot] = [node]
+        while let next = stack.popLast() {
+            keys.insert(ElementKey(next))
+            stack.append(contentsOf: next.children)
+        }
+        return keys
+    }
+
+    /// The element is the container `id` or inside it (or carries its identifier).
+    func element(_ element: any XCUIElementSnapshot, isInside id: String) -> Bool {
+        guard let container = containers[id] else { return false }
+        return element.identifier == id || container.members.contains(ElementKey(element))
+    }
+
+    /// The container `id` is on the screen and the element is neither it nor inside it.
+    func element(_ element: any XCUIElementSnapshot, isOutside id: String) -> Bool {
+        containers[id] != nil && !self.element(element, isInside: id)
+    }
+
+    /// The element lies at least partly under the container `id` without being inside it.
+    func element(_ element: any XCUIElementSnapshot, isUnder id: String) -> Bool {
+        guard let container = containers[id], self.element(element, isOutside: id) else { return false }
+        let overlap = container.frame.intersection(element.frame)
+        return !overlap.isNull && overlap.width > 0.5 && overlap.height > 0.5
+    }
+}
+
+/// One issue as the handler sees it: its element read once, as a snapshot, the screen's
+/// containers, and the contrast of what's drawn in the element's frame, measured from its
+/// own screenshot only when an entry asks for it (one query more).
+@MainActor final class SeenIssue {
+    let issue: XCUIAccessibilityAuditIssue
+    let element: (any XCUIElementSnapshot)?
+    let layout: ScreenLayout
+    private var measuredYet = false
+    private(set) var measured: Contrast.Reading?
+
+    init(_ issue: XCUIAccessibilityAuditIssue, layout: ScreenLayout) {
+        self.issue = issue
+        self.element = try? issue.element?.snapshot()
+        self.layout = layout
+    }
+
+    /// Whether the element's frame lies wholly on the screen.
+    var onScreen: Bool {
+        guard let element else { return false }
+        return layout.screen.contains(element.frame)
+    }
+
+    /// Measured once, for an element wholly on the screen; nil otherwise.
+    func contrast() -> Contrast.Reading? {
+        if !measuredYet {
+            measuredYet = true
+            if onScreen, let live = issue.element {
+                measured = Contrast.reading(of: live.screenshot())
+            }
+        }
+        return measured
+    }
+}

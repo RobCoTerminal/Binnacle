@@ -60,6 +60,7 @@ struct SwitchBoard: View {
         }
         .background(alignment: .top) { cloth(light) }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("compass.board")
         .accessibilityAction(.escape) {
             if isOpen { settle(open: false, velocity: 0) }
         }
@@ -105,16 +106,20 @@ struct SwitchBoard: View {
         ZStack(alignment: .top) {
             Grabber()
                 .padding(.top, 6)
+            // Both are always laid out, the answer line setting the open
+            // band's height; the UI tests know them by their identifiers.
             LipRepeater()
                 .frame(height: lipHeight - 8)
                 .padding(.top, 8)
                 .padding(.horizontal, 20)
                 .opacity(1 - smoothstep(0.3, 0.5, openness))
+                .accessibilityIdentifier("board.lipWords")
             AnswerLine()
                 .padding(.top, 16)
                 .padding(.bottom, 7)
                 .padding(.horizontal, 20)
                 .opacity(smoothstep(0.5, 0.7, openness))
+                .accessibilityIdentifier("board.answer")
         }
         .frame(maxWidth: .infinity, minHeight: lipHeight, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
@@ -856,6 +861,7 @@ struct PassengerOrderCard: View {
         .background(alignment: .top) { cloth(light) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("passenger.order")
         .accessibilityAction(.escape) { model.answerPassengerOrder(accepted: false) }
         .onAppear { headlineFocused = true }
         .sheet(isPresented: $showTerms) {

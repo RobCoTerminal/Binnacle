@@ -22,10 +22,14 @@
 #   scripts/ui-tests.sh results
 #       Reads every ui-tests/*.xcresult with xcresulttool's commands from Xcode 16 on: the
 #       summary and the test list as JSON, every attachment (the screenshots and the audits'
-#       inventories), moved under their own names into <pass>-attachments/named/ (of the
-#       audit's identical per-issue App Screenshots, one a test is kept), and the measurements
-#       (the launch time) as CSV. A summary goes to the log and, in CI, to the run's page: per
-#       pass, what passed and failed, which tests ran out of time and which never ran.
+#       inventories), moved under their own names into <pass>-attachments/named/, and the
+#       measurements (the launch time) as CSV. XCTest's own attachments for each failed issue
+#       are thinned: its whole-screen App Screenshots are dropped where the test kept its own
+#       shot (one is kept where it didn't), its issue descriptions (the inventory has their
+#       words) are dropped, and its Element Screenshots are named <test>.issue-<n>.png, n
+#       counting the test's failed issues in the inventory's order. A summary goes to the log
+#       and, in CI, to the run's page: per pass, what passed and failed, which tests ran out of
+#       time and which never ran, and per audit the failures by type.
 #
 # Everything goes to ui-tests/. The per-test time allowance (120 s, with timeouts on; Apple rounds
 # it up to whole minutes; a test class can give its tests more), each pass's watchdog
@@ -138,7 +142,11 @@ run () { # <udid> <pass> <content-size> [xcodebuild options...]
   kill "$watchdog" 2>/dev/null
   wait "$watchdog" 2>/dev/null
   [ $sized = 0 ] || status=1
-  grep -iE "^Test case .* (passed|failed|skipped)|error:|\*\* TEST" "$OUT/$pass.log" | tail -100
+  # Each test's outcome, not each audit issue's line, so a pass with a hundred issues still
+  # lists every test here (run 50274972688's compass step lost its first three to a tail);
+  # the issues are in the audits' inventories.
+  grep -iE "^Test case .* (passed|failed|skipped)|\*\* TEST|^xcodebuild: error|^Testing failed" "$OUT/$pass.log" | tail -100
+  echo "$(grep -cE ": error: -\[" "$OUT/$pass.log") failure line(s) in $OUT/$pass.log"
   return $status
 }
 
@@ -260,11 +268,13 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
     named = os.path.join(folder, "named")
     os.makedirs(named, exist_ok=True)
     moved = dropped = 0
+    XCTEST_OWN = ("App Screenshot", "Element Screenshot", "Complete Issue Description")
     for test in entries:
-        # XCTest attaches the whole screen to each issue of an audit, the same picture each
-        # time (run 50236439048: 109 files, 13 pictures), so one a test is kept.
-        shot_kept = False
-        for a in (test.get("attachments") or []) if isinstance(test, dict) else []:
+        if not isinstance(test, dict):
+            continue
+        test_name = str(test.get("testIdentifier") or "").rpartition("/")[2].rstrip("()") or "test"
+        files = []
+        for a in test.get("attachments") or []:
             exported = a.get("exportedFileName")
             src = os.path.join(folder, str(exported))
             if not exported or not os.path.isfile(src):
@@ -277,17 +287,31 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
             ext = os.path.splitext(str(exported))[1]
             if ext and not name.endswith(ext):
                 name += ext
-            name = name.replace("/", "_")
-            if name.startswith("App Screenshot"):
-                if shot_kept:
+            files.append((src, name.replace("/", "_"), ext))
+        # The test's own shot (<screen>.<pass>.png) is the one to look at: XCTest's App
+        # Screenshot of each failed issue is the same screen moments later (run 50274972688:
+        # 17 of 25 kept matched to a level, the rest only by the card's last creep), 81 MB of
+        # the artifact's 207.
+        own_shot = any(e == ".png" and not n.startswith(XCTEST_OWN) for _, n, e in files)
+        shot_kept = False
+        issue = 0
+        for src, name, ext in files:
+            if name.startswith("Complete Issue Description"):
+                # One a failed issue, before its Element Screenshot (as run 50274972688's
+                # manifests have them), its words those of the issue's line in the inventory.
+                issue += 1
+                os.remove(src)
+                dropped += 1
+                continue
+            if name.startswith("Element Screenshot"):
+                name = f"{test_name}.issue-{issue}{ext}"
+            elif name.startswith("App Screenshot"):
+                if own_shot or shot_kept:
                     os.remove(src)
                     dropped += 1
                     continue
                 shot_kept = True
-                # Named for its test: "testArrival.App Screenshot.png".
-                test_name = str(test.get("testIdentifier") or "").rpartition("/")[2].rstrip("()")
-                if test_name:
-                    name = f"{test_name}.{name}"
+                name = f"{test_name}.{name}"
             dst, n = os.path.join(named, name), 1
             while os.path.exists(dst):
                 n += 1
@@ -295,16 +319,24 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
                 dst = os.path.join(named, f"{stem}-{n}{e}")
             shutil.move(src, dst)
             moved += 1
-    lines.append(f"- {folder}: {moved} attachments, under their own names in {named}; {dropped} repeated App Screenshots dropped")
-    # The audits' inventories (<screen>.<size>.audit.txt): issues failed and let through.
+    lines.append(f"- {folder}: {moved} attachments, under their own names in {named}; {dropped} of XCTest's per-issue App Screenshots and descriptions dropped")
+    # The audits' inventories (<screen>.<size>.audit.txt): issues failed, by type, and let
+    # through.
     clipped = 0
     for audit in sorted(glob.glob(os.path.join(named, "*.audit*"))):
         with open(audit, errors="replace") as f:
             rows = f.read().splitlines()[1:]
-        failed = sum(r.startswith("FAILED") for r in rows)
+        failed_rows = [r for r in rows if r.startswith("FAILED")]
         through = sum(r.startswith("let through") for r in rows)
-        clipped += sum(r.startswith("FAILED") and "| textClipped" in r for r in rows)
-        lines.append(f"  - {os.path.basename(audit)}: {failed} failed, {through} let through")
+        clipped += sum("| textClipped" in r for r in failed_rows)
+        kinds = {}
+        for r in failed_rows:
+            parts = r.split(" | ")
+            kind = parts[1] if len(parts) > 1 else "?"
+            kinds[kind] = kinds.get(kind, 0) + 1
+        bare = sum("| no element |" in r for r in failed_rows)
+        detail = f" ({', '.join(f'{k} {v}' for k, v in sorted(kinds.items()))}" + (f"; {bare} with no element" if bare else "") + ")" if failed_rows else ""
+        lines.append(f"  - {os.path.basename(audit)}: {len(failed_rows)} failed{detail}, {through} let through")
     # Clipped text fails loudly whatever the pass, as one line, so it can't be missed even
     # while the steps are report-only.
     if clipped:

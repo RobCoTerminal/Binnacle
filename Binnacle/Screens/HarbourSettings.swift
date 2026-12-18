@@ -115,6 +115,7 @@ private struct HarbourSettingsContent: View {
             Picker(HarbourText.callsign, selection: Binding(get: { harbour.callsignSetting }, set: { harbour.setCallsignSetting($0) })) {
                 ForEach(CallsignSetting.allCases, id: \.self) { Text(HarbourText.callsignSetting($0)).tag($0) }
             }
+            .formPicker()
             .listRowBackground(HarbourMenu.rowBackground)
             if harbour.callsignSetting != .off {
                 if let callsign = harbour.callsign {
@@ -135,6 +136,7 @@ private struct HarbourSettingsContent: View {
             Picker(HarbourText.seenBy, selection: Binding(get: { harbour.seenBy }, set: { harbour.setSeenBy($0) })) {
                 ForEach(SeenBy.allCases, id: \.self) { Text(HarbourText.seenBy($0)).tag($0) }
             }
+            .formPicker()
             .listRowBackground(HarbourMenu.rowBackground)
         } header: {
             HarbourMenu.header(HarbourText.harbour, demo: harbour.isDemo)
@@ -399,6 +401,7 @@ struct HarbourReportView: View {
                 Picker(HarbourText.reportAbout, selection: $category) {
                     ForEach(HarbourAPI.ReportCategory.allCases, id: \.self) { Text(HarbourText.reportCategory($0)).tag($0) }
                 }
+                .formPicker()
                 .listRowBackground(HarbourMenu.rowBackground)
             }
             Section {

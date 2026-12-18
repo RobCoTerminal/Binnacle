@@ -98,8 +98,13 @@ status_bar () {
   # date/time string" while taking "12:50" and "21:41". So try the time as
   # given, then as an ISO string with an offset, then in the 12-hour form the
   # simulator's clock shows anyway.
+  # The carrier's name is left empty, as the 17 Pro shows none and the SE's
+  # classic bar showed "Carrier" (run 50274972688); if simctl won't take that,
+  # the rest goes on without it.
   h12=$(( (10#${1%%:*} + 11) % 12 + 1 )):${1##*:}
   for t in "$1" "2026-12-11T$1:00+00:00" "$h12"; do
+    xcrun simctl status_bar "$UDID" override --time "$t" --operatorName '' \
+      --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 && return
     xcrun simctl status_bar "$UDID" override --time "$t" \
       --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 && return
   done

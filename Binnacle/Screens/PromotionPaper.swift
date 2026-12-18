@@ -44,7 +44,11 @@ struct PromotionPaper: View {
             Readout(KeepsakeCopy.serial(serial).uppercased(), fixedSize: serialSize, bold: true)
                 .typeface(.fixedCaps(size: serialSize))
                 .tracking(2)
-                .foregroundStyle(Palette.ink.opacity(0.62))
+                // Faint small print, but readable: at 0.62 it measured 3.7:1
+                // on the paper in the room's light (run 50274972688), under
+                // the 4.5:1 small text needs; 0.78 gives about 5:1 (Claude's
+                // default).
+                .foregroundStyle(Palette.ink.opacity(0.78))
                 .colorMultiply(level)
                 .padding(.top, 6)
             // Whatever room the words leave inside the paper's proportions is

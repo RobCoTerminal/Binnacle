@@ -87,22 +87,28 @@ extension XCTestCase {
     ///
     /// The handler reads each issue's element once, as a snapshot: each read of a property of
     /// an `XCUIElement` finds it in the app again, and in run 50236439048 the handler's eleven
-    /// reads an issue took 4 to 6 s. When an issue that failed has no element, the app's
-    /// element tree goes in `<screen>.<size>.tree`, so what was clipped can be looked for.
+    /// reads an issue took 4 to 6 s (in run 50274972688, with one, a median 0.04 to 0.39 s).
+    /// Before the audit, one snapshot of the whole app says where the join card, the passenger
+    /// order and the board are, and what's in them (`ScreenLayout`). When an issue that failed
+    /// has no element, the app's element tree goes in `<screen>.<size>.tree`, so what was
+    /// clipped can be looked for.
     @MainActor private func audit(_ app: XCUIApplication, for audits: XCUIAccessibilityAuditType, screen: String, named name: String) {
         let log = AuditLog(name: name)
+        let layout = ScreenLayout(app, containers: KnownIssues.containers)
+        let containers = layout.containers.keys.sorted()
+        log.note("containers on the screen: \(containers.isEmpty ? "none" : containers.joined(separator: ", ")); the screen \(layout.screen)")
         do {
             try app.performAccessibilityAudit(for: audits) { issue in
-                let element = try? issue.element?.snapshot()
-                let known = KnownIssues.match(issue, element: element, on: screen)
-                log.record(issue, element: element, known: known)
+                let seen = SeenIssue(issue, layout: layout)
+                let known = KnownIssues.match(seen, on: screen)
+                log.record(seen, known: known)
                 return known != nil
             }
         } catch {
             // Seen on Apple's forums as "Audit failed to complete in time" (code -56).
             XCTFail("\(name): the audit couldn't finish: \(error)")
         }
-        let attachment = XCTAttachment(string: log.text(heading: "\(name): \(log.count) issue(s) from \(AuditLog.names(audits))"))
+        let attachment = XCTAttachment(string: log.text(heading: "\(name): \(log.count) issue(s) from \(AuditLog.names(audits)); \(log.failedWithoutElementCount) failed with no element"))
         attachment.name = "\(name).audit"
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -119,21 +125,31 @@ extension XCTestCase {
 @MainActor final class AuditLog {
     private let name: String
     private var lines: [String] = []
-    private(set) var failedWithoutElement = false
+    private var notes: [String] = []
+    private(set) var failedWithoutElementCount = 0
+    var failedWithoutElement: Bool { failedWithoutElementCount > 0 }
     var count: Int { lines.count }
 
     init(name: String) { self.name = name }
 
-    func record(_ issue: XCUIAccessibilityAuditIssue, element: (any XCUIElementSnapshot)?, known: KnownIssue?) {
-        let found = element.map {
+    /// A line about the audit itself, in the log and under the heading.
+    func note(_ text: String) {
+        notes.append("note: \(text)")
+        print("audit \(name): note: \(text)")
+    }
+
+    func record(_ seen: SeenIssue, known: KnownIssue?) {
+        let issue = seen.issue
+        let found = seen.element.map {
             "\(Self.name($0.elementType)) id \"\($0.identifier)\" label \"\($0.label)\" frame \($0.frame)\($0.isEnabled ? "" : " disabled")"
         }
-        if known == nil && found == nil { failedWithoutElement = true }
+        if known == nil && found == nil { failedWithoutElementCount += 1 }
         let line = [
             known == nil ? "FAILED" : "let through",
             Self.names(issue.auditType),
             issue.compactDescription,
             found ?? "no element",
+            seen.measured.map { "measured \($0.text)" } ?? "",
             issue.detailedDescription,
             known.map { "why: \($0.why)" } ?? "",
         ].filter { !$0.isEmpty }.joined(separator: " | ")
@@ -143,7 +159,7 @@ extension XCTestCase {
     }
 
     func text(heading: String) -> String {
-        ([heading] + lines).joined(separator: "\n")
+        ([heading] + notes + lines).joined(separator: "\n")
     }
 
     nonisolated static func names(_ types: XCUIAccessibilityAuditType) -> String {

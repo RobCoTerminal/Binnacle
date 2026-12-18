@@ -49,6 +49,7 @@ struct SettingsView: View {
                     Picker("Charts from", selection: $source) {
                         ForEach(PlacesSource.allCases) { Text($0.label).tag($0) }
                     }
+                    .formPicker()
                     .listRowBackground(rowBackground)
                     if source == .googlePlaces {
                         SecureField("Google Places API key", text: $apiKey)

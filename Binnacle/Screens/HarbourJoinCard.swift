@@ -72,6 +72,7 @@ struct HarbourJoinCard: View {
         .background(alignment: .top) { HarbourCardCloth(light: light) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("harbour.joinCard")
         .accessibilityAction(.escape) { harbour.joinCardUp = false }
         .onAppear { headlineFocused = true }
         .sheet(isPresented: $showTerms) {

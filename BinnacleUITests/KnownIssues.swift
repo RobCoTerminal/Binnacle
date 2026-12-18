@@ -9,6 +9,7 @@ import XCTest
 /// sizes, stays a plain pass or fail. Each run's `<screen>.<size>.audit` attachments list
 /// every issue raised, so an entry can be added, narrowed or dropped from what a run shows.
 struct KnownIssue: Sendable {
+    /// The audit types it answers (one, or a few).
     let audit: XCUIAccessibilityAuditType
     /// nil: any element type.
     let elementType: XCUIElement.ElementType?
@@ -21,26 +22,57 @@ struct KnownIssue: Sendable {
         case label(Set<String>)
         case labelPrefix(String)
         case identifier(String)
-        /// Small caps (`CapsLabel`): a label with a letter in it, all in capitals, for an issue
-        /// that says the text sizes are partly supported (it grows, then stops).
+        /// One of these identifiers on an element with no label and nothing in it.
+        case unlabelled(Set<String>)
+        /// One of these identifiers, for an issue that says the text sizes are partly
+        /// supported (it grows, then fits its room).
+        case partlyScaled(Set<String>)
+        /// Small caps (`CapsLabel`, or the paper's fixed-face caps): a label with a letter in
+        /// it, all in capitals, for an issue that says the text sizes are partly supported (it
+        /// grows, then stops).
         case capsPartlyScaled
         /// One of these labels on a button in a sheet's navigation bar (its frame ends within
         /// the top 150 pt).
         case barButton(Set<String>)
         /// A control shown disabled.
         case disabled
+        /// Inside the container with this identifier (`ScreenLayout`), for an issue that says
+        /// the text sizes are partly supported.
+        case insidePartlyScaled(String)
+        /// Inside the container with this identifier, whatever the issue says.
+        case inside(String)
+        /// The container with this identifier is up, and the element isn't in it.
+        case outside(String)
+        /// Under the container with this identifier, and not in it.
+        case under(String)
+        /// Its frame runs past the screen's edge.
+        case pastScreenEdge
+        /// What's drawn in its frame measures at least this contrast (`Contrast`).
+        case measured(atLeast: Double)
 
-        @MainActor func matches(_ element: any XCUIElementSnapshot, description: String) -> Bool {
+        @MainActor func matches(_ seen: SeenIssue, _ element: any XCUIElementSnapshot) -> Bool {
+            let description = seen.issue.compactDescription
+            let partly = description.localizedCaseInsensitiveContains("partially")
             switch self {
-            case .label(let labels): labels.contains(element.label)
-            case .labelPrefix(let prefix): element.label.hasPrefix(prefix)
-            case .identifier(let id): element.identifier == id
+            case .label(let labels): return labels.contains(element.label)
+            case .labelPrefix(let prefix): return element.label.hasPrefix(prefix)
+            case .identifier(let id): return element.identifier == id
+            case .unlabelled(let ids):
+                return ids.contains(element.identifier) && element.label.isEmpty && element.children.isEmpty
+            case .partlyScaled(let ids): return partly && ids.contains(element.identifier)
             case .capsPartlyScaled:
-                element.label.contains(where: \.isLetter)
+                return element.label.contains(where: \.isLetter)
                     && element.label == element.label.uppercased()
-                    && description.localizedCaseInsensitiveContains("partially")
-            case .barButton(let labels): labels.contains(element.label) && element.frame.maxY <= 150
-            case .disabled: !element.isEnabled
+                    && partly
+            case .barButton(let labels): return labels.contains(element.label) && element.frame.maxY <= 150
+            case .disabled: return !element.isEnabled
+            case .insidePartlyScaled(let id): return partly && seen.layout.element(element, isInside: id)
+            case .inside(let id): return seen.layout.element(element, isInside: id)
+            case .outside(let id): return seen.layout.element(element, isOutside: id)
+            case .under(let id): return seen.layout.element(element, isUnder: id)
+            // Only where the screen was read: with no snapshot, nothing is past its edge.
+            case .pastScreenEdge: return !seen.layout.screen.isEmpty && !seen.onScreen
+            case .measured(let least): return (seen.contrast()?.ratio ?? 0) >= least
             }
         }
     }
@@ -53,8 +85,16 @@ enum KnownIssues {
         "compass", "compass-by-day", "arrival", "switches", "passenger",
         "harbour-compass", "harbour-arrival", "riding-light", "harbour-join",
     ]
+    /// Of those, the screens where the board is shut, and where it's open.
+    static let shutBoard: Set<String> = compassScreens.subtracting(openBoard)
+    static let openBoard: Set<String> = ["switches", "passenger"]
 
-    /// Claude's defaults, each with its reason.
+    /// The containers `ScreenLayout` looks for: the app's elements with these identifiers.
+    static let containers: Set<String> = ["harbour.joinCard", "passenger.order", "compass.board", "plate.harbour"]
+
+    /// Claude's defaults, each with its reason. The first that matches lets the issue
+    /// through; the contrast measured from the element's own pixels is last, as it costs a
+    /// query.
     static let all: [KnownIssue] = [
         // Dynamic Type: words or marks that stop growing by design, where the Large Content
         // Viewer or the room they have takes over. Matched by label on the named screens.
@@ -84,23 +124,53 @@ enum KnownIssues {
         KnownIssue(audit: .dynamicType, elementType: .button, match: .label(["Done"]), screens: ["keepsake", "rendezvous"],
                    why: "The share sheets' Done, in the title's face, stops growing at xxLarge with the title beside it. KeepsakeSheet.swift, SheetDoneButton."),
         KnownIssue(audit: .dynamicType, elementType: .staticText, match: .capsPartlyScaled, screens: nil,
-                   why: "Small caps grow with the text to AX1 and stop there, so a line of secondary caps can't crowd out what it labels. Theme.swift, CapsLabel."),
+                   why: "Small caps grow with the text to AX1 and stop there, so a line of secondary caps can't crowd out what it labels (Theme.swift, CapsLabel); the promotion paper's caps, its kind and serial in the paper's fixed face, grow to AX2, where the whole paper stops (PromotionPaper.swift)."),
         KnownIssue(audit: .dynamicType, elementType: .staticText, match: .label(Set(ranks)), screens: compassScreens,
                    why: "The rank inside the header's logbook button grows no further than AX1 and shrinks to fit; the Large Content Viewer shows it whole. CompassScreen.swift, the header's buttons."),
         KnownIssue(audit: .dynamicType, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
                    why: "A sheet's Done, Cancel or Save in its navigation bar: the system's toolbar button, which stops growing as the bar's title does, with the Large Content Viewer. SettingsView.swift, HarbourSheet.swift, HarbourSettings.swift, BringAboardView.swift, KeepsakeSheet.swift."),
+
+        // Dynamic Type: words that grow, then fit their room. Matched by the app's identifiers.
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .partlyScaled(["plate.title", "plate.row"]), screens: compassScreens,
+                   why: "The plate's title and small row grow with the text within their lines, shrinking to fit only when they must, as the plate's room is fixed: the title 28.7 pt tall at the default size, 31.7 at AX3 and 39.7 at AX5 in run 50274972688's trees. CompassScreen.swift, titleLayers and smallRow."),
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .inside("plate.harbour"), screens: compassScreens,
+                   why: "The plate's harbour row: its caps grow with the text (10.7 pt tall at the default size, 27.3 at AX5 in run 50274972688's trees) and shrink as one to fit the row, and VoiceOver reads the row's own label. CompassScreen.swift, the harbour row."),
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .insidePartlyScaled("harbour.joinCard"), screens: ["harbour-join"],
+                   why: "The join card's words grow with the text (the lede 52 pt tall at the default size, 212 at AX3 and 336 at AX5 in run 50274972688's trees); where they don't fit, the facts or the whole card scroll. HarbourJoinCard.swift, ViewThatFits."),
+        KnownIssue(audit: .dynamicType, elementType: nil, match: .insidePartlyScaled("passenger.order"), screens: ["passenger"],
+                   why: "The passenger order's words grow with the text; where they don't fit, the order scrolls (accessibility-xl/passenger). SwitchBoard.swift, the order card's ViewThatFits."),
+
+        // Contrast on what the system draws, or what is dimmed or covered on purpose.
         KnownIssue(audit: .contrast, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
                    why: "The same bar buttons on the system's glass: light words on a dark bar measured about 10.5:1 against the glass (11.7:1 against its darkest pixels) in run 50236439048's element screenshots, so the audit's sample is taken to be the glass's. The system draws them."),
         KnownIssue(audit: .contrast, elementType: nil, match: .disabled, screens: nil,
                    why: "A control shown disabled is dimmed on purpose; contrast rules leave inactive controls out (WCAG 2.2, 1.4.3)."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .outside("harbour.joinCard"), screens: ["harbour-join"],
+                   why: "Under the join card or the shade behind it: the card is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. HarbourJoinCard.swift, HarbourJoinShade."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .outside("passenger.order"), screens: ["passenger"],
+                   why: "Under the passenger order or the shade behind it: the order is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. SwitchBoard.swift, PassengerOrderShade."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .under("compass.board"), screens: openBoard,
+                   why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. CompassScreen.swift."),
+        // Contrast on words laid out at opacity 0 and hidden from VoiceOver, still elements
+        // to XCTest (run 50274972688's trees list them).
+        KnownIssue(audit: .contrast, elementType: nil, match: .identifier("board.answer"), screens: shutBoard,
+                   why: "The board's answer line, laid out in the shut lip at opacity 0 (it sets the open band's height) and hidden from VoiceOver, which reads the band's own label. SwitchBoard.swift, band."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .identifier("board.lipWords"), screens: openBoard,
+                   why: "The lip's words, laid out in the open band at opacity 0 and hidden from VoiceOver, which reads the band's own label. SwitchBoard.swift, band."),
+        KnownIssue(audit: .contrast, elementType: .staticText, match: .label(Set(ranks + ["LOGBOOK"])), screens: ["riding-light"],
+                   why: "In the riding light's stand view the header's buttons are put away: at opacity 0, hidden from VoiceOver and untouchable. CompassScreen.swift, header."),
 
-        // The dial: one element (`compass.dial`, the only accessibility identifier the app
-        // has, added for these two) whose label speaks the heading and the pub. Both are
-        // judgment calls and easy to drop.
-        KnownIssue(audit: .elementDetection, elementType: nil, match: .identifier("compass.dial"), screens: compassScreens,
-                   why: "The card's figures and the bezel's engraving are drawn in Metal as part of the instrument; the dial's label speaks what they show. CompassScreen.swift, CompassDial."),
-        KnownIssue(audit: .contrast, elementType: nil, match: .identifier("compass.dial"), screens: compassScreens,
-                   why: "The dial is a lit, specular Metal surface that follows the sky and the tilt; its legibility is judged from the screenshots against design/preview-compass.png. CompassScreen.swift, CompassDial."),
+        // Nodes with nothing to say, hidden from VoiceOver or empty.
+        KnownIssue(audit: [.hitRegion, .sufficientElementDescription], elementType: nil, match: .unlabelled(["plate.mark"]), screens: compassScreens,
+                   why: "The plate's mark before its small row (the passage's boots or ship, or the pint): hidden from VoiceOver, which reads the passage from the compass, and no control. CompassScreen.swift, PlateGlyph."),
+        KnownIssue(audit: .sufficientElementDescription, elementType: nil, match: .unlabelled(["compass.arrivalRoom"]), screens: compassScreens,
+                   why: "The arrival room with no arrival in it: an empty node between the plate and the board, with nothing to describe. CompassScreen.swift, arrivalArea."),
+
+        // Contrast judged on the pixels themselves.
+        KnownIssue(audit: .contrast, elementType: nil, match: .pastScreenEdge, screens: nil,
+                   why: "Its frame runs past the screen's edge, as scrolling content's does (onboarding's location note), so part of what the audit samples isn't on the screen; the shots show what is."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .measured(atLeast: 4.5), screens: nil,
+                   why: "What's drawn in its frame measures 4.5:1 or more in its own screenshot (WCAG 2.2's bar for small text, 1.4.3, AA), where the audit, which doesn't say how it samples, judged it short; the measurement is on this line. Claude's default bar: 7:1 (AAA) is the stricter one. Contrast.swift."),
     ]
 
     /// The ranks the header can show (BinnacleCore's `RankLadder`; the demo's is Petty Officer).
@@ -115,16 +185,16 @@ enum KnownIssues {
                    why: "A menu's title stops growing at xxLarge, as the system's title does. Theme.swift, TypesetTitle.")
     }
 
-    /// The entry that lets `issue` through on `screen`, or nil. An issue with no element, or
+    /// The entry that lets the issue through on `screen`, or nil. An issue with no element, or
     /// whose element is gone, matches nothing.
-    @MainActor static func match(_ issue: XCUIAccessibilityAuditIssue, element: (any XCUIElementSnapshot)?, on screen: String) -> KnownIssue? {
-        guard let element else { return nil }
-        let description = issue.compactDescription
+    @MainActor static func match(_ seen: SeenIssue, on screen: String) -> KnownIssue? {
+        guard let element = seen.element else { return nil }
+        let type = seen.issue.auditType
         return all.first { known in
-            known.audit == issue.auditType
+            known.audit.contains(type)
                 && (known.screens?.contains(screen) ?? true)
                 && (known.elementType == nil || known.elementType == element.elementType)
-                && known.match.matches(element, description: description)
+                && known.match.matches(seen, element)
         }
     }
 }

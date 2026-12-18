@@ -39,6 +39,28 @@ extension CGPoint {
 public final class CGImage: Hashable, @unchecked Sendable {
     public static func == (a: CGImage, b: CGImage) -> Bool { a === b }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    // --- Added for the UI tests' measured contrast (18 Dec 2026). ---
+    // coregraphics/cgimage/width, height: `var width: Int { get }`, `var height: Int { get }`
+    public var width: Int { 0 }
+    public var height: Int { 0 }
+}
+// coregraphics/cgcolorspace: `class CGColorSpace` (a Core Foundation type, Sendable), and
+// coregraphics/cgcolorspacecreatedevicergb(): `func CGColorSpaceCreateDeviceRGB() -> CGColorSpace`
+public final class CGColorSpace: @unchecked Sendable {}
+public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { CGColorSpace() }
+// coregraphics/cgimagealphainfo: `enum CGImageAlphaInfo: UInt32` (none 0, premultipliedLast 1,
+// premultipliedFirst 2, last 3, first 4, noneSkipLast 5, noneSkipFirst 6, alphaOnly 7)
+public enum CGImageAlphaInfo: UInt32, @unchecked Sendable {
+    case none = 0, premultipliedLast, premultipliedFirst, last, first, noneSkipLast, noneSkipFirst, alphaOnly
+}
+// coregraphics/cgcontext: `class CGContext`;
+// init(data:width:height:bitsPerComponent:bytesPerRow:space:bitmapInfo:):
+// `init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int,
+//  bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32)`;
+// draw(_:in:byTiling:): `func draw(_ image: CGImage, in rect: CGRect, byTiling: Bool = false)`
+public final class CGContext {
+    public init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) { return nil }
+    public func draw(_ image: CGImage, in rect: CGRect, byTiling: Bool = false) {}
 }
 public enum CGLineCap: Int32, @unchecked Sendable { case butt = 0, round = 1, square = 2 }
 public enum CGLineJoin: Int32, @unchecked Sendable { case miter = 0, round = 1, bevel = 2 }

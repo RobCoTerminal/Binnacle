@@ -68,6 +68,10 @@ open class UIImage: NSObject, @unchecked Sendable {
 extension UIImage {
     public func pngData() -> Data? { nil }
 }
+// uikit/uiimage/cgimage: `var cgImage: CGImage? { get }` (iOS 2)
+extension UIImage {
+    public var cgImage: CGImage? { nil }
+}
 
 // uikit/uicolor
 open class UIColor: NSObject, @unchecked Sendable {}

@@ -255,6 +255,7 @@ struct PinView: View, Equatable {
                             ZStack {
                                 PinMetal(style: style).fill(style: FillStyle(eoFill: true))
                                 PinEmblemMetal(style: style).fill()
+                                PinCloisonMetal(style: style).fill()
                             }
                         }
                         .opacity(Self.studioGrain)
@@ -292,6 +293,20 @@ private struct PinEmblemMetal: Shape {
 
     func path(in rect: CGRect) -> Path {
         style.emblem.path(in: Strike.emblemBox(style, in: rect))
+    }
+}
+
+/// The raised gilt line inside a struck pin's field, as wide as `Strike.pin`
+/// strokes it: metal, so grained with the rim and the emblem (it was left
+/// smooth with the enamel in run 50274972688).
+private struct PinCloisonMetal: Shape {
+    let style: PinStyle
+
+    func path(in rect: CGRect) -> Path {
+        guard let cloison = Strike.cloison(style, in: rect) else { return Path() }
+        return cloison.line
+            .strokedPath(StrokeStyle(lineWidth: cloison.width + 2 * cloison.offset))
+            .intersection(Strike.field(style, in: rect))
     }
 }
 
@@ -457,6 +472,15 @@ enum Strike {
     /// The pin's enamel field: the star's disc in its medallion, or the
     /// outline inset 0.085 of the width.
     /// The square the emblem is struck in: `PinStyle.emblemBox` on the pin's centre.
+    /// The raised gilt line inside a struck pin's field: its path, the width of each of its
+    /// two strokes (the dark and the lit), and how far each is offset from the path. nil on
+    /// the star, which has none, and where the pin is drawn under 40 pt, too small for it.
+    static func cloison(_ style: PinStyle, in rect: CGRect) -> (line: Path, width: CGFloat, offset: CGFloat)? {
+        let s = rect.width
+        guard style.form != .star, s >= 40 else { return nil }
+        return (style.outline(in: rect.insetBy(dx: 0.13 * s, dy: 0.13 * s)), max(0.5, 0.011 * s), 0.003 * s)
+    }
+
     static func emblemBox(_ style: PinStyle, in rect: CGRect) -> CGRect {
         let place = style.emblemBox
         let side = place.size * rect.width
@@ -506,12 +530,13 @@ enum Strike {
             recess(field, unit: s, depth: Relief.Pin.cell, hairline: Palette.brassLight.opacity(0.35), light: light, context: context)
             if detailed {
                 // A raised gilt line inside the field: dark away from the light, lit toward it.
-                let cloison = style.outline(in: rect.insetBy(dx: 0.13 * s, dy: 0.13 * s))
-                let t = light.toward, n = 0.003 * s, w = max(0.5, 0.011 * s)
-                var line = context
-                line.clip(to: field)
-                line.stroke(cloison.offsetBy(dx: -t.dx * n, dy: -t.dy * n), with: .color(.black.opacity(0.45)), lineWidth: w)
-                line.stroke(cloison.offsetBy(dx: t.dx * n, dy: t.dy * n), with: .color(Color(hex: Gilt.shine).opacity(0.85)), lineWidth: w)
+                if let cloison = Self.cloison(style, in: rect) {
+                    let t = light.toward, n = cloison.offset, w = cloison.width
+                    var line = context
+                    line.clip(to: field)
+                    line.stroke(cloison.line.offsetBy(dx: -t.dx * n, dy: -t.dy * n), with: .color(.black.opacity(0.45)), lineWidth: w)
+                    line.stroke(cloison.line.offsetBy(dx: t.dx * n, dy: t.dy * n), with: .color(Color(hex: Gilt.shine).opacity(0.85)), lineWidth: w)
+                }
                 gloss(field, in: enamel, light: light, context: context)
             }
         }

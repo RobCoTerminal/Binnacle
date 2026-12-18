@@ -673,6 +673,26 @@ extension View {
     func typeface(_ role: TypeRole) -> some View { modifier(Typeface(role: role)) }
     /// A menu's title in the pairing's heading face, beside `navigationTitle`. Nothing for `now`.
     func typesetTitle(_ title: String) -> some View { modifier(TypesetTitle(title: title)) }
+    /// A picker in a Settings form: the system's menu, but at the accessibility sizes a row
+    /// that opens a page of its own (`FormPicker`).
+    func formPicker() -> some View { modifier(FormPicker()) }
+}
+
+/// A form's picker shows its value beside its label in the menu style, on one line, and at
+/// AX5 that line cut "New each night" to "New...night" (harbour settings, run 50274972688).
+/// At the accessibility sizes the picker is a row that opens a page of its own, where the
+/// value and the choices have the width to wrap; below them it stays the menu. Every such
+/// picker sits in a navigation stack. Claude's default.
+private struct FormPicker: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content.pickerStyle(.navigationLink)
+        } else {
+            content.pickerStyle(.menu)
+        }
+    }
 }
 
 // MARK: - Surfaces

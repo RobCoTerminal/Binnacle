@@ -12,6 +12,8 @@
 // XCTestCase, XCTAttachment and XCUIAccessibilityAuditIssue are not. Raw values Apple doesn't
 // document are placeholders.
 @_exported import Foundation
+// For XCUIScreenshot's `image`, a UIImage.
+import UIKit
 
 // MARK: XCTest
 
@@ -94,8 +96,10 @@ public func XCTFail(_ message: String = "", file: StaticString = #filePath, line
     func screenshot() -> XCUIScreenshot
 }
 
+// xcuiautomation/xcuiscreenshot: `var pngRepresentation: Data { get }`, `var image: UIImage { get }`
 @MainActor open class XCUIScreenshot: NSObject {
     open var pngRepresentation: Data { Data() }
+    open var image: UIImage { UIImage() }
 }
 
 // xcuiautomation/xcuiscreen: `@MainActor class XCUIScreen`, `class var main: XCUIScreen { get }`
