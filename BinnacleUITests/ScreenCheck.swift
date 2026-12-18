@@ -90,8 +90,8 @@ extension XCTestCase {
     /// reads an issue took 4 to 6 s (in run 50274972688, with one, a median 0.04 to 0.39 s).
     /// Before the audit, one snapshot of the whole app says where the join card, the passenger
     /// order and the board are, and what's in them (`ScreenLayout`), unless no entry answers
-    /// the audits run (the accessibility sizes audit clipped text alone), where it would only
-    /// cost time. When an issue that failed
+    /// the audits run (the accessibility sizes audit clipped text alone), where only the
+    /// screen's frame is read. When an issue that failed
     /// has no element, the app's element tree goes in `<screen>.<size>.tree`, so what was
     /// clipped can be looked for.
     @MainActor private func audit(_ app: XCUIApplication, for audits: XCUIAccessibilityAuditType, screen: String, named name: String) {
@@ -102,8 +102,8 @@ extension XCTestCase {
             let containers = layout.containers.keys.sorted()
             log.note("containers on the screen: \(containers.isEmpty ? "none" : containers.joined(separator: ", ")); the screen \(layout.screen)")
         } else {
-            layout = .unread
-            log.note("no entry answers \(AuditLog.names(audits)), so the screen wasn't read first")
+            layout = .unread(screen: app.frame)
+            log.note("no entry answers \(AuditLog.names(audits)), so the screen's elements weren't read first; the screen \(layout.screen)")
         }
         do {
             try app.performAccessibilityAudit(for: audits) { issue in

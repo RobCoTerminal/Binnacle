@@ -170,10 +170,12 @@ public struct CardMetrics: Sendable {
     /// the pointer +18° on it, so the needle stands straight up under the
     /// bezel's own lubber mark, where the bearing line comes down from the
     /// pub's name. The crystal's glint is fixed to the card's light, at about
-    /// -40° and half the radius: at -40° the card's N sat 24 px from it and
-    /// read washed pink (run 50274972688), and turning the card +40° would
-    /// have put the W there. At -18° the N is 64 px clear and every other
-    /// letter further. Claude's default.
+    /// -39° and 0.6 of the bezel's radius (measured in run 50366107284): at
+    /// -40° the card's N sat 24 px from it and read washed pink (run
+    /// 50274972688), and turning the card +40° would have put the W there.
+    /// At -18° the N is about 61 px clear, centre to the glint's peak (the
+    /// Story, run 50366107284), and every other letter further. Claude's
+    /// default.
     public let rendezvousPose = (card: -18.0, pointer: 18.0)
 
     // The Rendezvous.

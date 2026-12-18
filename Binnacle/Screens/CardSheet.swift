@@ -159,9 +159,9 @@ struct CardFaces: CardMeasure {
     /// The first and last letters' side bearings differ, and a tracked line's
     /// frame runs on past its ink by the tracking, so the plan measures ink
     /// (`ink(_:_:)`) and the line is placed by its ink too: the ink as it's
-    /// drawn (`drawnInk`). Placed by CoreText's glyph-path bounds, 62 of 169
-    /// lines still sat more than half a pixel left of the axis in run
-    /// 50366107284 (down to 1.56 px, "Café de Kade").
+    /// drawn (`drawnInk`). Placed by CoreText's glyph-path bounds, 62 to 65
+    /// of 169 line measurements still sat more than half a pixel left of the
+    /// axis in run 50366107284 (eight at −0.50; down to 1.56 px, "Café de Kade").
     static func placement(_ text: String, _ style: CardStyle, centre x: CGFloat, axis: CGFloat, scale: CGFloat)
         -> (frame: CGFloat, offset: CGFloat) {
         guard !text.isEmpty else { return (0, x - axis) }
@@ -191,9 +191,12 @@ struct CardFaces: CardMeasure {
     /// points (inference), which run 2 px past the curve of Suffix's "e" at
     /// the cards' 40 pt. This model, run on the real fonts with HarfBuzz,
     /// gave 117 of that run's line centres to 0.06 px (sd; at most 0.18) and,
-    /// with the start chosen by it, leaves 6 of them more than half a pixel
-    /// out, by 0.53 at most, against 33. Whole-pixel starts can't do better
-    /// than half a pixel. nil if no glyph has an outline.
+    /// with the start chosen by it, leaves 2 to 6 of them more than half a
+    /// pixel out (four sit on a tie at exactly half a pixel), by 0.53 at
+    /// most, against 33. Whole-pixel starts can't do better than half a
+    /// pixel. A glyph drawn with no outline, such as a colour emoji's bitmap
+    /// in a pub's name, counts by the font's own box for it. nil if no glyph
+    /// has either.
     private static func drawnInk(_ line: CTLine, pixel: CGFloat) -> (minX: CGFloat, maxX: CGFloat)? {
         var low = CGFloat.infinity, high = -CGFloat.infinity
         let runs = CTLineGetGlyphRuns(line) as! [CTRun]
@@ -206,8 +209,12 @@ struct CardFaces: CardMeasure {
             CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &glyphs)
             CTRunGetPositions(run, CFRange(location: 0, length: 0), &origins)
             for (glyph, origin) in zip(glyphs, origins) {
-                guard let outline = CTFontCreatePathForGlyph(font, glyph, nil) else { continue }
-                let box = outline.boundingBoxOfPath
+                var box = CTFontCreatePathForGlyph(font, glyph, nil)?.boundingBoxOfPath ?? .null
+                if box.isNull || box.width <= 0 {
+                    var one = glyph
+                    box = CTFontGetBoundingRectsForGlyphs(font, .default, &one, nil, 1)
+                }
+                // A space has neither.
                 guard !box.isNull, box.width > 0 else { continue }
                 // A thousandth of a pixel for float noise at a whole pixel.
                 let x = (origin.x / pixel + 0.001).rounded(.down) * pixel

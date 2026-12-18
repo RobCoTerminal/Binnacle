@@ -96,3 +96,12 @@ public func CTRunGetAttributes(_ run: CTRun) -> NSDictionary { [:] }
 public func CTFontCreatePathForGlyph(_ font: CTFont, _ glyph: CGGlyph, _ matrix: UnsafePointer<CGAffineTransform>?) -> CGPath? { nil }
 // coretext/kctfontattributename: `let kCTFontAttributeName: CFString` (NSString here, as above).
 nonisolated(unsafe) public let kCTFontAttributeName: NSString = "NSFont"
+// coretext/ctfontorientation: `enum CTFontOrientation` (raw type UInt32); `case default`, the
+// font's native orientation, 0; horizontal 1, vertical 2.
+public enum CTFontOrientation: UInt32, @unchecked Sendable {
+    case `default` = 0, horizontal = 1, vertical = 2
+}
+// coretext/ctfontgetboundingrectsforglyphs(_:_:_:_:_:): `func CTFontGetBoundingRectsForGlyphs(
+//   _ font: CTFont, _ orientation: CTFontOrientation, _ glyphs: UnsafePointer<CGGlyph>,
+//   _ boundingRects: UnsafeMutablePointer<CGRect>?, _ count: CFIndex) -> CGRect`
+public func CTFontGetBoundingRectsForGlyphs(_ font: CTFont, _ orientation: CTFontOrientation, _ glyphs: UnsafePointer<CGGlyph>, _ boundingRects: UnsafeMutablePointer<CGRect>?, _ count: CFIndex) -> CGRect { .null }

@@ -203,7 +203,7 @@ enum KnownIssues {
     }
 
     /// Whether any entry answers one of `audits`. None answers clipped text, so the
-    /// accessibility sizes' passes, which audit only that, don't read the screen first.
+    /// accessibility sizes' passes, which audit only that, read only the screen's frame first.
     static func answer(_ audits: XCUIAccessibilityAuditType) -> Bool {
         all.contains { !$0.audit.intersection(audits).isEmpty }
     }

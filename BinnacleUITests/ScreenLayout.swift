@@ -47,7 +47,7 @@ struct ElementKey: Hashable, Sendable {
 
     init(_ app: XCUIApplication, containers identifiers: Set<String>) {
         guard let root = try? app.snapshot() else {
-            self = .unread
+            self = .unread()
             return
         }
         var found: [String: Container] = [:]
@@ -76,9 +76,13 @@ struct ElementKey: Hashable, Sendable {
         self.bars = bars
     }
 
-    /// The screen not read: no containers and no elements, so nothing matches by where it is.
-    /// For audits no entry answers (`KnownIssues.answer(_:)`), and where the snapshot fails.
-    static let unread = ScreenLayout(screen: .zero, containers: [:], elements: [], bars: [])
+    /// The screen's elements not read: no containers and no elements, so nothing matches by
+    /// where it is, but the screen's frame where it's given (one query), so a cut element's
+    /// line still says how much of it is on the screen. For audits no entry answers
+    /// (`KnownIssues.answer(_:)`), and, with no frame, where the snapshot fails.
+    static func unread(screen: CGRect = .zero) -> ScreenLayout {
+        ScreenLayout(screen: screen, containers: [:], elements: [], bars: [])
+    }
 
     private static func container(_ node: any XCUIElementSnapshot) -> Container {
         var keys: Set<ElementKey> = []
@@ -116,10 +120,10 @@ struct ElementKey: Hashable, Sendable {
     /// its own words. XCTest audits the words inside an element that keeps them to itself (a
     /// switch with its children ignored) one by one, and those words aren't in the snapshot,
     /// so they read as outside it: on switches in run 50366107284 the selected options PUB
-    /// and ON FOOT were let through as under the board. A word that isn't in the snapshot and
-    /// lies within one of the container's members with nothing in it is taken to be that
-    /// member's. What the board covers of the plate is in the snapshot (the plate row's words
-    /// matched as inside it there).
+    /// and ON FOOT, and the lip's words in the band, were let through as under the board. A
+    /// word that isn't in the snapshot and lies within one of the container's members with
+    /// nothing in it is taken to be that member's. What the board covers of the plate is in
+    /// the snapshot (the plate row's words matched as inside it there).
     func element(_ element: any XCUIElementSnapshot, isUnder id: String) -> Bool {
         guard let container = containers[id], self.element(element, isOutside: id) else { return false }
         let frame = element.frame

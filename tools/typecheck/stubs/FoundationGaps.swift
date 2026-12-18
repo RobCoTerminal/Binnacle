@@ -117,9 +117,9 @@ public struct CFRange: Sendable {
 // `typealias CGFontIndex = UInt16`.
 public typealias CGFontIndex = UInt16
 public typealias CGGlyph = CGFontIndex
-// coregraphics/cgpath: `class CGPath` (a Core Foundation type, Sendable);
-// coregraphics/cgpath/boundingboxofpath: `var boundingBoxOfPath: CGRect { get }`, the
-// smallest rectangle round the path's points, not its curves' control points.
-public final class CGPath: @unchecked Sendable {
+// coregraphics/cgpath: `class CGPath` (a Core Foundation type; Equatable, Hashable, not
+// Sendable); coregraphics/cgpath/boundingboxofpath: `var boundingBoxOfPath: CGRect { get }`,
+// the smallest rectangle round the path's points, not its curves' control points.
+public final class CGPath {
     public var boundingBoxOfPath: CGRect { .null }
 }
