@@ -62,7 +62,14 @@ constant Material WAX    = { 0.80f, 32.0f, 0.16f, 0.50f, 2.0f, 0.0f, 0.0f, float
 inline Material mixed(Material a, Material b, Material c, float wa, float wb, float wc) {
     Material m;
     m.k = wa * a.k + wb * b.k + wc * c.k;
-    m.p = wa * a.p + wb * b.p + wc * c.p;
+    // The exponent mixes in log space. B runs from enamel through oxidised brass to gilt, so a
+    // texel with any enamel in it mixes the enamel's 384 with the oxide's 10, never the gilt's:
+    // half enamel (B 64), it takes 62, where a linear mix gave 197 (stage 1, the enamel at 48:
+    // 29); texels with gilt in them carry no enamel and barely move (17 to 15.5). Mixed
+    // linearly, those enamel-side edge texels took a lobe nearly as narrow as the enamel's, so
+    // under the day light their new highlight went out and they read as 1 px dark lines along
+    // the edges (CI run 50236439048). Claude's default.
+    m.p = exp2(wa * log2(a.p) + wb * log2(b.p) + wc * log2(c.p));
     m.ks = wa * a.ks + wb * b.ks + wc * c.ks;
     m.lo = wa * a.lo + wb * b.lo + wc * c.lo;
     m.hi = wa * a.hi + wb * b.hi + wc * c.hi;

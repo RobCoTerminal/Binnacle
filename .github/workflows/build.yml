@@ -17,10 +17,10 @@ jobs:
   build:
     name: Test core, build app, take screenshots
     runs-on: macos-15
-    # 150 since the UI tests (plan phase 4), which run last: the steps before them took 54 to
-    # 66 minutes, and theirs can take up to 15 + 30 + 20 + 10 more. Every long step has a
-    # timeout of its own, so 150 is only the backstop. Claude's defaults, the owner's to change.
-    timeout-minutes: 150
+    # 170 since the UI tests (plan phase 4), which run last: the steps before them took 53 to
+    # 66 minutes, and theirs can take up to 15 + 27 + 28 + 20 + 10 more. Every long step has
+    # a timeout of its own, so 170 is only the backstop. Claude's defaults, the owner's to change.
+    timeout-minutes: 170
     env:
       BUNDLE_ID: com.example.binnacle
       APP: build/Build/Products/Debug-iphonesimulator/Binnacle.app
@@ -544,14 +544,32 @@ jobs:
         timeout-minutes: 15
         run: bash scripts/ui-tests.sh build "$UDID"
 
-      # BinnacleUITests at Large, the default size: every audit iOS has, on every screen.
+      # At Large, the default size: the launch timed (AppLaunchTests) in a pass of its own, an
+      # experiment, as run 50236439048 recorded no launch metric for reasons unknown; then
+      # every audit iOS has on every screen without the compass (BinnacleUITests). Each pass's
+      # watchdog interrupts xcodebuild before the step is killed: the two deadlines, 23
+      # minutes, and about 45 s each for an interrupted pass to write its results.
       - name: UI tests at the default text size
         if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 27
+        run: |
+          STATUS=0
+          UI_TESTS_DEADLINE=300 bash scripts/ui-tests.sh run "$UDID" launch large -only-testing BinnacleUITests/AppLaunchTests || STATUS=1
+          UI_TESTS_DEADLINE=1080 bash scripts/ui-tests.sh run "$UDID" default large -only-testing BinnacleUITests/BinnacleUITests || STATUS=1
+          exit $STATUS
+
+      # The screens with the compass (CompassScreenTests), at the default size, as a step of
+      # their own: in run 50236439048 they ran out of time and took the other screens' with
+      # them. Their shots are named <screen>.default, as the others'.
+      - name: UI tests on the compass screens
+        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 28
         env:
-          UI_TESTS_DEADLINE: "1560"   # 26 minutes: xcodebuild is interrupted before the step is killed
-        run: bash scripts/ui-tests.sh run "$UDID" default large -skip-testing BinnacleUITests/LargeTextTests
+          UI_TESTS_SIZE: default
+          UI_TESTS_DEADLINE: "1500"   # 25 minutes
+        run: bash scripts/ui-tests.sh run "$UDID" default-compass large -only-testing BinnacleUITests/CompassScreenTests
 
       # LargeTextTests at AX3 (accessibility-xl, as the AX-XL shots) and AX5, the largest: the
       # clipped-text audit on the screens where text overflowed before. The text size goes
@@ -571,7 +589,8 @@ jobs:
 
       # Each pass's summary and test list as JSON, every attachment (the screenshots, under
       # their own names in ui-tests/<pass>-attachments/named/, and each screen's audit
-      # inventory), and the launch time as CSV; the summary goes on the run's page too.
+      # inventory), and the launch time as CSV; the summary goes on the run's page too, with
+      # the tests that ran out of time or never ran.
       - name: UI test results
         if: ${{ !cancelled() }}
         continue-on-error: true

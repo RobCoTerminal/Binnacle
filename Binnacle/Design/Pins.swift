@@ -226,13 +226,16 @@ struct PinView: View, Equatable {
     }
 
     /// The code-drawn pin: Scapa Flow's, and the fallback for the rest. Under
-    /// the studio light the cards' grain lies over it, inside its outline, so
-    /// its flat gradients and smooth enamel read as a struck, cast surface
-    /// beside the generated pieces' (docs/cards.md, critique item 7). The
+    /// the studio light the cards' grain lies over its metal, its rim and its
+    /// raised emblem, not its enamel, so its flat gradients read as a struck,
+    /// cast surface beside the generated pieces' (docs/cards.md, critique item
+    /// 7). Not on the enamel, which is glass-smooth on the generated pieces:
+    /// over it, at 0.35, the grain made Scapa Flow read as sanded card in run
+    /// 50236439048 beside the generated Overland. The
     /// studio light is the cards', and also a pin's in the app wherever
     /// `RoomLit` finds no instrument driver (previews, and any screen not
     /// given one), so the grain shows there too. The grain is masked to the
-    /// pin's outline first and blended last: a blend mode inside the mask
+    /// pin's metal first (rim and emblem, not the enamel) and blended last: a blend mode inside the mask
     /// may be drawn in a layer of its own, isolated from the pin, and the
     /// overlay would then lay a flat grey veil over it instead of graining
     /// it. Claude's default, the owner's to change.
@@ -248,7 +251,12 @@ struct PinView: View, Equatable {
             .overlay {
                 if light == .studio {
                     CardGrain()
-                        .mask { style.shape }
+                        .mask {
+                            ZStack {
+                                PinMetal(style: style).fill(style: FillStyle(eoFill: true))
+                                PinEmblemMetal(style: style).fill()
+                            }
+                        }
                         .opacity(Self.studioGrain)
                         .blendMode(.overlay)
                 }
@@ -258,8 +266,33 @@ struct PinView: View, Equatable {
         .accessibilityHidden(true)
     }
 
-    /// The grain's opacity over a code-drawn pin under the studio light.
-    static let studioGrain = 0.35
+    /// The grain's opacity over a code-drawn pin's metal under the studio
+    /// light: 0.22 (0.35 before) brings the metal's fine texture to about the
+    /// generated Overland's, by run 50236439048's measure (about 2.4 grey
+    /// levels against the ungrained 1.8).
+    static let studioGrain = 0.22
+}
+
+/// A struck pin's metal round its enamel: its outline less its field
+/// (`Strike.field`), filled even-odd. The emblem raised on the field is
+/// metal too (`PinEmblemMetal`).
+private struct PinMetal: Shape {
+    let style: PinStyle
+
+    func path(in rect: CGRect) -> Path {
+        var path = style.outline(in: rect)
+        path.addPath(Strike.field(style, in: rect))
+        return path
+    }
+}
+
+/// The emblem raised on a struck pin's field, where `Strike.pin` strikes it.
+private struct PinEmblemMetal: Shape {
+    let style: PinStyle
+
+    func path(in rect: CGRect) -> Path {
+        style.emblem.path(in: Strike.emblemBox(style, in: rect))
+    }
 }
 
 /// The seal on sealed orders, which are opened when they're earned: the
@@ -421,6 +454,24 @@ enum Strike {
         static let oxidised = Metal(face: [Color(hex: 0x4F391E), Color(hex: 0x2C2216)], lit: Palette.brass, dark: Color(hex: 0x0E0C0A))
     }
 
+    /// The pin's enamel field: the star's disc in its medallion, or the
+    /// outline inset 0.085 of the width.
+    /// The square the emblem is struck in: `PinStyle.emblemBox` on the pin's centre.
+    static func emblemBox(_ style: PinStyle, in rect: CGRect) -> CGRect {
+        let place = style.emblemBox
+        let side = place.size * rect.width
+        return CGRect(x: rect.midX - side / 2, y: rect.midY + place.drop * rect.width - side / 2, width: side, height: side)
+    }
+
+    static func field(_ style: PinStyle, in rect: CGRect) -> Path {
+        let s = rect.width
+        if style.form == .star {
+            let r = 0.84 * 0.67 * s / 2
+            return Path(ellipseIn: CGRect(x: rect.midX - r, y: rect.midY - r, width: 2 * r, height: 2 * r))
+        }
+        return style.outline(in: rect.insetBy(dx: 0.085 * s, dy: 0.085 * s))
+    }
+
     static func pin(_ style: PinStyle, in rect: CGRect, light: PinLight, context: GraphicsContext, increaseContrast: Bool) {
         let s = rect.width
         let centre = CGPoint(x: rect.midX, y: rect.midY)
@@ -441,7 +492,7 @@ enum Strike {
             bevel(disc, in: medallion, width: 0.022 * s, light: light, context: context)
             let r = 0.84 * medallion.width / 2
             let enamel = CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)
-            field = Path(ellipseIn: enamel)
+            field = Self.field(style, in: rect)
             context.fill(field, with: .color(style.enamel))
             recess(field, unit: s, depth: Relief.Pin.cell, hairline: Palette.brassLight.opacity(0.35), light: light, context: context)
             if detailed { gloss(field, in: enamel, light: light, context: context) }
@@ -450,7 +501,7 @@ enum Strike {
             gilt(outline, in: rect, light: light, context: context)
             bevel(outline, in: rect, width: 0.03 * s, light: light, context: context)
             let enamel = rect.insetBy(dx: 0.085 * s, dy: 0.085 * s)
-            field = style.outline(in: enamel)
+            field = Self.field(style, in: rect)
             context.fill(field, with: .color(style.enamel))
             recess(field, unit: s, depth: Relief.Pin.cell, hairline: Palette.brassLight.opacity(0.35), light: light, context: context)
             if detailed {
@@ -467,9 +518,7 @@ enum Strike {
         if increaseContrast {
             context.stroke(field, with: .color(Palette.brassDeep), lineWidth: max(0.6, 0.01 * s))
         }
-        let place = style.emblemBox
-        let side = place.size * s
-        let box = CGRect(x: centre.x - side / 2, y: centre.y + place.drop * s - side / 2, width: side, height: side)
+        let box = emblemBox(style, in: rect)
         relief(style.emblem.path(in: box), box: box, unit: s, metal: style.finish == .gilt ? .gilt : .oxidised,
                light: light, context: context, outline: increaseContrast ? 0.012 * s : nil)
     }

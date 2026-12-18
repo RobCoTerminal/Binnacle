@@ -316,8 +316,13 @@ public protocol CardMeasure {
 ///    its own between the halves, if both fit at 0.94 or more. Never the first
 ///    or last word. (docs/cards.md, critique item 8: the spec's longer list
 ///    split set phrases, "Boxing / the / Compass".)
-/// 5. Two lines balanced by width, down to 0.6.
-/// 6. Past that, three balanced lines, at whatever scale fits.
+/// 5. Two lines balanced by width, down to 0.6, judged on the most balanced
+///    break. A break that leaves no article, preposition or conjunction at a
+///    line's end ("Boxing / the Compass", not "Boxing the / Compass") is taken
+///    over the most balanced one if it costs 3% of the scale or less and
+///    doesn't take the title under 0.6 when the balanced break was over it.
+/// 6. Past that, three balanced lines, at whatever scale fits, by the same
+///    preference, if they come out larger than the balanced two.
 /// The returned lines at the returned scale always fit the measure.
 public enum CardTitle {
     public enum Run: Hashable, Sendable {
@@ -340,6 +345,13 @@ public enum CardTitle {
 
     /// The words that get a small line of their own on a story.
     public static let joins: Set<String> = ["and", "&"]
+
+    /// Words a display line shouldn't end on: each belongs with what follows
+    /// it. Claude's default.
+    public static let weakEnds: Set<String> = ["the", "a", "an", "of", "and", "&", "to", "at", "in", "on", "by", "for", "with", "or"]
+
+    /// The most a sounder break may cost: 3% of the scale. Claude's default.
+    static let soundBreakCost = 0.97
 
     /// `width` is a line's width in the title's style at scale 1.
     public static func runs(_ title: String, story: Bool, measure: Double,
@@ -365,24 +377,43 @@ public enum CardTitle {
                 if scale >= joinFit { return ([.big(a), .small(words[i]), .big(b)], scale) }
             }
         }
-        var two: (lines: [String], widest: Double)?
+        func weak(_ word: String) -> Bool { weakEnds.contains(word.lowercased()) }
+        func scale(_ widest: Double) -> Double { min(1, measure / widest) }
+        var balanced: (lines: [String], widest: Double)?
+        var soundTwo: (lines: [String], widest: Double)?
         for i in 1..<words.count {
             let a = joined(words[..<i]), b = joined(words[i...])
             let widest = max(width(a), width(b))
-            if two == nil || widest < two!.widest { two = ([a, b], widest) }
+            if balanced == nil || widest < balanced!.widest { balanced = ([a, b], widest) }
+            if !weak(words[i - 1]), soundTwo == nil || widest < soundTwo!.widest { soundTwo = ([a, b], widest) }
         }
-        let twoScale = min(1, measure / two!.widest)
-        if twoScale >= floor || words.count < 3 { return (two!.lines.map(Run.big), twoScale) }
+        // The floor, and whether three lines do better, are judged on the
+        // balanced break, so preferring a sound one never sends a title to
+        // three lines; a sound break takes the title under the floor only
+        // when the balanced one was under it too.
+        let balancedScale = scale(balanced!.widest)
+        var two = balanced!
+        if let soundTwo {
+            let soundScale = scale(soundTwo.widest)
+            if soundScale >= balancedScale * soundBreakCost, soundScale >= floor || balancedScale < floor { two = soundTwo }
+        }
+        let twoScale = scale(two.widest)
+        if balancedScale >= floor || words.count < 3 { return (two.lines.map(Run.big), twoScale) }
         var three: (lines: [String], widest: Double)?
+        var soundThree: (lines: [String], widest: Double)?
         for i in 1..<(words.count - 1) {
             for j in (i + 1)..<words.count {
                 let parts = [joined(words[..<i]), joined(words[i..<j]), joined(words[j...])]
                 let widest = parts.map(width).max()!
                 if three == nil || widest < three!.widest { three = (parts, widest) }
+                if !weak(words[i - 1]), !weak(words[j - 1]), soundThree == nil || widest < soundThree!.widest {
+                    soundThree = (parts, widest)
+                }
             }
         }
-        let threeScale = min(1, measure / three!.widest)
-        return threeScale > twoScale ? (three!.lines.map(Run.big), threeScale) : (two!.lines.map(Run.big), twoScale)
+        if let soundThree, scale(soundThree.widest) >= scale(three!.widest) * soundBreakCost { three = soundThree }
+        let threeScale = scale(three!.widest)
+        return threeScale > balancedScale ? (three!.lines.map(Run.big), threeScale) : (two.lines.map(Run.big), twoScale)
     }
 }
 

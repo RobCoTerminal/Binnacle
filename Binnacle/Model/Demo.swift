@@ -71,9 +71,13 @@ enum Demo {
     /// Sways around the bearing to the first pub so the needle has something
     /// to do; still while the phone lies face up (`liesFaceUp`).
     static func heading(at t: Double) -> Double {
-        if liesFaceUp { return 34 }
+        if liesFaceUp || holdsStill { return 34 }
         return 34 + 16 * sin(t * 0.45) + 3 * sin(t * 1.9)
     }
+
+    /// `-still`: the phone held steady at the first pub's bearing, tipped 38° to read, so the
+    /// compass settles and nothing moves once it has (the UI tests: `ScreenCheck.swift`).
+    static let holdsStill = LaunchOptions.isDemo && LaunchOptions.still
 
     /// `-screen riding-light`: the phone laid face up and still on the table,
     /// for the riding light's stand view (`HarbourStand`).
@@ -85,6 +89,7 @@ enum Demo {
     static func gravity(at t: Double) -> Vector3 {
         if liesFaceUp { return Vector3(0, 0, -1) }
         let rad = Double.pi / 180
+        if holdsStill { return Vector3(0, -sin(38 * rad), -cos(38 * rad)) }
         let pitch = (38 + 4 * sin(0.37 * t) + 1.2 * sin(1.3 * t)) * rad
         let roll = (3 * sin(0.29 * t + 1) + 0.8 * sin(1.7 * t)) * rad
         return Vector3(sin(roll), -sin(pitch) * cos(roll), -cos(pitch) * cos(roll))

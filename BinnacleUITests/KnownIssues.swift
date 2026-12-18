@@ -13,19 +13,34 @@ struct KnownIssue: Sendable {
     /// nil: any element type.
     let elementType: XCUIElement.ElementType?
     let match: Match
-    let screens: Set<String>
+    /// nil: any screen.
+    let screens: Set<String>?
     let why: String
 
     enum Match: Sendable {
         case label(Set<String>)
         case labelPrefix(String)
         case identifier(String)
+        /// Small caps (`CapsLabel`): a label with a letter in it, all in capitals, for an issue
+        /// that says the text sizes are partly supported (it grows, then stops).
+        case capsPartlyScaled
+        /// One of these labels on a button in a sheet's navigation bar (its frame ends within
+        /// the top 150 pt).
+        case barButton(Set<String>)
+        /// A control shown disabled.
+        case disabled
 
-        func matches(label: String, identifier: String) -> Bool {
+        @MainActor func matches(_ element: any XCUIElementSnapshot, description: String) -> Bool {
             switch self {
-            case .label(let labels): labels.contains(label)
-            case .labelPrefix(let prefix): label.hasPrefix(prefix)
-            case .identifier(let id): identifier == id
+            case .label(let labels): labels.contains(element.label)
+            case .labelPrefix(let prefix): element.label.hasPrefix(prefix)
+            case .identifier(let id): element.identifier == id
+            case .capsPartlyScaled:
+                element.label.contains(where: \.isLetter)
+                    && element.label == element.label.uppercased()
+                    && description.localizedCaseInsensitiveContains("partially")
+            case .barButton(let labels): labels.contains(element.label) && element.frame.maxY <= 150
+            case .disabled: !element.isEnabled
             }
         }
     }
@@ -68,6 +83,16 @@ enum KnownIssues {
         title("Bring aboard", on: ["bring-aboard"]),
         KnownIssue(audit: .dynamicType, elementType: .button, match: .label(["Done"]), screens: ["keepsake", "rendezvous"],
                    why: "The share sheets' Done, in the title's face, stops growing at xxLarge with the title beside it. KeepsakeSheet.swift, SheetDoneButton."),
+        KnownIssue(audit: .dynamicType, elementType: .staticText, match: .capsPartlyScaled, screens: nil,
+                   why: "Small caps grow with the text to AX1 and stop there, so a line of secondary caps can't crowd out what it labels. Theme.swift, CapsLabel."),
+        KnownIssue(audit: .dynamicType, elementType: .staticText, match: .label(Set(ranks)), screens: compassScreens,
+                   why: "The rank inside the header's logbook button grows no further than AX1 and shrinks to fit; the Large Content Viewer shows it whole. CompassScreen.swift, the header's buttons."),
+        KnownIssue(audit: .dynamicType, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
+                   why: "A sheet's Done, Cancel or Save in its navigation bar: the system's toolbar button, which stops growing as the bar's title does, with the Large Content Viewer. SettingsView.swift, HarbourSheet.swift, HarbourSettings.swift, BringAboardView.swift, KeepsakeSheet.swift."),
+        KnownIssue(audit: .contrast, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
+                   why: "The same bar buttons on the system's glass: light words on a dark bar measured about 10.5:1 against the glass (11.7:1 against its darkest pixels) in run 50236439048's element screenshots, so the audit's sample is taken to be the glass's. The system draws them."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .disabled, screens: nil,
+                   why: "A control shown disabled is dimmed on purpose; contrast rules leave inactive controls out (WCAG 2.2, 1.4.3)."),
 
         // The dial: one element (`compass.dial`, the only accessibility identifier the app
         // has, added for these two) whose label speaks the heading and the pub. Both are
@@ -78,6 +103,12 @@ enum KnownIssues {
                    why: "The dial is a lit, specular Metal surface that follows the sky and the tilt; its legibility is judged from the screenshots against design/preview-compass.png. CompassScreen.swift, CompassDial."),
     ]
 
+    /// The ranks the header can show (BinnacleCore's `RankLadder`; the demo's is Petty Officer).
+    static let ranks = [
+        "Landsman", "Ordinary Seaman", "Able Seaman", "Leading Hand", "Petty Officer", "Chief Petty Officer",
+        "Boatswain", "Lieutenant", "Commander", "Captain", "Commodore", "Admiral",
+    ]
+
     /// A menu's title in the pairing's face stops growing at xxLarge, as the system's title does.
     static func title(_ title: String, on screens: Set<String>) -> KnownIssue {
         KnownIssue(audit: .dynamicType, elementType: nil, match: .label([title]), screens: screens,
@@ -86,16 +117,14 @@ enum KnownIssues {
 
     /// The entry that lets `issue` through on `screen`, or nil. An issue with no element, or
     /// whose element is gone, matches nothing.
-    @MainActor static func match(_ issue: XCUIAccessibilityAuditIssue, on screen: String) -> KnownIssue? {
-        guard let element = issue.element, element.exists else { return nil }
-        let label = element.label
-        let identifier = element.identifier
-        let type = element.elementType
+    @MainActor static func match(_ issue: XCUIAccessibilityAuditIssue, element: (any XCUIElementSnapshot)?, on screen: String) -> KnownIssue? {
+        guard let element else { return nil }
+        let description = issue.compactDescription
         return all.first { known in
             known.audit == issue.auditType
-                && known.screens.contains(screen)
-                && (known.elementType == nil || known.elementType == type)
-                && known.match.matches(label: label, identifier: identifier)
+                && (known.screens?.contains(screen) ?? true)
+                && (known.elementType == nil || known.elementType == element.elementType)
+                && known.match.matches(element, description: description)
         }
     }
 }

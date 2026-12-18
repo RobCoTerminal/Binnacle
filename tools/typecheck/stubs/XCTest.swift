@@ -36,6 +36,12 @@ open class XCTApplicationLaunchMetric: NSObject, XCTMetric {
     public func copy(with zone: NSZone? = nil) -> Any { self }
 }
 
+// xctest/xctclockmetric: init()
+open class XCTClockMetric: NSObject, XCTMetric {
+    public override init() {}
+    public func copy(with zone: NSZone? = nil) -> Any { self }
+}
+
 // xctest/xctmeasureoptions: `@NSCopying class var default: XCTMeasureOptions { get }`, iterationCount
 open class XCTMeasureOptions: NSObject {
     open class var `default`: XCTMeasureOptions { XCTMeasureOptions() }
@@ -104,12 +110,23 @@ public enum XCUIElementType: UInt, Sendable {
     case activityIndicator, alert, any, application, browser, button, cell, checkBox, collectionView, colorWell, comboBox, datePicker, decrementArrow, dialog, disclosureTriangle, dockItem, drawer, grid, group, handle, helpTag, icon, image, incrementArrow, key, keyboard, layoutArea, layoutItem, levelIndicator, link, map, matte, menu, menuBar, menuBarItem, menuButton, menuItem, navigationBar, other, outline, outlineRow, pageIndicator, picker, pickerWheel, popUpButton, popover, progressIndicator, radioButton, radioGroup, ratingIndicator, relevanceIndicator, ruler, rulerMarker, scrollBar, scrollView, searchField, secureTextField, segmentedControl, sheet, slider, splitGroup, splitter, staticText, statusBar, statusItem, stepper, `switch`, tab, tabBar, tabGroup, table, tableColumn, tableRow, textField, textView, timeline, toggle, toolbar, toolbarButton, touchBar, valueIndicator, webView, window
 }
 
-// xcuiautomation/xcuielementattributes: identifier, label, elementType, frame
+// xcuiautomation/xcuielementattributes: identifier, label, elementType, frame, isEnabled
 @MainActor public protocol XCUIElementAttributes {
     var identifier: String { get }
     var label: String { get }
     var elementType: XCUIElement.ElementType { get }
     var frame: CGRect { get }
+    var isEnabled: Bool { get }
+}
+
+// xcuiautomation/xcuielementsnapshot: the attributes, children, dictionaryRepresentation (not used)
+@MainActor public protocol XCUIElementSnapshot: XCUIElementAttributes {
+    var children: [any XCUIElementSnapshot] { get }
+}
+
+// xcuiautomation/xcuielementsnapshotproviding: `func snapshot() throws -> any XCUIElementSnapshot`
+@MainActor public protocol XCUIElementSnapshotProviding: NSObjectProtocol {
+    func snapshot() throws -> any XCUIElementSnapshot
 }
 
 // xcuiautomation/xcuielementtypequeryprovider (the members the tests use)
@@ -138,14 +155,17 @@ public enum XCUIElementType: UInt, Sendable {
     open var otherElements: XCUIElementQuery { self }
 }
 
-// xcuiautomation/xcuielement: exists, waitForExistence(timeout:), descendants(matching:), tap()
-@MainActor open class XCUIElement: NSObject, XCUIElementAttributes, XCUIElementTypeQueryProvider, XCUIScreenshotProviding {
+// xcuiautomation/xcuielement: exists, waitForExistence(timeout:), descendants(matching:), tap(),
+// debugDescription, snapshot()
+@MainActor open class XCUIElement: NSObject, XCUIElementAttributes, XCUIElementTypeQueryProvider, XCUIScreenshotProviding, XCUIElementSnapshotProviding {
     public typealias ElementType = XCUIElementType
     open var exists: Bool { false }
     open var identifier: String { "" }
     open var label: String { "" }
     open var elementType: ElementType { .other }
     open var frame: CGRect { .zero }
+    open var isEnabled: Bool { false }
+    open func snapshot() throws -> any XCUIElementSnapshot { throw CocoaError(.featureUnsupported) }
     open func waitForExistence(timeout: TimeInterval) -> Bool { false }
     open func screenshot() -> XCUIScreenshot { XCUIScreenshot() }
     open func descendants(matching type: ElementType) -> XCUIElementQuery { XCUIElementQuery() }

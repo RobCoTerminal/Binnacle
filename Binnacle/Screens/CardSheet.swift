@@ -139,6 +139,23 @@ struct CardFaces: CardMeasure {
         return CardInk(ascent: Double(bounds.maxY), descent: Double(-bounds.minY), width: Double(bounds.width))
     }
 
+    /// How far to move a line's frame so its ink, not its frame, is centred
+    /// where the plan centres it, points. SwiftUI's `tracking` adds its space
+    /// after every letter, the last too, so a tracked line's frame runs on
+    /// past its ink and the ink sat `tracking / 2` left of the axis (3.24 px
+    /// on every caps line in run 50236439048, the title and imprint rules'
+    /// breaks uneven by 7 px); and the first and last letters' side bearings
+    /// differ. The plan measures ink (`ink(_:_:)`) and centres it, so the
+    /// line is drawn by its ink as well.
+    static func inkOffset(_ text: String, _ style: CardStyle) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        let line = Self.line(text, style)
+        // The frame: the typographic width, trailing tracking and all, from the origin.
+        let frame = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        return frame / 2 - glyphs.midX
+    }
+
     /// The line for SwiftUI, from the same pieces and fonts.
     static func text(_ text: String, _ style: CardStyle) -> Text {
         pieces(text, style).reduce(Text(verbatim: "")) { line, piece in
@@ -177,12 +194,13 @@ enum CardLayout {
     static func height(lift: Double) -> Double { Relief.Pin.pin * lift }
 
     /// Whether the cards' compass is drawn with its Metal shaders (turned
-    /// brass, the crystal) or painted. Whether ImageRenderer draws SwiftUI's
-    /// `layerEffect` and `colorEffect` at all is untested, so the painted
-    /// compass until CI's probe pair (`story-compass-shaders.png` beside
-    /// `story-compass-painted.png`, `ShareCards.exportForCI`) shows the
-    /// shaders drawn. Claude's default, the owner's to change.
-    nonisolated static let compassShaders = false
+    /// brass, the crystal), as on the compass screen, or painted. CI's probe
+    /// pair (`story-compass-shaders.png` beside `story-compass-painted.png`,
+    /// `ShareCards.exportForCI`) showed ImageRenderer draws the shaders in run
+    /// 50236439048: the turned bezel, the turned crown with its jewel, the
+    /// crystal's glint. So the cards have the real compass. Claude's default,
+    /// the owner's to change: false puts the painted one back.
+    nonisolated static let compassShaders = true
 }
 
 extension PinStyle.Form {
@@ -231,7 +249,7 @@ struct CardText: View {
             .lineLimit(1)
             .fixedSize()
             .baseline(CGFloat(line.baseline))
-            .offset(x: CGFloat(line.x) - axis)
+            .offset(x: CGFloat(line.x) - axis + CardFaces.inkOffset(line.text, line.style))
     }
 }
 
@@ -421,7 +439,7 @@ struct CardCompass: View {
                     .blur(radius: ambient.blur)
                     .accessibilityHidden(true)
             }
-            CompassView(pose: pose, patina: patina, serial: serial, usesShaders: usesShaders)
+            CompassView(pose: pose, patina: patina, serial: serial, usesShaders: usesShaders, forPicture: true)
                 .frame(width: d, height: d)
         }
         .frame(width: d, height: d)

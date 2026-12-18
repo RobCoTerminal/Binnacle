@@ -60,7 +60,7 @@ The bezel, the crown over the pivot, the pointer and the lubber mark on the beze
 - **A heavy crown.** The centre is a stepped, turned crown: a polished dome, a cove, a bead, a knurled skirt, a round foot and a garnet jewel. It stands 0.083 r over the card, casts a crisp shadow, and when you tilt the phone its dome slides against the card.
 - **One environment, from the pose.** Bare metal has no diffuse light of its own: it mirrors what's round it, tinted by its colour. Everything the brass mirrors comes from the pose: the sky over a horizon, your head, the dark room below, the wool beside it, the lit card under the liquid, and the sun or moon and the lamp as small sharp shapes. So highlights stay brass-yellow and never go plastic white.
 - **Wear.** Patina tarnishes the brass, most in the hollows; the crest and the outer lip are wiped bright. Verdigris grows only on an old bezel, and only where water stands: the seam at the glass, the throat's foot and the step's corner. The crown sits in the sealed bowl, so it tarnishes evenly and never greens. Each serial weathers its own way. One fault is still open: in sun and lamplight a heavily worn ring reads lighter, not darker (see the end of the spec's section 13).
-- **Pictures without shaders** (share cards) keep the painted brass.
+- **Pictures without shaders** keep the painted brass. Share cards draw the compass with its shaders, as the app does, but without the sender's Increase Contrast and Reduce Transparency (`CompassView.forPicture`), since run 50236439048 showed `ImageRenderer` draws them; the painted brass is their fallback (`CardLayout.compassShaders`).
 - **Pins and the rank insignia** are the generated set, relit in the app by `Keepsake.metal` (not this brass model) and exactly as approved on cards ("Keepsakes", below). Scapa Flow's pin is painted in code.
 - **Increase Contrast** lays the engraving in solid ink over the brass and outlines the lubber mark.
 
@@ -98,7 +98,7 @@ Tapping the glass is a knock, like tapping a barometer. The pivot frees, the car
 
 The pointer's target is `model.pointerBearing`: the chosen pub's true bearing, or 0 in north mode, on the same spring.
 
-`CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, without shaders. The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`; the brass is in `Binnacle/Design/Brass.metal`, and its views are in `Binnacle/Design/TurnedBrass.swift`.
+`CompassView` draws a pose; `LiveCompass` draws the driver's pose and handles taps. Share cards draw a still pose under the studio light, with the shaders (the painted brass as the fallback). The crystal and the lens are Metal shaders in `Binnacle/Design/Materials.metal`; the brass is in `Binnacle/Design/Brass.metal`, and its views are in `Binnacle/Design/TurnedBrass.swift`.
 
 Demo mode drives the same loop with a hand-held sway (`Demo.gravity(at:)`) and a fixed sky. `-tour` adds two knocks and two target changes on a timer, then opens the board and throws the needle to north, for the CI video.
 

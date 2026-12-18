@@ -2,8 +2,9 @@ import XCTest
 
 /// Plan phase 4's UI tests at the default text size: every screen in demo mode opens,
 /// something on it proves it did, a screenshot is kept, and Apple's accessibility audit runs
-/// on it (`ScreenCheck.swift`). And the launch is timed. CI runs this class with the
-/// simulator at Large, and `LargeTextTests` at the accessibility sizes.
+/// on it (`ScreenCheck.swift`). CI runs this class with the simulator at Large, then
+/// `CompassScreenTests` as a pass of its own, `AppLaunchTests` before both, and
+/// `LargeTextTests` at the accessibility sizes.
 ///
 /// One test per screen, so each screen passes or fails on its own and a hang costs one. The
 /// screens, the audits run on each and the issues let through (`KnownIssues.swift`) are
@@ -13,12 +14,8 @@ import XCTest
 /// overrides nothing, so no override's isolation can differ from `XCTestCase`'s.
 final class BinnacleUITests: XCTestCase {
 
-    // MARK: - Every screen, every audit iOS has
+    // MARK: - Every screen without the compass, every audit iOS has
 
-    @MainActor func testCompass() { check(.compass, audits: .everyIOSAudit) }
-    @MainActor func testArrival() { check(.arrival, audits: .everyIOSAudit) }
-    @MainActor func testSwitches() { check(.switches, audits: .everyIOSAudit) }
-    @MainActor func testPassengerOrder() { check(.passenger, audits: .everyIOSAudit) }
     @MainActor func testLogbook() { check(.logbook, audits: .everyIOSAudit) }
     @MainActor func testAward() { check(.award, audits: .everyIOSAudit) }
     @MainActor func testPromotion() { check(.promotion, audits: .everyIOSAudit) }
@@ -27,37 +24,57 @@ final class BinnacleUITests: XCTestCase {
     @MainActor func testSettings() { check(.settings, audits: .everyIOSAudit) }
     @MainActor func testTerms() { check(.terms, audits: .everyIOSAudit) }
     @MainActor func testOnboarding() { check(.onboarding, audits: .everyIOSAudit) }
-    @MainActor func testHarbourCompass() { check(.harbourCompass, audits: .everyIOSAudit) }
-    @MainActor func testHarbourArrival() { check(.harbourArrival, audits: .everyIOSAudit) }
     @MainActor func testHarbourSheet() { check(.harbour, audits: .everyIOSAudit) }
     @MainActor func testHarbourYou() { check(.harbourYou, audits: .everyIOSAudit) }
     @MainActor func testBringAboard() { check(.bringAboard, audits: .everyIOSAudit) }
-    @MainActor func testRidingLight() { check(.ridingLight, audits: .everyIOSAudit) }
-    @MainActor func testHarbourJoin() { check(.harbourJoin, audits: .everyIOSAudit) }
     @MainActor func testHarbourSettings() { check(.harbourSettings, audits: .everyIOSAudit) }
 
-    // MARK: - Fewer audits, by Claude's default
-
-    /// By daylight, for contrast only: the plate's engraving and the wool are lit by the sky.
-    @MainActor func testCompassByDay() { check(.compassByDay, audits: .contrast) }
+    // MARK: - No audit
 
     /// A screenshot and no audit: the tray is CI's, not a screen people see, and its
     /// captions are a fixed 11 pt.
     @MainActor func testSpecimens() { check(.specimens, audits: []) }
+}
 
-    // MARK: - The launch
+/// The screens with the compass on show, at the default size, as a pass of their own after
+/// `BinnacleUITests`: in run 50236439048 six of them ran out of their two minutes, the
+/// restarts took the pass's time, and nine screens never ran. They have three minutes each
+/// here (`executionTimeAllowance`; the pass's own is two). Claude's defaults.
+final class CompassScreenTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 180
+    }
 
+    @MainActor func testCompass() { check(.compass, audits: .everyIOSAudit) }
+    @MainActor func testArrival() { check(.arrival, audits: .everyIOSAudit) }
+    @MainActor func testSwitches() { check(.switches, audits: .everyIOSAudit) }
+    @MainActor func testPassengerOrder() { check(.passenger, audits: .everyIOSAudit) }
+    @MainActor func testHarbourCompass() { check(.harbourCompass, audits: .everyIOSAudit) }
+    @MainActor func testHarbourArrival() { check(.harbourArrival, audits: .everyIOSAudit) }
+    @MainActor func testRidingLight() { check(.ridingLight, audits: .everyIOSAudit) }
+    @MainActor func testHarbourJoin() { check(.harbourJoin, audits: .everyIOSAudit) }
+
+    /// By daylight, for contrast only: the plate's engraving and the wool are lit by the sky.
+    @MainActor func testCompassByDay() { check(.compassByDay, audits: .contrast) }
+}
+
+/// The launch, as a pass of its own before the screens. Run 50236439048 recorded no launch
+/// metric, not even a "measured" line in its log, for reasons not known; a pass of its own,
+/// and the clock beside the launch metric, are an experiment to tell more.
+final class AppLaunchTests: XCTestCase {
     /// The launch, timed by `XCTApplicationLaunchMetric` until the app is responsive after its
-    /// first frame: three measured launches after one that isn't counted (Apple:
-    /// "iterationCount+1 times, ignoring the first iteration"). Three is Claude's default,
-    /// to keep CI short. A Debug build on a simulator, so a number to compare between runs,
-    /// not a phone's.
+    /// first frame, and by the clock around `launch()`, which also waits for the app to go
+    /// idle: three measured launches after one that isn't counted (Apple: "iterationCount+1
+    /// times, ignoring the first iteration"). Three is Claude's default, to keep CI short.
+    /// `-still` holds the demo's phone steady, so the app can go idle. A Debug build on a
+    /// simulator, so a number to compare between runs, not a phone's.
     @MainActor func testLaunchTime() {
         let options = XCTMeasureOptions.default
         options.iterationCount = 3
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTClockMetric()], options: options) {
             let app = XCUIApplication()
-            app.launchArguments = ["-demo"]
+            app.launchArguments = ["-demo", "-still"]
             app.launch()
         }
     }

@@ -42,9 +42,9 @@ struct ServiceRecord {
 /// Renders the pictures people share: Story (1080 × 1920) and Post
 /// (1080 × 1350) PNGs of a pin, a promotion's paper or the service record,
 /// as the core's `CardPlan` lays them out (Binnacle/Screens/CardSheet.swift
-/// draws it). The approved art under the studio light, the painted compass
-/// (`CardLayout.compassShaders`), a fixed text size, and every word from
-/// `CardLines`.
+/// draws it). The approved art under the studio light, the compass with its
+/// shaders as in the app (`CardLayout.compassShaders`), a fixed text size, and
+/// every word from `CardLines`.
 @MainActor
 enum ShareCards {
     static func render(_ keepsake: Keepsake, format: KeepsakeFormat, namePub: Bool, record: ServiceRecord,

@@ -144,11 +144,15 @@ enum Preferences {
 ///   lists them; `scripts/screenshots.sh`'s `cards` and `cards-code` copy them out).
 /// - `-tour`: knocks the glass, changes pub, opens the board and throws the needle on a timetable, for
 ///   the CI video.
+/// - `-still`: the demo's phone held steady instead of swaying in the hand, so the compass settles and
+///   the app goes idle; the UI tests launch with it (`BinnacleUITests/ScreenCheck.swift`).
 /// Used for previews, CI screenshots and App Review.
 enum LaunchOptions {
     static let arguments = ProcessInfo.processInfo.arguments
     static let isDemo = arguments.contains("-demo")
     static let tour = arguments.contains("-tour")
+    /// With `-demo` only (`Demo.holdsStill`).
+    static let still = arguments.contains("-still")
 
     static var screen: String? { value(after: "-screen") }
     static var sky: String? { value(after: "-sky") }

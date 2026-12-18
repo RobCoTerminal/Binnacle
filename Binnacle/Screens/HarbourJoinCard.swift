@@ -31,8 +31,9 @@ struct HarbourJoinCard: View {
     @State private var showTerms = false
     @AccessibilityFocusState private var headlineFocused: Bool
 
-    /// The least of the facts kept in sight while the age row and the buttons
-    /// are pinned at the foot (the SE, and accessibility sizes).
+    /// The least of the facts kept in sight while the heading above them and
+    /// the age row and the buttons below are pinned (the SE, and the larger
+    /// text sizes).
     private static let factsFloor: CGFloat = 120
 
     var body: some View {
@@ -43,10 +44,17 @@ struct HarbourJoinCard: View {
                 message
                 pinned
             }
-            // The facts scroll; the age row, the consent line and the buttons stay put.
+            // The facts scroll between the heading and the age row, the
+            // consent line and the buttons, which stay put. With the heading
+            // in the scroll too, at AX3 it filled the scroll exactly and the
+            // facts sat out of sight below it, with nothing cut to say they
+            // were there (run 50236439048).
             VStack(spacing: 0) {
-                scrolling { message }
-                    .frame(minHeight: Self.factsFloor, idealHeight: Self.factsFloor)
+                VStack(spacing: 12) {
+                    heading
+                    scrolling { facts }
+                        .frame(minHeight: Self.factsFloor, idealHeight: Self.factsFloor)
+                }
                 pinned
             }
             // Too tall for even that (the largest sizes on a small phone):
@@ -94,6 +102,14 @@ struct HarbourJoinCard: View {
 
     private var message: some View {
         VStack(spacing: 12) {
+            heading
+            facts
+        }
+    }
+
+    /// The lantern, the card's title and its lede.
+    private var heading: some View {
+        VStack(spacing: 12) {
             LanternMark(lit: true, size: 36)
             Text(HarbourText.joinTitle)
                 .capsLabel(.caption)
@@ -104,21 +120,26 @@ struct HarbourJoinCard: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headlineFocused)
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(HarbourText.joinFacts.indices, id: \.self) { i in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        HarbourGlyph(icon: Self.factMarks[i % Self.factMarks.count], size: 18)
-                            .foregroundStyle(Palette.brass)
-                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-                        Text(HarbourText.joinFacts[i])
-                            .typeface(.serif(.subheadline))
-                            .foregroundStyle(Palette.mist)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(HarbourText.joinFacts.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    HarbourGlyph(icon: Self.factMarks[i % Self.factMarks.count], size: 18)
+                        .foregroundStyle(Palette.brass)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                    Text(HarbourText.joinFacts[i])
+                        .typeface(.serif(.subheadline))
+                        .foregroundStyle(Palette.mist)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.top, 4)
         }
+        .padding(.top, 4)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
     }

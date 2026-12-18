@@ -32,7 +32,9 @@ enum Proof: Sendable, CustomStringConvertible {
     case label(String)
     case labelPrefix(String)
     case labelContains(String)
-    /// For caps labels: whether `textCase(.uppercase)` reaches the label is unverified.
+    /// For caps labels. `textCase(.uppercase)` does reach the label XCTest reads (run
+    /// 50236439048's audit inventories: "SEALED ORDERS OPENED" from "Sealed orders opened"),
+    /// but either case matches.
     case labelIgnoringCase(String)
 
     @MainActor func element(in app: XCUIApplication) -> XCUIElement {

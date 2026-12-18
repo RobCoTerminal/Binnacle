@@ -12,8 +12,10 @@ import BinnacleCore
 /// pose only turns, moves and tints them; their drawing isn't redone each frame.
 ///
 /// With shaders the brass (bezel, crown, pointer and the lubber mark on the
-/// bezel) is lit per pixel by `Brass.metal` (docs/metal-spec.md). Without them
-/// (ImageRenderer, share cards) it's the painted brass.
+/// bezel) is lit per pixel by `Brass.metal` (docs/metal-spec.md), in the app
+/// and on the share cards, since CI's probe (run 50236439048) showed
+/// ImageRenderer draws them. Without them it's the painted brass, kept as the
+/// cards' fallback (`CardLayout.compassShaders`).
 struct CompassView: View {
     var pose: Instrument.Pose
     var isOnCourse: Bool = false
@@ -24,12 +26,21 @@ struct CompassView: View {
     /// Rendezvous card): BINNACLE alone, with a small engraved star where the
     /// number was, and the weathering seeded as serial 0.
     var serial: Int?
-    /// false for ImageRenderer (share cards): no Metal shader effects.
+    /// false: no Metal shader effects, the painted brass.
     var usesShaders: Bool = true
+    /// A picture for other people (a share card): drawn as anyone would see
+    /// it, not as this phone's Increase Contrast and Reduce Transparency
+    /// would draw it for its owner (inked letters, an outlined lubber mark, a
+    /// clearer crystal).
+    var forPicture = false
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparencySetting
+    @Environment(\.colorSchemeContrast) private var contrastSetting
     @Environment(\.displayScale) private var displayScale
+
+    /// The phone's settings, or none for a picture (`forPicture`).
+    private var reduceTransparency: Bool { reduceTransparencySetting && !forPicture }
+    private var increasedContrast: Bool { contrastSetting == .increased && !forPicture }
 
     /// The glass's radius (and the bowl's) as a fraction of the compass's full width.
     static let glassFraction: CGFloat = 0.43
@@ -59,7 +70,7 @@ struct CompassView: View {
             // Increase Contrast keeps the engraving and the lubber mark legible
             // whatever the brass is mirroring: the letters in solid ink, the
             // mark outlined.
-            let highContrast = contrast == .increased
+            let highContrast = increasedContrast
             // A small dial at 2x gets the same ink. Once a device pixel passes
             // 0.0033 R, `brassBezel` fades the letters' cut walls out, and the
             // wax floor alone drops the mask's thinnest strokes: on the iPhone
@@ -139,7 +150,7 @@ struct CompassView: View {
             .clipShape(Circle())
             .accessibilityHidden(true)
         if usesShaders {
-            let strength: CGFloat = (reduceTransparency || contrast == .increased) ? 0 : 0.018
+            let strength: CGFloat = (reduceTransparency || increasedContrast) ? 0 : 0.018
             let reach = glass * strength * 1.2 + 2
             content.layerEffect(
                 ShaderLibrary.lens(
@@ -395,8 +406,9 @@ struct CompassView: View {
 
     /// The crystal over the bowl. With shaders it's the Metal dome, which
     /// reflects the sky and shows the key light where it faces halfway between
-    /// the light and your eye. Without them (ImageRenderer) it's the painted
-    /// glass with the pose's glint laid on.
+    /// the light and your eye. Without them (the cards' fallback,
+    /// `CardLayout.compassShaders`) it's the painted glass with the pose's
+    /// glint laid on.
     @ViewBuilder
     private func crystalLayer(d: CGFloat) -> some View {
         let glass = d * Self.glassFraction
@@ -408,8 +420,8 @@ struct CompassView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         } else {
-            // The same tight core and faint halo as the Metal crystal, so a
-            // share card's glint matches the live one.
+            // The same tight core and faint halo as the Metal crystal, so the
+            // painted glint matches the live one.
             let halo = max(1, glass * CGFloat(pose.glintSize))
             let core = max(1, glass * 0.035)
             let at = pose.glint.screen(glass)
@@ -451,7 +463,7 @@ struct CompassView: View {
         let ground = Color(rgb: pose.ambient * 0.2)
         // Reduce Transparency and Increase Contrast both thin the crystal's veil
         // and soften its glint, so the card reads through it.
-        let clarity: Double = (reduceTransparency || contrast == .increased) ? 0.35 : 1
+        let clarity: Double = (reduceTransparency || increasedContrast) ? 0.35 : 1
         return ShaderLibrary.crystal(
             .float2(glass, glass),
             .float(glass),
@@ -569,8 +581,8 @@ struct LiveCompass: View {
 
 // MARK: - Bezel
 
-/// The painted ring, for pictures drawn without shaders (share cards); with
-/// shaders it's `BrassBezel`. The bow-tie sheen turns to face the light, the
+/// The painted ring, for pictures drawn without shaders (the share cards'
+/// fallback, `CardLayout.compassShaders`); with shaders it's `BrassBezel`. The bow-tie sheen turns to face the light, the
 /// broad fall of light follows it round, and the whole ring takes the light's
 /// colour and strength. The lathe rings, the engraving and the verdigris are
 /// fixed to the metal and aren't redrawn for a new light.
@@ -703,24 +715,38 @@ struct BezelEngraving: View {
     @Environment(\.bezelInscribed) private var inscribed
     @Environment(\.bezelNumbered) private var numbered
 
+    static let bottomLine = "TRUE BEARING TO THE NEAREST PINT"
+
     var body: some View {
         let top = "BINNACLE  ·  No. " + String(format: "%04d", serial)
         ZStack {
-            if inscribed {
+            if inscribed && Self.fits(top: top.count, bottom: Self.bottomLine.count, radius: radius, fontSize: fontSize) {
                 if numbered {
-                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style)
+                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style).equatable()
                 } else {
                     // BINNACLE and the dot where they always sit, and a small
                     // engraved star at the middle of where the number was, so
                     // the top of the bezel stays balanced (docs/cards.md,
                     // critique item 18). Claude's default, the owner's to change.
-                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style, visible: 11)
+                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style, visible: 11).equatable()
                     ArcStar(radius: radius, fontSize: fontSize, at: Double(top.count - 1) - 3.5, count: top.count, style: style)
                 }
-                ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom, style: style)
+                ArcText(text: Self.bottomLine, radius: radius, fontSize: fontSize, placement: .bottom, style: style).equatable()
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// Whether the two lines fit round the bezel with at least `gap` degrees between the
+    /// centres of their end letters on each side (about 4.5° less of plain brass between the
+    /// letters' ink). The words never set smaller than 5 pt (the callers' floor, where the
+    /// shader's cut walls still read), so on a small dial they would run round into each
+    /// other: under about 82 pt across (the AX5 arrival's 49 pt dial in run 50236439048) the
+    /// bezel is left plain instead. The gap is Claude's default.
+    static func fits(top: Int, bottom: Int, radius: CGFloat, fontSize: CGFloat, gap: Double = 15) -> Bool {
+        let step = Double(fontSize * 0.86 / max(radius, 1)) * 180 / .pi
+        let spans = step * Double(max(top - 1, 0)) + step * Double(max(bottom - 1, 0))
+        return (360 - spans) / 2 >= gap
     }
 }
 
@@ -737,8 +763,10 @@ struct ArcStar: View {
 
     var body: some View {
         let theta = ArcText.angle(of: at, count: count, radius: radius, fontSize: fontSize)
-        // About a capital's height across: Charter's caps stand 0.67 em.
-        let side = fontSize * 0.78
+        // A little taller than the capitals (Charter's stand 0.67 em), as a
+        // star among letters is cut: at 0.78 em with hairline points only its
+        // core showed, a speck on the Rendezvous cards (run 50236439048).
+        let side = fontSize * 0.95
         StarShape()
             .fill(style.fill)
             .shadow(color: style.lip, radius: 0, x: 0, y: 0.6)
@@ -750,11 +778,12 @@ struct ArcStar: View {
     }
 
     /// Four long points on the compass's axes and four short ones between,
-    /// as a compass rose is drawn.
+    /// as a compass rose is drawn, with a waist wide enough that the points
+    /// survive the bezel's cut (the mask's walls and its wax floor).
     private struct StarShape: Shape {
         func path(in rect: CGRect) -> Path {
             let c = CGPoint(x: rect.midX, y: rect.midY)
-            let long = min(rect.width, rect.height) / 2, short = long * 0.42, waist = long * 0.16
+            let long = min(rect.width, rect.height) / 2, short = long * 0.56, waist = long * 0.30
             var path = Path()
             for i in 0..<16 {
                 let a = Double(i) * .pi / 8 - .pi / 2
@@ -798,8 +827,12 @@ extension EnvironmentValues {
     }
 }
 
-/// Letters set one by one around a circle, reading left to right on top and bottom.
-struct ArcText: View {
+/// Letters set one by one around a circle, reading left to right on top and bottom, drawn
+/// in one `Canvas`: a canvas's letters are pixels, not views, so the bezel's 53 letters are
+/// neither 53 views to lay out nor 53 elements for the accessibility tree (run 50236439048's
+/// audit found and judged each one, inside the hidden bezel). Equatable, so a redrawn
+/// compass leaves the canvas alone while its words are the same.
+struct ArcText: View, Equatable {
     enum Placement { case top, bottom }
 
     /// How the letters are drawn.
@@ -841,31 +874,44 @@ struct ArcText: View {
 
     var body: some View {
         let glyphs = Array(text)
-        let step = Double(fontSize * 0.86 / max(radius, 1)) * 180 / .pi
-        let span = step * Double(max(glyphs.count - 1, 0))
-        let lip = style.lip
+        let count = glyphs.count
+        let shown = glyphs.indices.prefix(visible ?? count)
+        // Charter, as in design/instrument.html: its sturdy hairlines stay
+        // wider than the brass shader's cut walls, where New York's thin
+        // ones turned into lit walls and broke letters (R read as K).
+        // Fixed size: the engraving is part of the object, not text that
+        // follows Dynamic Type.
+        let font = Font.custom("Charter-Bold", fixedSize: fontSize)
         let fill = style.fill
-        ZStack {
-            ForEach(glyphs.indices.prefix(visible ?? glyphs.count), id: \.self) { i in
-                let along = -span / 2 + step * Double(i)
+        // As `.shadow(color: lip, radius: 0, y: 0.6)` on the letter drew it:
+        // the lip takes the letter's own opacity, 0.82, as a shadow does.
+        let lip = style == .engraved ? Palette.brassLight.opacity(0.7 * 0.82) : nil
+        let r = radius, placement = placement, size = fontSize
+        Canvas { context, canvas in
+            let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+            for i in shown {
+                let along = Self.angle(of: Double(i), count: count, radius: r, fontSize: size)
+                // Degrees clockwise from the top, and the letter's own turn:
+                // the bottom line reads left to right, upright.
                 let theta = placement == .top ? along : 180 - along
                 let turn = placement == .top ? theta : theta - 180
-                // Charter, as in design/instrument.html: its sturdy hairlines stay
-                // wider than the brass shader's cut walls, where New York's thin
-                // ones turned into lit walls and broke letters (R read as K).
-                // Fixed size: the engraving is part of the object, not text that
-                // follows Dynamic Type.
-                Text(String(glyphs[i]))
-                    .font(.custom("Charter-Bold", fixedSize: fontSize))
-                    .foregroundStyle(fill)
-                    .shadow(color: lip, radius: 0, x: 0, y: 0.6)
-                    .rotationEffect(.degrees(turn))
-                    .offset(
-                        x: radius * CGFloat(sin(theta * .pi / 180)),
-                        y: -radius * CGFloat(cos(theta * .pi / 180))
-                    )
+                // Each letter's middle on the circle, turned to face out,
+                // as a letter's frame was centred and turned there before.
+                var letter = context
+                letter.translateBy(
+                    x: centre.x + r * CGFloat(sin(theta * .pi / 180)),
+                    y: centre.y - r * CGFloat(cos(theta * .pi / 180))
+                )
+                letter.rotate(by: .degrees(turn))
+                let glyph = Text(String(glyphs[i])).font(font)
+                if let lip {
+                    letter.draw(glyph.foregroundStyle(lip), at: CGPoint(x: 0, y: 0.6), anchor: .center)
+                }
+                letter.draw(glyph.foregroundStyle(fill), at: .zero, anchor: .center)
             }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

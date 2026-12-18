@@ -110,6 +110,13 @@ struct CompassScreen: View {
             statusLine
                 .frame(height: 26)
                 .padding(.top, 8)
+                // Unseen as well as unread while the open board rests over
+                // any of it, so at rest its caps never show sliced along the
+                // board's top edge (AX3 on the 17 Pro, run 50236439048). It
+                // fades as the board sets off open or shut; while a finger
+                // holds the board, it stays as it was until the board lets go.
+                .opacity(boardOpen && statusCovered ? 0 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: boardOpen && statusCovered)
                 .accessibilityHidden(boardOpen && statusCovered)
             Spacer(minLength: 6)
 

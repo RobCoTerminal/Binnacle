@@ -13,21 +13,25 @@
 #       Sets the whole simulator's text size (simctl's names: large,
 #       accessibility-extra-large, accessibility-extra-extra-extra-large), as the screenshots
 #       do, and runs the built tests (test-without-building) into ui-tests/<pass>.xcresult.
-#       TEST_RUNNER_BINNACLE_TEXT_SIZE=<pass> reaches the tests as BINNACLE_TEXT_SIZE
-#       (xcodebuild hands a TEST_RUNNER_ variable to the test runner without its prefix), and
-#       they name their attachments <screen>.<pass>. Options after the size go to xcodebuild,
-#       such as -only-testing BinnacleUITests/LargeTextTests.
+#       TEST_RUNNER_BINNACLE_TEXT_SIZE reaches the tests as BINNACLE_TEXT_SIZE (xcodebuild
+#       hands a TEST_RUNNER_ variable to the test runner without its prefix), and they name
+#       their attachments <screen>.<size>. The size is the pass's name unless UI_TESTS_SIZE
+#       gives it, so two passes at one size (the screens and the compass screens) name their
+#       shots alike. Options after the size go to xcodebuild, such as
+#       -only-testing BinnacleUITests/LargeTextTests.
 #   scripts/ui-tests.sh results
 #       Reads every ui-tests/*.xcresult with xcresulttool's commands from Xcode 16 on: the
 #       summary and the test list as JSON, every attachment (the screenshots and the audits'
-#       inventories), copied again under their own names into <pass>-attachments/named/, and
-#       the measurements (the launch time) as CSV. A summary goes to the log and, in CI, to
-#       the run's page.
+#       inventories), moved under their own names into <pass>-attachments/named/ (of the
+#       audit's identical per-issue App Screenshots, one a test is kept), and the measurements
+#       (the launch time) as CSV. A summary goes to the log and, in CI, to the run's page: per
+#       pass, what passed and failed, which tests ran out of time and which never ran.
 #
 # Everything goes to ui-tests/. The per-test time allowance (120 s, with timeouts on; Apple rounds
-# it up to whole minutes), each pass's watchdog (UI_TESTS_DEADLINE, 1500 s by default), one
-# test at a time, no diagnostics collected, and the status bar's 21:41 are Claude's
-# defaults, which the owner can change.
+# it up to whole minutes; a test class can give its tests more), each pass's watchdog
+# (UI_TESTS_DEADLINE, 1500 s by default), one test at a time, -collect-test-diagnostics never
+# (XCTest still takes a spindump of a test that runs out of time), and the status bar's 21:41
+# are Claude's defaults, which the owner can change.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -81,6 +85,7 @@ build_for_testing () { # <udid> [build settings...]
 
 run () { # <udid> <pass> <content-size> [xcodebuild options...]
   local udid=$1 pass=$2 size=$3 status sized=0 now watchdog deadline=${UI_TESTS_DEADLINE:-1500}
+  local label=${UI_TESTS_SIZE:-$2}
   shift 3
   boot "$udid"
   xcrun simctl ui "$udid" content_size "$size" \
@@ -97,15 +102,25 @@ run () { # <udid> <pass> <content-size> [xcodebuild options...]
   fi
   # xcodebuild stops if the result bundle is already there.
   rm -rf "$OUT/$pass.xcresult"
+  # The classes this pass runs, so the results can list every test that never ran, even
+  # when none of the pass's tests reached the bundle.
+  local arg prev=
+  : > "$OUT/$pass.only"
+  for arg in "$@"; do
+    case $prev in -only-testing) echo "$arg" >> "$OUT/$pass.only" ;; esac
+    case $arg in -only-testing:*) echo "${arg#-only-testing:}" >> "$OUT/$pass.only" ;; esac
+    prev=$arg
+  done
   # A watchdog stops xcodebuild with SIGINT ($UI_TESTS_DEADLINE seconds, 25 minutes unless the
   # step says otherwise) before the step's own timeout would kill it outright: interrupted,
-  # xcodebuild cancels the run and should still write the result bundle with the screens done
-  # so far, where a killed one leaves none. That it writes it is unverified without a Mac.
-  ( sleep "$deadline"
+  # xcodebuild cancels the run and still writes the result bundle with the screens done so
+  # far (run 50236439048), where a killed one leaves none.
+  # A sleep that doesn't run its course was ended below, after the pass: then nothing more.
+  ( sleep "$deadline" || exit 0
     echo "::error title=UI tests::the $pass pass ran past ${deadline}s and was interrupted"
     pkill -INT -f "xcodebuild test-without-building" ) &
   watchdog=$!
-  TEST_RUNNER_BINNACLE_TEXT_SIZE=$pass xcodebuild test-without-building \
+  TEST_RUNNER_BINNACLE_TEXT_SIZE=$label xcodebuild test-without-building \
     -project Binnacle.xcodeproj \
     -scheme Binnacle \
     -configuration Debug \
@@ -118,6 +133,8 @@ run () { # <udid> <pass> <content-size> [xcodebuild options...]
     -collect-test-diagnostics never \
     "$@" > "$OUT/$pass.log" 2>&1
   status=$?
+  # The watchdog's sleep first, or it outlives the job (run 50236439048's log ends with two).
+  pkill -P "$watchdog" 2>/dev/null
   kill "$watchdog" 2>/dev/null
   wait "$watchdog" 2>/dev/null
   [ $sized = 0 ] || status=1
@@ -138,10 +155,10 @@ results () {
       || echo "::warning title=UI tests::couldn't export the attachments from $result"
     xcrun xcresulttool export metrics --path "$result" --output-path "$OUT/$pass-metrics" || true
   done
-  python3 -I - "$OUT" <<'PY'
+  python3 -I - "$OUT" BinnacleUITests <<'PY'
 import glob, json, os, re, shutil, sys
 
-out = sys.argv[1]
+out, sources = sys.argv[1], sys.argv[2]
 # xcresulttool suggests "<attachment name>_<index>_<UUID>.<ext>" (what fastlane's snapshot reads
 # from the same manifest.json); the attachment's own name is put back where it matches.
 SUGGESTED = re.compile(r"^(?P<name>.+)_\d+_[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?P<ext>\.[A-Za-z0-9]+)?$")
@@ -156,8 +173,33 @@ def load(path):
     except (OSError, ValueError):
         return None
 
+# Every test the sources declare, by class, to tell which never ran.
+declared = {}
+for path in sorted(glob.glob(os.path.join(sources, "*.swift"))):
+    current = None
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = re.search(r"\bclass (\w+): XCTestCase", line)
+            if m:
+                current = declared.setdefault(m.group(1), [])
+            m = re.search(r"\bfunc (test\w*)\(\)", line)
+            if m and current is not None:
+                current.append(m.group(1))
+
+def cases(node):
+    if not isinstance(node, dict):
+        return
+    if node.get("nodeType") == "Test Case":
+        yield node
+    for child in node.get("children") or []:
+        yield from cases(child)
+
 lines = ["## UI tests", ""]
-# The summary's field names are read defensively: they aren't checked against a real run here.
+# GitHub shows ten errors and ten warnings a step. What a pass couldn't do (tests out of time
+# or never run, text clipped) goes first, then each pass's failing tests from what's left.
+first = {"error": [], "warning": []}
+failing = {"error": [], "warning": []}
+# The summary's field names are read defensively; the test list's as run 50236439048 had them.
 for path in sorted(glob.glob(os.path.join(out, "*-summary.json"))):
     pass_ = os.path.basename(path)[: -len("-summary.json")]
     s = load(path)
@@ -166,18 +208,49 @@ for path in sorted(glob.glob(os.path.join(out, "*-summary.json"))):
         continue
     lines.append(f"- **{pass_}**: {s.get('result', '?')}: {s.get('passedTests', '?')} passed, "
                  f"{s.get('failedTests', '?')} failed, {s.get('skippedTests', '?')} skipped")
-    failures = s.get("testFailures") or []
-    for f in failures[:200]:
-        name = f.get("testIdentifierString") or f.get("testName") or "?"
-        text = " ".join(str(f.get("failureText", "")).split())
-        lines.append(f"  - {name}: {text[:400]}")
     # At the accessibility sizes a failure is clipped or overflowing text, the thing these
-    # passes are for, so it shows as an error on the run's page (errors have their own
-    # ten slots); the default pass's failures as warnings.
+    # passes are for, so it shows as an error on the run's page; the default passes' failures
+    # as warnings.
     level = "error" if pass_.startswith("ax") else "warning"
-    for f in failures[:10]:
-        name = f.get("testIdentifierString") or f.get("testName") or "?"
-        print(f"::{level} title=UI tests ({pass_})::{esc(name)}: {esc(f.get('failureText', ''))[:500]}")
+    tests = load(os.path.join(out, f"{pass_}-tests.json"))
+    ran, late = {}, []
+    for node in (c for n in ((tests or {}).get("testNodes") or []) for c in cases(n)):
+        ident = str(node.get("nodeIdentifier") or "")
+        klass, _, name = ident.partition("/")
+        name = name.rstrip("()")
+        ran.setdefault(klass, set()).add(name)
+        messages = [str(c.get("name", "")) for c in node.get("children") or [] if c.get("nodeType") == "Failure Message"]
+        if any("execution time allowance" in m for m in messages):
+            late.append(name)
+        if node.get("result") == "Failed":
+            first_message = next((m for m in messages if "execution time allowance" not in m), messages[0] if messages else "")
+            lines.append(f"  - {klass}/{name}: {len(messages)} failure(s); {' '.join(first_message.split())[:300]}")
+    if not isinstance(tests, dict):
+        # No test list: the summary's failures, as far as it has them.
+        for f in (s.get("testFailures") or [])[:200]:
+            name = f.get("testIdentifierString") or f.get("testName") or "?"
+            lines.append(f"  - {name}: {' '.join(str(f.get('failureText', '')).split())[:300]}")
+    # What the pass was to run, from run()'s record ("<target>/<class>" or
+    # "<target>/<class>/<test>"), and every class that ran.
+    expected = {k: set(declared.get(k, [])) for k in ran}
+    try:
+        with open(os.path.join(out, f"{pass_}.only")) as f:
+            for parts in (l.strip().split("/") for l in f):
+                if len(parts) == 2:
+                    expected.setdefault(parts[1], set()).update(declared.get(parts[1], []))
+                elif len(parts) >= 3:
+                    expected.setdefault(parts[1], set()).add(parts[2].rstrip("()"))
+    except OSError:
+        pass
+    never = [f"{k}/{t}" for k in sorted(expected) for t in sorted(expected[k]) if t not in ran.get(k, set())]
+    if late:
+        lines.append(f"  - **ran out of time**: {', '.join(late)}")
+        first[level].append(f"::{level} title=UI tests ({pass_})::{len(late)} test(s) ran out of time: {esc(', '.join(late))}")
+    if never:
+        lines.append(f"  - **never ran**: {', '.join(never)}")
+        first[level].append(f"::{level} title=UI tests ({pass_})::{len(never)} test(s) never ran: {esc(', '.join(never))[:900]}")
+    failing[level].append([f"::{level} title=UI tests ({pass_})::{esc(f.get('testIdentifierString') or f.get('testName') or '?')}: "
+                           f"{esc(f.get('failureText', ''))[:500]}" for f in (s.get("testFailures") or [])])
 
 for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
     entries = load(os.path.join(folder, "manifest.json"))
@@ -186,8 +259,11 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
         continue
     named = os.path.join(folder, "named")
     os.makedirs(named, exist_ok=True)
-    copied = 0
+    moved = dropped = 0
     for test in entries:
+        # XCTest attaches the whole screen to each issue of an audit, the same picture each
+        # time (run 50236439048: 109 files, 13 pictures), so one a test is kept.
+        shot_kept = False
         for a in (test.get("attachments") or []) if isinstance(test, dict) else []:
             exported = a.get("exportedFileName")
             src = os.path.join(folder, str(exported))
@@ -196,16 +272,31 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
             suggested = str(a.get("suggestedHumanReadableName") or exported)
             m = SUGGESTED.match(suggested)
             name = (m.group("name") + (m.group("ext") or "")) if m else suggested
+            # The attachments' own names have dots in them ("arrival.default"), so the
+            # exported file's extension is added where the name doesn't already end with it.
+            ext = os.path.splitext(str(exported))[1]
+            if ext and not name.endswith(ext):
+                name += ext
             name = name.replace("/", "_")
+            if name.startswith("App Screenshot"):
+                if shot_kept:
+                    os.remove(src)
+                    dropped += 1
+                    continue
+                shot_kept = True
+                # Named for its test: "testArrival.App Screenshot.png".
+                test_name = str(test.get("testIdentifier") or "").rpartition("/")[2].rstrip("()")
+                if test_name:
+                    name = f"{test_name}.{name}"
             dst, n = os.path.join(named, name), 1
             while os.path.exists(dst):
                 n += 1
-                stem, ext = os.path.splitext(name)
-                dst = os.path.join(named, f"{stem}-{n}{ext}")
-            shutil.copy(src, dst)
-            copied += 1
-    lines.append(f"- {folder}: {copied} attachments, under their own names in {named}")
-    # The audits' inventories (<screen>.<size>.audit): issues failed and let through.
+                stem, e = os.path.splitext(name)
+                dst = os.path.join(named, f"{stem}-{n}{e}")
+            shutil.move(src, dst)
+            moved += 1
+    lines.append(f"- {folder}: {moved} attachments, under their own names in {named}; {dropped} repeated App Screenshots dropped")
+    # The audits' inventories (<screen>.<size>.audit.txt): issues failed and let through.
     clipped = 0
     for audit in sorted(glob.glob(os.path.join(named, "*.audit*"))):
         with open(audit, errors="replace") as f:
@@ -217,11 +308,23 @@ for folder in sorted(glob.glob(os.path.join(out, "*-attachments"))):
     # Clipped text fails loudly whatever the pass, as one line, so it can't be missed even
     # while the steps are report-only.
     if clipped:
-        print(f"::error title=UI tests::{clipped} textClipped issues failed ({esc(os.path.basename(folder))})")
+        first["error"].append(f"::error title=UI tests::{clipped} textClipped issues failed ({esc(os.path.basename(folder))})")
         lines.append(f"  - **{clipped} textClipped issues failed**")
 
 for csv in sorted(glob.glob(os.path.join(out, "*-metrics", "**", "*.csv"), recursive=True)):
     lines.append(f"- metrics: {csv}")
+
+# The annotations: first the lines above, then the failing tests, a pass at a time in turn,
+# up to ten of each level in all.
+for level in ("error", "warning"):
+    shown = first[level][:10]
+    queues = [list(q) for q in failing[level]]
+    while len(shown) < 10 and any(queues):
+        for q in queues:
+            if q and len(shown) < 10:
+                shown.append(q.pop(0))
+    for line in shown:
+        print(line)
 
 text = "\n".join(lines) + "\n"
 print(text)

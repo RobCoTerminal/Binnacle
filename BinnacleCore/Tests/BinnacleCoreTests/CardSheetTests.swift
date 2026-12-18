@@ -61,10 +61,11 @@ final class CardSheetTests: XCTestCase {
     func testTitlesBreakByRule() {
         XCTAssertEqual(titleRuns("Scapa Flow").runs, [.big("Scapa Flow")])
         XCTAssertEqual(titleRuns("Scapa Flow").scale, 1)
-        // A set phrase is never split round its "the": two balanced lines.
-        XCTAssertEqual(titleRuns("Boxing the Compass").runs, [.big("Boxing the"), .big("Compass")])
+        // Two lines, and the article stays with its noun: "Boxing the /
+        // Compass" is better balanced, but ends a line on "the".
+        XCTAssertEqual(titleRuns("Boxing the Compass").runs, [.big("Boxing"), .big("the Compass")])
         XCTAssertEqual(titleRuns("Boxing the Compass").scale, 1)
-        XCTAssertEqual(titleRuns("Boxing the Compass", story: false).runs, [.big("Boxing the"), .big("Compass")])
+        XCTAssertEqual(titleRuns("Boxing the Compass", story: false).runs, [.big("Boxing"), .big("the Compass")])
         // Within 8%: one line, a little smaller.
         let cpo = titleRuns("Chief Petty Officer")
         XCTAssertEqual(cpo.runs, [.big("Chief Petty Officer")])
@@ -101,6 +102,61 @@ final class CardSheetTests: XCTestCase {
             XCTAssertTrue(runs.allSatisfy { $0.isBig && !$0.text.isEmpty }, "\(title): \(runs)")
             XCTAssertEqual(runs.map(\.text).joined(separator: " "), title)
         }
+    }
+
+    func testNoLineEndsOnAWeakWordWhenThatCostsLittle() {
+        // Both breaks fit at full size, so the sound one is free.
+        let width: (String) -> Double = { ["Aaaa of": 100, "Bbbb": 60, "Aaaa": 60, "of Bbbb": 105][$0] ?? 400 }
+        XCTAssertEqual(CardTitle.runs("Aaaa of Bbbb", story: false, measure: 110, width: width).runs,
+                       [.big("Aaaa"), .big("of Bbbb")])
+        // On three lines too: neither of the first two ends on a weak word.
+        let three: (String) -> Double = {
+            ["Aaaa of": 100, "Bbbb the": 100, "Cccc": 60, "Aaaa": 60, "of Bbbb": 102, "the Cccc": 101][$0] ?? 400
+        }
+        XCTAssertEqual(CardTitle.runs("Aaaa of Bbbb the Cccc", story: false, measure: 60, width: three).runs,
+                       [.big("Aaaa"), .big("of Bbbb"), .big("the Cccc")])
+        // Where a sound break would cost more than 3% of the scale, balance
+        // wins: here every break but the weak one leaves a line too long.
+        let costly: (String) -> Double = { ["Aaaa of": 100, "Bbbb": 60, "Aaaa": 60, "of Bbbb": 130][$0] ?? 400 }
+        XCTAssertEqual(CardTitle.runs("Aaaa of Bbbb", story: false, measure: 110, width: costly).runs,
+                       [.big("Aaaa of"), .big("Bbbb")], "0.85 against 1: the balanced break")
+    }
+
+    func testBothOfThreeLinesMustEndSoundly() {
+        // The narrowest three lines end on "of" and "the". Of the rest, a sound
+        // first line with a weak second ("Aaaa / of Bbbb the / Cccc") and a weak
+        // first with a sound second ("Aaaa of / Bbbb / the Cccc") are narrower
+        // than the one that's sound throughout, which is taken (98 / 100).
+        let width: (String) -> Double = {
+            ["Aaaa of": 98, "Bbbb the": 98, "Cccc": 60, "Aaaa": 60, "of Bbbb the": 99,
+             "Bbbb": 60, "the Cccc": 99.5, "of Bbbb": 100][$0] ?? 400
+        }
+        XCTAssertEqual(CardTitle.runs("Aaaa of Bbbb the Cccc", story: false, measure: 60, width: width).runs,
+                       [.big("Aaaa"), .big("of Bbbb"), .big("the Cccc")])
+    }
+
+    func testASoundBreakMayCostThreePercent() {
+        // The balanced break at 110, the sound one a little wider: taken at
+        // 0.975 of the balanced scale, not at 0.965.
+        func runs(sound: Double) -> [CardTitle.Run] {
+            let width: (String) -> Double = { ["Aaaa of": 110, "Bbbb": 60, "Aaaa": 60, "of Bbbb": sound][$0] ?? 400 }
+            return CardTitle.runs("Aaaa of Bbbb", story: false, measure: 100, width: width).runs
+        }
+        XCTAssertEqual(runs(sound: 110 / 0.975), [.big("Aaaa"), .big("of Bbbb")])
+        XCTAssertEqual(runs(sound: 110 / 0.965), [.big("Aaaa of"), .big("Bbbb")])
+    }
+
+    func testASoundBreakNeverTakesATitleUnderTheFloorOrOntoThreeLines() {
+        // Balanced, two lines at 0.61, over the 0.6 floor. The sound break
+        // costs under 3% but would come out at 0.595: the balanced two stay,
+        // and the title doesn't go to three lines ("Aaaa / of / Bbbb Cccc").
+        let width: (String) -> Double = {
+            ["Aaaa of": 491.8, "Bbbb Cccc": 480, "Aaaa": 200, "of Bbbb Cccc": 504, "Aaaa of Bbbb": 700,
+             "Cccc": 200, "of": 60, "of Bbbb": 520, "Bbbb": 300][$0] ?? 1000
+        }
+        let (runs, scale) = CardTitle.runs("Aaaa of Bbbb Cccc", story: false, measure: 300, width: width)
+        XCTAssertEqual(runs, [.big("Aaaa of"), .big("Bbbb Cccc")])
+        XCTAssertEqual(scale, 300 / 491.8, accuracy: 1e-9)
     }
 
     func testEveryTitleFitsTheMeasure() {

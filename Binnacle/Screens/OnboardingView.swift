@@ -10,10 +10,16 @@ struct OnboardingView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 30) {
+            // 22 and 24 (30 and 36 before) bring Come aboard whole onto the
+            // 17 Pro's screen at the default size, where run 50236439048 showed
+            // only its top 21 pt. The location note sits 6 pt under it (14
+            // before), so by the arithmetic the top of its first line shows at
+            // the screen's edge, cut, which says there's more below. Claude's
+            // defaults.
+            VStack(spacing: 22) {
                 LiveCompass(isOnCourse: false, patina: 0, serial: model.logbook.serialNumber)
                     .frame(width: 214, height: 214)
-                    .padding(.top, 36)
+                    .padding(.top, 24)
                     .accessibilityHidden(true)
 
                 VStack(spacing: 10) {
@@ -53,7 +59,7 @@ struct OnboardingView: View {
                 .tint(Palette.brass)
                 .padding(.horizontal, 4)
 
-                VStack(spacing: 14) {
+                VStack(spacing: 6) {
                     Button("Come aboard") {
                         model.requestLocation()
                         hasOnboarded = true
