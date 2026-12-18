@@ -130,8 +130,9 @@ struct PromotionPaper: View {
     }
 }
 
-/// Laid paper: faint laid lines close together and chain lines across them,
-/// below noticing, and a cable-laid rope printed in ink between two rules,
+/// The generated stock (`KeepsakeArt.paper`), or without it laid paper drawn
+/// in code: faint laid lines close together and chain lines across them, below
+/// noticing. On either, a cable-laid rope printed in ink between two rules,
 /// 14 pt in. Its shadow lies on the wool.
 private struct PaperSheet: View {
     var level: Color
@@ -139,54 +140,68 @@ private struct PaperSheet: View {
 
     var body: some View {
         let fall = light.shadow(height: 0.01)
-        Canvas { context, size in
-            let rect = CGRect(origin: .zero, size: size)
-            // Flat: the room's level (`colorMultiply`) is the only light on it.
-            context.fill(Path(rect), with: .color(Palette.ivory))
-            var laid = Path(), chain = Path()
-            var y: CGFloat = 0
-            while y < size.height {
-                laid.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.35))
-                y += 1.1
+        let stock = KeepsakeArt.paper
+        ZStack {
+            // The generated stock, its middle band repeated as the words make the paper taller.
+            if let stock {
+                stock.resizable(capInsets: EdgeInsets(top: KeepsakeArt.paperCaps.top, leading: 0,
+                                                      bottom: KeepsakeArt.paperCaps.bottom, trailing: 0),
+                                resizingMode: .tile)
             }
-            var x: CGFloat = 12
-            while x < size.width {
-                chain.addRect(CGRect(x: x, y: 0, width: 0.6, height: size.height))
-                x += 25
-            }
-            let fibre = Color(.sRGB, red: 80 / 255, green: 60 / 255, blue: 30 / 255, opacity: 1)
-            context.fill(laid, with: .color(fibre.opacity(0.035)))
-            context.fill(chain, with: .color(fibre.opacity(0.05)))
+            Canvas { context, size in
+                let rect = CGRect(origin: .zero, size: size)
+                // Flat: the room's level (`colorMultiply`) is the only light on it.
+                if stock == nil {
+                    context.fill(Path(rect), with: .color(Palette.ivory))
+                    var laid = Path(), chain = Path()
+                    var y: CGFloat = 0
+                    while y < size.height {
+                        laid.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.35))
+                        y += 1.1
+                    }
+                    var x: CGFloat = 12
+                    while x < size.width {
+                        chain.addRect(CGRect(x: x, y: 0, width: 0.6, height: size.height))
+                        x += 25
+                    }
+                    let fibre = Color(.sRGB, red: 80 / 255, green: 60 / 255, blue: 30 / 255, opacity: 1)
+                    context.fill(laid, with: .color(fibre.opacity(0.035)))
+                    context.fill(chain, with: .color(fibre.opacity(0.05)))
+                }
 
-            // The rope between its rules.
-            let outer = rect.insetBy(dx: 14, dy: 14)
-            let inner = outer.insetBy(dx: 6, dy: 6)
-            context.stroke(Path(outer), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
-            context.stroke(Path(inner), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
-            var band = Path()
-            band.addRect(outer)
-            band.addRect(inner)
-            var rope = context
-            rope.clip(to: band, style: FillStyle(eoFill: true))
-            var strands = Path()
-            var t = -outer.height
-            while t < outer.width + outer.height {
-                strands.move(to: CGPoint(x: outer.minX + t, y: outer.minY))
-                strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.minY + 6))
-                strands.move(to: CGPoint(x: outer.minX + t, y: outer.maxY - 6))
-                strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.maxY))
-                t += 3.2
+                // The rope between its rules.
+                let outer = rect.insetBy(dx: 14, dy: 14)
+                let inner = outer.insetBy(dx: 6, dy: 6)
+                context.stroke(Path(outer), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
+                context.stroke(Path(inner), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
+                var band = Path()
+                band.addRect(outer)
+                band.addRect(inner)
+                var rope = context
+                rope.clip(to: band, style: FillStyle(eoFill: true))
+                var strands = Path()
+                var t = -outer.height
+                while t < outer.width + outer.height {
+                    strands.move(to: CGPoint(x: outer.minX + t, y: outer.minY))
+                    strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.minY + 6))
+                    strands.move(to: CGPoint(x: outer.minX + t, y: outer.maxY - 6))
+                    strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.maxY))
+                    t += 3.2
+                }
+                t = 0
+                while t < outer.height {
+                    strands.move(to: CGPoint(x: outer.minX, y: outer.minY + t))
+                    strands.addLine(to: CGPoint(x: outer.minX + 6, y: outer.minY + t + 6))
+                    strands.move(to: CGPoint(x: outer.maxX - 6, y: outer.minY + t))
+                    strands.addLine(to: CGPoint(x: outer.maxX, y: outer.minY + t + 6))
+                    t += 3.2
+                }
+                rope.stroke(strands, with: .color(Palette.ink.opacity(0.7)), lineWidth: 0.9)
             }
-            t = 0
-            while t < outer.height {
-                strands.move(to: CGPoint(x: outer.minX, y: outer.minY + t))
-                strands.addLine(to: CGPoint(x: outer.minX + 6, y: outer.minY + t + 6))
-                strands.move(to: CGPoint(x: outer.maxX - 6, y: outer.minY + t))
-                strands.addLine(to: CGPoint(x: outer.maxX, y: outer.minY + t + 6))
-                t += 3.2
-            }
-            rope.stroke(strands, with: .color(Palette.ink.opacity(0.7)), lineWidth: 0.9)
         }
+        // One layer: `.shadow` on the stack would shadow each child, laying the rope's and rules'
+        // shadow on the paper. Only the sheet casts one.
+        .compositingGroup()
         .colorMultiply(level)
         .shadow(color: .black.opacity(light.shadowOpacity), radius: 8, x: fall.width * PromotionPaper.width, y: fall.height * PromotionPaper.width)
         .accessibilityHidden(true)

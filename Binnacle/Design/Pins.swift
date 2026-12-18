@@ -5,8 +5,12 @@ import BinnacleCore
 // recessed cells and polished, the emblem standing proud of it in polished
 // metal. Every highlight and shadow on them is a readout of the room light,
 // as on the wool and the buttons: in the app `instrument.room`, on cards and
-// in previews the studio light. Nothing is painted on. Heights are in
-// `Relief.Pin`; the construction is in docs/instrument.md ("Keepsakes").
+// in previews the studio light. The generated set (KeepsakeArt.swift) is
+// relit per pixel by `keepsake` in Keepsake.metal; on its enamel, oxidised
+// brass and wax a little of the painted gloss stays, scaled by the light,
+// not moved. Scapa Flow, a missing piece and `-art code` are struck here in
+// code, where nothing is painted on. Heights are in `Relief.Pin`; the
+// construction is in docs/instrument.md ("Keepsakes").
 
 // MARK: - Light
 
@@ -195,9 +199,10 @@ extension BadgeID {
 
 // MARK: - The pin
 
-/// An enamel pin, struck: gilt body, polished bevel, enamel in its cell, a
+/// An enamel pin: the generated piece where the catalog has one, relit;
+/// otherwise struck in code (gilt body, polished bevel, enamel in its cell, a
 /// raised cloison, the key light's gloss in the glass, and the emblem in
-/// relief. Equatable on what it draws, so a case of pins redraws only when
+/// relief). Equatable on what it draws, so a case of pins redraws only when
 /// the rounded light changes.
 struct PinView: View, Equatable {
     let badge: BadgeID
@@ -213,9 +218,18 @@ struct PinView: View, Equatable {
     }
 
     var body: some View {
+        if let art = KeepsakeArt.entry(.pin(badge)) {
+            ArtPiece(entry: art, size: size, light: light, height: height)
+        } else {
+            struck
+        }
+    }
+
+    /// The code-drawn pin: Scapa Flow's, and the fallback for the rest.
+    private var struck: some View {
         let style = badge.pin
         let increased = contrast == .increased
-        ZStack {
+        return ZStack {
             DropShadow(shape: style.shape, size: size, height: height, light: light)
             Canvas { context, canvas in
                 Strike.pin(style, in: CGRect(origin: .zero, size: canvas), light: light, context: context, increaseContrast: increased)
@@ -227,21 +241,27 @@ struct PinView: View, Equatable {
     }
 }
 
-/// Red wax, its dome lit from the light's side, pressed with the binnacle.
-/// Sealed orders are opened when they're earned.
+/// The seal on sealed orders, which are opened when they're earned: the
+/// generated rose seal where the catalog has it, its rose raised; otherwise,
+/// in code, red wax, its dome lit from the light's side, pressed with the
+/// binnacle.
 struct WaxSeal: View {
     var size: CGFloat = 64
     var light: PinLight = .studio
 
     var body: some View {
-        ZStack {
-            DropShadow(shape: AnyShape(WaxSealShape()), size: size, height: Relief.Pin.seal, light: light)
-            Canvas { context, canvas in
-                Strike.seal(in: CGRect(origin: .zero, size: canvas), light: light, context: context)
+        if let art = KeepsakeArt.entry(.seal) {
+            ArtPiece(entry: art, size: size, light: light, height: Relief.Pin.seal)
+        } else {
+            ZStack {
+                DropShadow(shape: AnyShape(WaxSealShape()), size: size, height: Relief.Pin.seal, light: light)
+                Canvas { context, canvas in
+                    Strike.seal(in: CGRect(origin: .zero, size: canvas), light: light, context: context)
+                }
             }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 

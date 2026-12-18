@@ -1,6 +1,6 @@
 # The generated set: pins, insignia, seal and paper
 
-Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner's yes ("Continue with route A. I want to see the badges and art pieces stand out unique, tasteful, beautiful and blended well together. I don't want to see typical AI slop generations. Proceed with finesse and aesthetic attention."). These are the finished masters. The app doesn't use them yet: it still draws its own pins (`PinEmblems.swift`), and those stay as the fallback until the pieces are wired in. How to wire them in is a proposal at the end.
+Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner's yes ("Continue with route A. I want to see the badges and art pieces stand out unique, tasteful, beautiful and blended well together. I don't want to see typical AI slop generations. Proceed with finesse and aesthetic attention."). These are the finished masters. The app draws them from an asset catalog that `tools/catalog.py` writes, relit by the room light, with its own code-drawn pins (`PinEmblems.swift`) kept as the fallback. That's built and checked on Linux, and waits on its first CI run: "Into the app", at the end.
 
 ## What's here
 
@@ -12,7 +12,7 @@ Route A of `design/art-tests/README.md`, run on 12 December 2026 with the owner'
 | `preview/` | `set.jpg` (the set large on navy), `set-small.png` (at 132 px, 44 pt at 3×, the logbook's size), `relit.gif` (the light going round five pieces). |
 | `prompts.json` | The prompt that made each finished piece, and the seal's, the paper's and the normal maps'. Models and settings only: no job IDs or links. |
 | `masks/` | The four forms (roundel, shield, lozenge, star) at 2048 px, drawn from the mock-up's own form paths. |
-| `tools/` | The finishing scripts, below. `tools/fixes/` holds three one-off retouches, each written for one piece. |
+| `tools/` | The finishing scripts, below. `tools/fixes/` holds three one-off retouches, each written for one piece. `tools/catalog.py` writes the set into the app ("Into the app"). |
 
 **Scapa Flow** (the Old Man of Hoy) isn't in the set yet. It's waiting on the owner.
 
@@ -147,10 +147,108 @@ Route A spent **88.5 credits** of the 135 approved (965.81 after round 2, 877.31
 - **Sixty North's parallel line** runs into the lighthouse; the drawing stops it about 12 px short on each side. That fix was optional and Claude left it, because Sixty North is the approved master. It can be cut back.
 - **The shields' emblems** measure larger than their drawings, by three agents' measurements, which agree: Charted Waters and Old Hand about 1.2–1.3×, Northern Waters about 1.1×. `reseat` set the reseated pieces at 1.05× by its own measure. All three were named in the blind reading at 132 px, so the question is how heavy they look beside the reseated pins.
 - **The seal's rose** has eight even points; Boxing the Compass's rose is split, light and dark. They could be made to match, or kept different on purpose.
+- **Turn or re-bake.** In the app every light is turned 26° about the face's normal, so the approved look is kept exactly and a piece's highlights sit a steady 26° clockwise of the room's light (Claude's default, built). Re-baking the masters to the studio light instead would take the offset away and move the approved look ("Into the app", below).
+- **The code-drawn seal's device.** The fallback seal, drawn in code, still bears the binnacle, where the generated seal is the rose. Changing it means changing `keepsakes.html`, `emblems.js`, `PinEmblems.swift` and `engraver-brief.md` together.
+- **Scapa Flow, a hybrid.** Besides a generated piece, there's a middle way: Overland's generated lozenge, its enamel graded from slate to saltire blue, with the Old Man of Hoy drawn in code over it and lit by the same shader. It would be generated art in a held pin, so it waits for the owner's yes.
+- **The ribbons, the pin's back and the empty places** stay code-drawn (Claude's default). A woven texture for the ribbons, and the back and the empty places drawn from the art's own outline, are options.
+- **Lossy images for the pieces.** HEIF could roughly halve the pieces' 5.4 MB of PNGs. The normal maps stay lossless: JPEG and AVIF measured 11–31° of error at the 99th percentile.
+- **The cloison on the code-drawn pins.** Scapa Flow and the fallback pins still draw the cloison line, which no generated piece has (`unring` took Arctic Circle's out). Dropping it, for cohesion with the set, means changing `keepsakes.html`, `render-refs.js`, `Relief.Pin.cloison` and the Heights table in `docs/instrument.md` with it. Left in for now (Claude's default).
 
-## Into the app (a proposal, not built)
+## Into the app
 
-- The pins and normal maps go into an asset catalog at 1×, 2× and 3× of their largest use. The code-drawn pins stay as the fallback.
-- A small Metal shader lights each piece from its normal map with the pose the compass already sends to `Brass.metal`, so a pin catches the same light as the compass as the phone tilts. That keeps the design's rule that no light is painted on.
-- The insignia's studs stay code-drawn over the generated base.
-- CLAUDE.md's Design section changes again when this art ships in the app.
+Built on 18 December 2026 and checked on Linux. Nothing here has been built by Xcode or seen on a simulator or a phone yet: the next CI run is the first (`docs/log.md`, 18 December, says what its shots should show). The owner asked for the set to go in, "perfectly blended with the full system" (17 December). How it goes in is Claude's, and each choice below is Claude's default, which he can change (`docs/plan.md`, "Open to the owner").
+
+The app draws the eleven pins, the two insignia bases, the seal and the paper as approved, and relights each piece per pixel from its normal map by the room light, so it takes the same sky as the compass. Under the studio light (share cards and previews) every piece is exactly as approved. The code-drawn pieces stay as the fallback: Scapa Flow's pin (held), any piece missing from the bundle (logged once, category `art`), and everything under `-art code` (demo only, for comparing shots). The insignia's studs, the ribbons, the pin's back in the reveal, the empty places, and the paper's rope, rules and words stay code-drawn.
+
+| File | What it does |
+|---|---|
+| `tools/catalog.py` | Writes `Binnacle/Assets.xcassets/Keepsakes/` and the table the app reads it by, `Binnacle/Design/KeepsakeCatalog.swift`. Both are generated: change the script or the set, not them. |
+| `Binnacle/Design/Keepsake.metal` | `keepsake`, the relight, and `keepsakeProbe`, the CI probe's swatches. |
+| `BinnacleCore/Sources/BinnacleCore/KeepsakeRelight.swift` | Packs the room light and the studio light into the 23 values `keepsake` reads, turned as below. Platform-free, with 7 tests. |
+| `Binnacle/Design/KeepsakeArt.swift` | The lookup, `ArtPiece` (a piece, relit, over its shadow) and `ArtShadow`. |
+| `Binnacle/Screens/KeepsakeProbe.swift` | `-screen art-probe` (demo only): what CI reads to settle how SwiftUI hands the shader its colour and its normal map. |
+
+`PinView`, `WaxSeal`, `RankInsignia` and the promotion paper take the generated piece where there is one, and draw in code where there isn't.
+
+**Rebuilding the catalog.** From the repo root:
+
+```sh
+python3 -I -B design/art/tools/catalog.py
+```
+
+It needs Python 3 with NumPy and Pillow. It clears the catalog folder, writes it and the Swift table again, and reads back what it wrote, in about 35 seconds; its last line before "wrote" is "checked 79 image sets". Run it again after changing any piece, normal map or the paper, and commit both outputs. For each piece it:
+1. Sorts the pixels into materials by k-means in Lab, weighted toward chroma, from `finish.py`'s targets: enamel, gilt, and on Arctic Circle and Boxing the Compass oxidised brass. Boxing the Compass's star comes out gilt and its rose oxidised, so the shader has three material slots.
+2. Decodes the normals and smooths them by σ = 2 px at 1024, weighted by coverage. With the raw normals the highlight glittered on thin beads and the enamel looked like orange peel.
+3. Gives the enamel a slight dome (0.25), as the code-drawn gloss assumes. The enamel's texture stays in its colour.
+4. Fits the gilt's diffuse, D = a + b·max(0, N·L), per channel in linear light, over the gilt outside its painted highlight, under the light the set was painted in (below). That's each entry's `giltFit`.
+5. Resamples to each size class: the piece premultiplied, with Lanczos, in float, then back to straight alpha (not through Pillow's RGBA resize, which premultiplies by itself: doing both left a pale fringe round every piece, caught in review); the normals averaged over each pixel's area, weighted by coverage, and renormalised; the materials averaged the same way, weighted by coverage, so the clear surround's class doesn't bleed into the rim's edge.
+6. Writes `<name>-<class>`, the piece as approved and only resampled (RGBA), and `<name>-<class>-n` (RGB, opaque): R = (1 − nx)/2 and G = (1 + ny)/2, the set's own encoding, and B the material: 0 enamel, 0.5 oxidised brass, 1 gilt, or on the seal its wax. The shader rebuilds z. The clear surround is exactly (128, 128, 255), and the shader relies on that.
+
+Every image set is 3x only, lossless, its template-rendering intent original, and the folder provides the namespace `Keepsakes/`. With 3x only, a piece's natural size stays its pixels ÷ 3 and a 2x phone gets the same file, so a card rendered at 3x there stays sharp. With 2x and 3x slots, app thinning would give a 2x phone only the 2x file. `check()` reads all of this back: the namespace, the exact list of sets and nothing else in the folder, one 3x entry in each set, every piece RGBA and every normal map RGB at its class's size, each normal map's texel (1, 1) at (128, 128, 255), and the paper at 990 × 1290 px RGB.
+
+**Size classes.** Each class is written at the frame of its largest use: the span ÷ 0.86 × 3.
+
+| Piece | Classes: frame, used for | Uses (pt) |
+|---|---|---|
+| Pins | L 684 px, 100 pt and up; M 266, 50 and up; S 154, under 50 | 196, 150, 140; 76; 44 |
+| Insignia | L 238, 50 and up; S 154, under 50 | 68, 56 (51 and 49: the 56 on the promotion cards); 44, 38 |
+| Seal | L 534, 100 and up; M 224, under 100 | 153, 120, 109; 64, 62, 58, 56 |
+| Paper | 990 × 1290 px | one |
+
+In the app's own uses a piece is drawn at most about 1.4 times smaller than its file on a 3x phone (the 140 pt pin and the 109 pt seal, from L), and about 2.1 times on a 2x phone (the SE, and the iPhone 11, the owner's floor). No mipmaps are assumed. The SE's probe decides whether a 2x phone should choose the class by pixels instead. In all, 79 image sets and 9.4 MB of PNGs: pieces 5.4 MB, normal maps 2.2 MB, the paper 1.7 MB. `Assets.car` may come out larger.
+
+**The paper.** Its painted light is taken out by dividing linear light by a broad blur of its luminance: the centre goes from L* 91.4 to 90.0, the corners from about 86.5–89 to 89.5–90.3. Its mean, (235, 226, 207), is within about a level of `Palette.ivory` (#ECE3CE). It's cropped from 3:4 to 330 × 430 pt (990 × 1290 px), `PromotionPaper`'s width and least height, so at the default size it's drawn 1:1. The band between the 150 pt caps wraps into itself (a 36 px cross-fade), and the bottom cap starts as the band does, so a taller sheet (larger text) repeats the band rather than stretching it. A whole number of bands leaves no seam; a part band leaves one faint line.
+
+**The light.** Every piece was painted under one light, at azimuth 346° clockwise from up, fitted on all 14 masters (SD 6.6°) and confirmed by the half-vectors of the painted highlights. The fit put its height at 40°; the shader and the gilt fit take it at 44°, the studio light's own height. Every light is turned clockwise about the face's normal by a fixed 26°, the angle that takes the studio light (`PinLight.studio`, 320° clockwise from up and 44° up) onto 346°. Each light keeps its true height, and a light straight overhead stays overhead. So:
+- under the studio light every term below is exactly neutral, and the piece comes back unchanged;
+- in the room, a piece's highlights sit a steady 26° clockwise of the room's light. That shows most in the 38 pt insignia in the compass screen's header, beside a compass lit by the true light, and on the service-record card, where the compass is lit at 320° and the pins as painted.
+
+Shadows fall by the true room light, from each piece's own outline (`ArtShadow`, by `DropShadow`'s rule).
+
+`keepsake` then works, per pixel, in linear light:
+- **R, the shape.** How much more or less the facet faces the room's light than the painted one: shape(n, l, k) = (1 − k) + k·max(0, n·l) / max(l.z, 0.25), the room's over the painted. Its key share k scales with the code's shadow rule, so a soft sky flattens the relief as the code's walls do. The 0.25 floors stop a grazing light from blowing up, and R stays inside each material's range: brass never goes matte and never blows out.
+- **X, the painted highlight, on the gilt only.** About half of the gilt's brightness pattern is painted highlight. X is what stands above the gilt's diffuse fit inside the painted light's lobe, weighted by smoothstep(0.15, 0.6) of that lobe. T keeps the share of it the room's light also puts there, capped by the room key's strength and colour.
+- **E, a new highlight**, only where the room light's lobe is stronger than the painted one's. It's grey on enamel and wax, where a coloured one turned them lilac at dusk.
+- **Tint.** The room's brass level over the studio's (`Relief.tint`'s rule: never below 0.9), held at 1 or below. So a piece is never lit brighter than approved, as `Color(rgb:)` already holds every code-drawn pin's tint.
+- The result is ((I − X)·R + X·T + E)·tint, where I is the approved piece.
+- **Increase Contrast** darkens the relief's steep walls, read from the normal map: × (1 − 0.55·(1 − smoothstep(0.6, 0.92, n.z))). That's a readout of the shape, not painted light. On navy enamel it may outline more than it separates: judge it on `increase-contrast/specimens`. The one-line alternative is to give no piece under Increase Contrast, so the code-drawn pins show with their own outlines.
+
+Taking the painted light off (X) is for the gilt only: on the wax it left ghost blotches. So on the enamel, the oxidised brass and the wax the painted gloss is scaled by R where the room's light doesn't reach it, but it stays where it was painted.
+
+| | k | p | ks | R range | Painted highlight | New highlight |
+|---|---|---|---|---|---|---|
+| Enamel | .45 | 48 | .05 | .70–1.5 | scaled | grey |
+| Oxidised brass | .60 | 10 | .06 | .60–1.8 | scaled | the key's colour × (0.91, 0.78, 0.47) |
+| Gilt | .85 | 24 | .32 | .55–2.2 | found and moved | the key's colour × (0.91, 0.78, 0.47) |
+| Wax (the seal) | .80 | 32 | .16 | .50–2.0 | scaled | grey |
+
+k is the key's share of a facet's light, p the highlight's exponent (a softer light widens it: p / (1 + 3·softness)), and ks the new highlight's strength. They were tuned on the masters under the demo's day, night and dusk lights. Where B is filtered between materials, at an edge, the constants mix.
+
+**How the normal map arrives.** Apple's documentation doesn't say whether an image passed to a shader is decoded to linear or colour-converted. Texel (1, 1) of every normal map is the flat (128, 128, 255), so the shader reads it: if its red arrives under 0.35 (the flat texel decoded to linear reads about 0.22), the map arrived decoded, and the shader encodes it back. The probe records which way CI got it. If blue arrives under 255, the map was colour-converted, and the fallback is its raw bytes passed with `Shader.Argument.data(_:)` and sampled in the shader (not built).
+
+**Cards and previews.** Under the studio light the model gives the master back exactly (R = 1, T = 1, E = 0, tint = 1), so `ArtPiece` doesn't run the shader there. A card draws the approved PNG, its shadow from its alpha and, for the insignia, the code-drawn studs. Nothing is baked, and whether `ImageRenderer` can render a shader with an image argument stops mattering. Cards ignore Increase Contrast, as they ignore Bold Text: a card is the same picture for everyone.
+
+**The insignia's studs** are drawn in code over the generated base from 44 pt up, where the code put them: 0.355 of the span out on the ratings', 0.345 on the officers', inside navy fields that reach 0.407 and 0.380. Their domes are the generated gilt, measured on the bases: #E0D8B0 (L* 86) at the centre, #A08158 (L* 56) at 0.6 and #55442D (L* 30) at the rim, where the code's #FBF0CC, brass and dark brass would read as bright beads. Their highlights take the turned light the base is lit by, and they take its tint. Tier 0 stays at 0.55 opacity, applied to the insignia as one layer, so its shadow doesn't show through the base.
+
+**The seal** is the generated rose everywhere: the award's halves, sealed orders in the logbook, the detail sheet, the paper's foot and the specimens. Its rose is raised, where the code-drawn seal's device is pressed in.
+
+**The paper** is the stock, flat, lit only by the room's level. The rope and rules are drawn over it, and the two are made one layer before the shadow, so only the sheet casts one.
+
+**The reveal** is as before: the wax cracks, the pin turns over, the haptic. The generated pin's face takes the turned light every frame, and past 90° the code-drawn back shows, swapped edge-on. `KeepsakeArt.warmUp()` compiles the shader at launch, so the seal's first frame doesn't wait on it.
+
+**Turn or re-bake** (the owner's call):
+- Turn, built: the approved look is kept exactly, and the highlights sit a steady 26° clockwise of the room's light.
+- Re-bake: the masters relit once, offline, to the true studio light, and then no turn. The approved look moves by ΔE 2.7–3.7 (mean) on the gilt pieces and 7.6 on the seal, so it needs his sign-off. It would be a `--rebake` flag in `catalog.py`, not written.
+
+Shadows use the true light either way.
+
+**Checked, on Linux**, with Claude's scratch scripts (not in the repo):
+- `catalog.py`'s own check, above.
+- The shader ported to Python line for line and run on the shipped files, against the model it was cut down from (Claude's relighting study of 17 December, model D: run on the 1024 px masters, with the sharp normals for the diffuse and smoothed ones for the highlight, its materials from a separate mask and a 3 px fade at the edge). At display size, under the demo's day, night and dusk lights: on eight pieces at L, ΔE mean 0.35–0.98 and p95 1.86–5.07 (the worst, the officers' insignia by day); at M and S, on seven, mean 0.74–1.33 and p95 2.82–5.73 (the highest p95, First Watch at S by day). Under the studio light, 0.000 levels in all 15 cases.
+- `Keepsake.metal` compiled as C++ against stand-ins for Metal and run on five of the shipped pieces: within 0.025 levels of the port (float32 against the port's float64); under the studio light its premultiplied output equals its input; a normal map handed over decoded to linear comes out within 0.012 levels of the same map as stored.
+- `KeepsakeRelight`'s 7 tests. The Swift packing and the port's agree within 5 × 10⁻⁷.
+- The app's type-check against the stand-ins, in the Swift 6 language mode (`scripts/check.sh`).
+
+Not checked yet: Xcode's build; Metal's own rules (address spaces, the project's fast math, `constant` materials passed by value); everything on SwiftUI's side; and the look, which only the shots and a phone can show. In the port, a light near the face's normal (the probe's light 80° up) turns First Watch's dark enamel an even milky veil, where the code-drawn gloss is a spot: by the ring, from (23, 37, 61) to (49, 58, 76). Nothing is tuned until a shot shows it; raising the enamel's exponent is the fix.
+
+`tools/relight.py`, which made `preview/relit.gif`, is a preview only: a simpler model, not exact under the studio light. The app's model is `Keepsake.metal`.

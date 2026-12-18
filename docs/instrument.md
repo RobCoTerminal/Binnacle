@@ -61,7 +61,7 @@ The bezel, the crown over the pivot, the pointer and the lubber mark on the beze
 - **One environment, from the pose.** Bare metal has no diffuse light of its own: it mirrors what's round it, tinted by its colour. Everything the brass mirrors comes from the pose: the sky over a horizon, your head, the dark room below, the wool beside it, the lit card under the liquid, and the sun or moon and the lamp as small sharp shapes. So highlights stay brass-yellow and never go plastic white.
 - **Wear.** Patina tarnishes the brass, most in the hollows; the crest and the outer lip are wiped bright. Verdigris grows only on an old bezel, and only where water stands: the seam at the glass, the throat's foot and the step's corner. The crown sits in the sealed bowl, so it tarnishes evenly and never greens. Each serial weathers its own way. One fault is still open: in sun and lamplight a heavily worn ring reads lighter, not darker (see the end of the spec's section 13).
 - **Pictures without shaders** (share cards) keep the painted brass.
-- **Pins and the rank insignia are painted brass**, in the app as on cards.
+- **Pins and the rank insignia** are the generated set, relit in the app by `Keepsake.metal` (not this brass model) and exactly as approved on cards ("Keepsakes", below). Scapa Flow's pin is painted in code.
 - **Increase Contrast** lays the engraving in solid ink over the brass and outlines the lubber mark.
 
 ## Inside the glass
@@ -112,11 +112,15 @@ The switchboard is flat wool lifted 6 % and 0.02 r off the room, lit by `room` l
 
 ### Keepsakes
 
-Pins, papers and seals are lit by `room`, like the wool and the board; on cards and in previews, by the studio light. No highlight is drawn where the light doesn't put it: the enamel's gloss sits where its slight dome faces halfway between the light and the eye, the emblem's walls catch the light on the side facing it, and a sealed order's wax is a hollow, lit on its far wall. A pin is struck once and doesn't wear: wear is the compass's readout.
+Pins, papers and seals are lit by `room`, like the wool and the board; on cards and in previews, by the studio light. A pin is struck once and doesn't wear: wear is the compass's readout.
 
-The one motion is the reveal when something is earned. The wax cracks and the pin turns over, lit by the room light turned into the pin's own frame, so the bevel's light, the walls and the gloss sweep across it as it turns. It plays once. Under Reduce Motion the seal fades out and the pin fades in, lit, without turning.
+The pins (all but Scapa Flow), the two insignia bases, the seal and the paper are the generated set (`design/art/`, "Into the app"). Each piece was painted under one light, so `Binnacle/Design/Keepsake.metal` relights it per pixel from its normal map: it works out how much more or less each facet faces the room's light than the painted one, takes the gilt's painted highlight off where the room's light doesn't put one, and adds a highlight where the room's light is stronger. A little painted light stays: on the enamel, the oxidised brass and the wax, the painted gloss is scaled by how the room's light reaches it, but not moved. Every light is first turned 26° clockwise about the face's normal, which takes the studio light (320° clockwise from up, 44° up) onto the light the set was painted in (346°, at the same height). So under the studio light each piece is exactly as approved, and the shader isn't run there: cards show the approved art. In the room a piece's highlights sit a steady 26° clockwise of the room's light, at its true height. That turn is Claude's default; re-baking the masters to the studio light is the owner's call. A generated piece is never lit brighter than approved (Claude's default too), and its shadow falls from its own outline by the true room light. The insignia's studs are struck in code over the generated base, in its gilt and its turned light. The paper is flat, lit only by the room's level. The generated seal's rose is raised.
 
-`PinLight` (`Binnacle/Design/Pins.swift`) is the room light reduced to what a pin reads, its direction rounded to 2° and its levels to 0.02, so a case of pins redraws only when the change would show.
+Scapa Flow's pin is struck in code, and so is any piece missing from the app (and everything under `-art code`, in the demo). On those no highlight is drawn where the light doesn't put it: the enamel's gloss sits where its slight dome faces halfway between the light and the eye, the emblem's walls catch the light on the side facing it, and the code-drawn seal's wax is a hollow, lit on its far wall.
+
+The one motion is the reveal when something is earned. The wax cracks and the pin turns over, lit by the room light turned into the pin's own frame, so the bevel's light, the walls and the gloss sweep across it as it turns; the generated face takes the turned light every frame. Past edge-on its back shows, which is drawn in code. It plays once. Under Reduce Motion the seal fades out and the pin fades in, lit, without turning.
+
+`PinLight` (`Binnacle/Design/Pins.swift`) is the room light reduced to what a pin reads, its direction rounded to 2° and its levels to 0.02, so a case of pins redraws only when the change would show. For the generated set, `KeepsakeRelight` (`BinnacleCore`) packs it, with the studio light, into the 23 values `Keepsake.metal` reads, both turned into the frame the set was painted in.
 
 ## What this can't do
 

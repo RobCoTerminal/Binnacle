@@ -55,6 +55,8 @@ open class UIImage: NSObject, @unchecked Sendable {
     // uikit/uiimage/orientation: `enum Orientation` (Int raw values, Sendable).
     // Saved at scratchpad/h3/docs3/uikit_uiimage_*.json.
     public init(cgImage: CGImage, scale: CGFloat, orientation: UIImage.Orientation) { super.init() }
+    // uikit/uiimage/init(named:): `init?(named name: String)` (iOS 2)
+    public init?(named name: String) { return nil }
     public enum Orientation: Int, @unchecked Sendable {
         case up = 0, down = 1, left = 2, right = 3, upMirrored = 4, downMirrored = 5, leftMirrored = 6, rightMirrored = 7
     }

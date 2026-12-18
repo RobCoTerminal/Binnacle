@@ -20,6 +20,7 @@ struct CompassScreen: View {
     /// The pub a Rendezvous card is being made for (`RendezvousSheet`).
     @State private var rendezvousPub: Pub?
     @State private var showSpecimens = false
+    @State private var showArtProbe = false
     /// The open board reaches the status line (on the SE).
     @State private var statusCovered = false
     /// Where the harbour sheet opens: at the top, at You, or with bring
@@ -193,12 +194,17 @@ struct CompassScreen: View {
             SpecimenTray()
                 .presentationBackground(Palette.navyDeep)
         }
+        .sheet(isPresented: $showArtProbe) {
+            KeepsakeProbe()
+                .presentationBackground(Palette.navyDeep)
+        }
         .onAppear {
             model.start()
             harbour?.start()
             startInstrument()
             openRequestedScreen()
             if model.isDemo && LaunchOptions.exportCards { ShareCards.exportForCI(model: model) }
+            Task { await KeepsakeArt.warmUp() }
         }
         // The Take a Bearing control: back to the compass from any sheet but
         // an award, which is the moment's own (`AppModel.takeBearingFromControl`).
@@ -622,6 +628,7 @@ struct CompassScreen: View {
         case "keepsake": sharing = model.earnedInOrder.last.map(Keepsake.pin)
         case "rendezvous": rendezvousPub = model.isDemo ? Demo.pubs(now: Date()).first : nil
         case "specimens": showSpecimens = model.isDemo
+        case "art-probe": showArtProbe = model.isDemo
         case "switches": boardOpen = true
         case "passenger":
             // As on a first throw of the ship: the board up, the ship held, the order up.

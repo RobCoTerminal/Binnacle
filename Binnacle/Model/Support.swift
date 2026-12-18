@@ -117,7 +117,9 @@ enum Preferences {
 ///   `bring-aboard` (over the sheet) and `riding-light` (the phone face up, the stand view), of which the
 ///   sheet, bring aboard and the stand view need `-harbour`; `icon` (the compass alone on the wool, for
 ///   CI to shoot the app icon from, with `-icon whole|card|close`); `widgets` (the Almanac widget's faces
-///   at fixed moments in Leith, since a simulator can't place a widget, with `-widgets home|lock|tinted`).
+///   at fixed moments in Leith, since a simulator can't place a widget, with `-widgets home|lock|tinted`);
+///   `art-probe` (how the generated keepsakes' shader gets its colour and normal map, for CI to read:
+///   `KeepsakeProbe`).
 /// - `-sky day|dusk`: a fixed sky for the compass's light, with or without `-demo` (the demo's own is a
 ///   full moon at night).
 /// - `-needle pub|north` and `-passage foot|road`: the board's switches for the launch; `road` counts as
@@ -134,6 +136,9 @@ enum Preferences {
 /// - `-harbour demo|riding`: the demo harbour (`HarbourDemo`), as Settings' Demo harbour switch gives it:
 ///   invented crew and counts, sending nothing; `riding` is at anchor with the riding light up.
 /// - `-accuracy reduced`: the compass as with Precise Location off.
+/// - `-art code`: every keepsake code-drawn, as before the generated set (`KeepsakeArt`), for shots of
+///   the code-drawn set beside the same screen with it (`scripts/screenshots.sh`'s `<screen>-code`, run
+///   by hand).
 /// - `-export-cards`: writes the demo's share cards and a Rendezvous card as PNGs to
 ///   `Library/Caches/Cards/`.
 /// - `-tour`: knocks the glass, changes pub, opens the board and throws the needle on a timetable, for
@@ -156,6 +161,8 @@ enum LaunchOptions {
     static var widgets: String? { value(after: "-widgets") }
     static var format: KeepsakeFormat? { value(after: "-format").flatMap(KeepsakeFormat.init(rawValue:)) }
     static let exportCards = arguments.contains("-export-cards")
+    /// `-art code`, with `-demo` only.
+    static var art: String? { isDemo ? value(after: "-art") : nil }
     /// With `-demo` only, never saved.
     static var typePairing: TypePairing? { isDemo ? value(after: "-type").flatMap(TypePairing.init(rawValue:)) : nil }
     /// With `-demo` only: the status line as with Precise Location off.

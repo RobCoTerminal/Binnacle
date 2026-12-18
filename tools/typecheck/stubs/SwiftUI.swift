@@ -708,7 +708,13 @@ nonisolated public struct Image: Equatable, Sendable, Transferable, _PrimitiveVi
     public init(systemName: String) {}
     public init(uiImage: UIImage) {}
     public enum Scale: Hashable, Sendable { case small, medium, large }
-    public func resizable() -> Image { self }
+    // swiftui/image/resizable(capinsets:resizingmode:): `func resizable(capInsets: EdgeInsets = EdgeInsets(),
+    //   resizingMode: Image.ResizingMode = .stretch) -> Image`
+    public enum ResizingMode: Hashable, Sendable { case tile, stretch }
+    public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image { self }
+    // swiftui/image/renderingmode(_:): `func renderingMode(_ renderingMode: Image.TemplateRenderingMode?) -> Image`
+    public enum TemplateRenderingMode: Hashable, Sendable { case template, original }
+    public func renderingMode(_ renderingMode: Image.TemplateRenderingMode?) -> Image { self }
 }
 
 // MARK: - Canvas
@@ -782,6 +788,12 @@ nonisolated public struct Shader: Equatable, Sendable, ShapeStyle {
     }
     public init(function: ShaderFunction, arguments: [Shader.Argument]) {}
     public var dithersColor: Bool { get { false } set {} }
+    // swiftui/shader/usagetype (iOS 18): `struct UsageType`; swiftui/shader/compile(as:):
+    //   `func compile(as type: Shader.UsageType) async throws`
+    public struct UsageType: Hashable, Sendable {
+        public static let colorEffect = UsageType(), distortionEffect = UsageType(), layerEffect = UsageType()
+    }
+    public func compile(as type: Shader.UsageType) async throws {}
 }
 @dynamicCallable
 nonisolated public struct ShaderFunction: Equatable, Sendable {

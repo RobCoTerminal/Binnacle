@@ -4,8 +4,10 @@ import BinnacleCore
 /// The demo's tray of specimens (`-screen specimens`): every pin at 76 and
 /// 44 pt, the seal, an empty place, the rank insignia at every tier and
 /// every ribbon, in the room's light. The demo's log doesn't earn every pin, so
-/// this is the only place CI shows them all; it's also the engraver's
-/// comparison sheet for the code-drawn stand-ins.
+/// this is the only place CI shows them all. The pins, the seal and the
+/// insignia's bases are the generated set (`KeepsakeArt`) beside code-drawn
+/// Scapa Flow, so it's also the check that they sit together; with `-art code`
+/// it shows the code-drawn stand-ins.
 struct SpecimenTray: View {
     @Environment(\.dismiss) private var dismiss
 

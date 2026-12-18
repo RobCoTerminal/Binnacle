@@ -68,21 +68,24 @@ enum ShareCards {
 
     /// `-export-cards`, in the demo: every card as a real file in
     /// `Library/Caches/Cards/`, for CI to copy out and check (Scapa Flow,
-    /// with and without its pub; Petty Officer; the service record; a
-    /// Rendezvous at the demo's nearest pub).
+    /// code-drawn, with and without its pub; First Watch, a generated piece;
+    /// Petty Officer; the service record; a Rendezvous at the demo's nearest
+    /// pub).
     static func exportForCI(model: AppModel) {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let pin = model.earned[.scapaFlow] ?? model.earnedInOrder.last else { return }
         let folder = caches.appendingPathComponent("Cards", isDirectory: true)
         let record = ServiceRecord(model: model)
         var cards: [(name: String, keepsake: Keepsake, namePub: Bool)] = [("pin", .pin(pin), false), ("pin-named", .pin(pin), true)]
+        // And First Watch, a generated piece (Scapa Flow above is code-drawn).
+        if let first = model.earnedInOrder.first, first.id != pin.id { cards.append(("pin-first", .pin(first), false)) }
         if let promotion = model.currentPromotion { cards.append(("promotion", .promotion(promotion), false)) }
         cards.append(("service-record", .serviceRecord, false))
         let queue = cards
         // And a Rendezvous at the demo's nearest pub.
         let meet = Demo.pubs(now: Date()).first
         // After the first frame, one card a turn, each image let go before the
-        // next is drawn: eight full-size renders at once would hold up launch
+        // next is drawn: every full-size render at once would hold up launch
         // and keep every one alive.
         Task { @MainActor in
             for format in KeepsakeFormat.allCases {

@@ -147,7 +147,7 @@ jobs:
 
       - name: Demo screenshots
         run: |
-          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens cards settings onboarding" \
+          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens art-probe cards settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
           SHOTS="compass compass-sounding arrival switches switches-north passenger terms logbook award promotion keepsake settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
@@ -432,7 +432,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         env:
-          SHOTS: compass compass-sounding compass-again arrival logbook switches switches-north passenger promotion keepsake
+          SHOTS: compass compass-sounding compass-again arrival logbook switches switches-north passenger promotion keepsake art-probe award
         run: |
           # One simulator at a time: the runner is short of memory.
           xcrun simctl shutdown all || true

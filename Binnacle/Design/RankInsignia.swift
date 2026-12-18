@@ -23,17 +23,42 @@ struct RankInsignia: View, Equatable {
 
     var body: some View {
         let increased = contrast == .increased
-        ZStack {
-            DropShadow(shape: AnyShape(Circle()), size: size, height: Relief.Pin.pin, light: light)
-            Canvas { context, canvas in
-                Self.strike(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light, context: context, increaseContrast: increased)
+        Group {
+            if let art = KeepsakeArt.entry(.insignia(officer: tier >= 7)) {
+                // The generated base, and the studs, a readout that changes, struck over it in its
+                // gilt, their highlights in the light the base is lit by.
+                ZStack {
+                    ArtPiece(entry: art, size: size, light: light, height: Relief.Pin.pin)
+                    if size >= 44 {
+                        Canvas { context, canvas in
+                            Self.studs(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light.inPaintedFrame,
+                                       stops: Self.generatedGilt, context: context)
+                        }
+                        .colorMultiply(light.tintRatio)
+                        .allowsHitTesting(false)
+                    }
+                }
+            } else {
+                ZStack {
+                    DropShadow(shape: AnyShape(Circle()), size: size, height: Relief.Pin.pin, light: light)
+                    Canvas { context, canvas in
+                        Self.strike(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light, context: context, increaseContrast: increased)
+                    }
+                    .colorMultiply(light.tint)
+                }
             }
-            .colorMultiply(light.tint)
         }
         .frame(width: size, height: size)
+        // One layer, so tier 0's lower opacity doesn't let the shadow show through the base.
+        .compositingGroup()
         .opacity(tier == 0 ? 0.55 : 1)
         .accessibilityHidden(true)
     }
+
+    /// A stud's dome, centre to rim: the code-drawn gilt, and the generated set's gilt (its painted
+    /// highlight, its body and its shade, measured on the insignia bases: L* 86 / 56 / 30).
+    static let codeGilt = [Color(hex: 0xFBF0CC), Palette.brass, Palette.brassDark]
+    static let generatedGilt = [Color(hex: 0xE0D8B0), Color(hex: 0xA08158), Color(hex: 0x55442D)]
 
     static func strike(tier: Int, in rect: CGRect, light: PinLight, context: GraphicsContext, increaseContrast: Bool) {
         let s = rect.width
@@ -88,7 +113,16 @@ struct RankInsignia: View, Equatable {
                       outline: increaseContrast ? 0.012 * s : nil)
 
         guard s >= 44 else { return }
-        let ring = (officer ? 0.345 : 0.355) * s
+        studs(tier: tier, in: rect, light: light, stops: codeGilt, context: context)
+    }
+
+    /// The eleven studs, clockwise from the top: raised domes for the ranks reached, small dark
+    /// recesses for those to come.
+    static func studs(tier: Int, in rect: CGRect, light: PinLight, stops: [Color], context: GraphicsContext) {
+        let s = rect.width
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let t = light.toward
+        let ring = (tier >= 7 ? 0.345 : 0.355) * s
         let d = 0.018 * s
         for i in 0..<11 {
             let a = -Double.pi / 2 + (Double(i) + 0.5) / 11 * 2 * .pi
@@ -99,9 +133,9 @@ struct RankInsignia: View, Equatable {
                 let spot = CGPoint(x: p.x + t.dx * d * 0.4, y: p.y + t.dy * d * 0.4)
                 context.fill(dome, with: .radialGradient(
                     Gradient(stops: [
-                        .init(color: Color(hex: 0xFBF0CC), location: 0),
-                        .init(color: Palette.brass, location: 0.6),
-                        .init(color: Palette.brassDark, location: 1),
+                        .init(color: stops[0], location: 0),
+                        .init(color: stops[1], location: 0.6),
+                        .init(color: stops[2], location: 1),
                     ]),
                     center: spot, startRadius: 0, endRadius: d))
             } else {

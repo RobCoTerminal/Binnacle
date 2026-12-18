@@ -34,6 +34,12 @@
 # exported PNGs, the Rendezvous cards among them, into <out-dir>/cards/
 # (cards.png itself is only the compass behind them). "promotion", "keepsake" and "specimens" open those
 # screens with -screen.
+# "art-probe" opens the generated keepsakes' probe (-screen art-probe): how the shader
+# gets its colour and its normal map, its identity under the studio light, and four
+# fixed lights (KeepsakeProbe.swift says how to read it).
+# "<screen>-code" (specimens-code, logbook-code...) opens that screen with -art code:
+# every keepsake code-drawn, as before the generated set, beside the plain shot. For
+# runs by hand: CI's lists don't use it.
 # "<screen>-type-<pairing>" (settings-type-now, switches-type-b, logbook-type-now...)
 # opens that screen with -screen <screen> -type <pairing>: now, the system's
 # type the app had before Suffix Serif, or the type study's pairings a, b and
@@ -205,6 +211,8 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     compass) shoot "$shot" ;;
     # Before compass-*, which would read compass-type-a's suffix as a sky.
     *-type-*) shoot "$shot" -screen "${shot%-type-*}" -type "${shot##*-type-}" ;;
+    # Before compass-*, as above.
+    *-code) shoot "$shot" -screen "${shot%-code}" -art code ;;
     compass-north) shoot "$shot" -needle north ;;
     compass-road) shoot "$shot" -passage road ;;
     compass-estimates) shoot "$shot" -routes off ;;
