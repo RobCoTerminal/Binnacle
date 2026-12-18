@@ -47,7 +47,10 @@ struct KnownIssue: Sendable {
         case under(String)
         /// Less than a point of its frame is on the screen, across or down: none of it, or a sliver.
         case offScreen
-        /// What's drawn in its frame measures at least this contrast (`Contrast`).
+        /// The screen's edge cuts its frame, and the part on the screen measures under this
+        /// contrast: plain ground (`Contrast`).
+        case cutToGround(below: Double)
+        /// The part of its frame on the screen measures at least this contrast (`Contrast`).
         case measured(atLeast: Double)
 
         @MainActor func matches(_ seen: SeenIssue, _ element: any XCUIElementSnapshot) -> Bool {
@@ -72,6 +75,9 @@ struct KnownIssue: Sendable {
             case .under(let id): return seen.layout.element(element, isUnder: id)
             // Only where the screen was read: with no snapshot, nothing is off it.
             case .offScreen: return !seen.layout.screen.isEmpty && seen.visible == nil
+            case .cutToGround(let below):
+                guard seen.cut, let reading = seen.contrast() else { return false }
+                return reading.ratio < below
             case .measured(let least): return (seen.contrast()?.ratio ?? 0) >= least
             }
         }
@@ -93,7 +99,7 @@ enum KnownIssues {
     static let containers: Set<String> = ["harbour.joinCard", "passenger.order", "compass.board", "plate.harbour", "plate.row"]
 
     /// Claude's defaults, each with its reason. The first that matches lets the issue
-    /// through; the contrast measured from the element's own pixels is last, as it costs a
+    /// through; the entries that measure the element's own pixels are last, as they cost a
     /// query.
     static let all: [KnownIssue] = [
         // Dynamic Type: words or marks that stop growing by design, where the Large Content
@@ -170,9 +176,11 @@ enum KnownIssues {
 
         // Contrast judged on the pixels themselves.
         KnownIssue(audit: .contrast, elementType: nil, match: .offScreen, screens: nil,
-                   why: "None of it is on the screen, as content scrolled out of sight isn't, so nothing of it is drawn to measure. Content partly on the screen is measured on its visible part (Contrast.swift)."),
+                   why: "None of it, or less than a point of it across or down, is on the screen, as with content scrolled out of sight, so there's nothing to measure. Content more on the screen than that is measured on its visible part (Contrast.swift)."),
+        KnownIssue(audit: .contrast, elementType: nil, match: .cutToGround(below: 1.1), screens: nil,
+                   why: "The screen's edge cuts it, and what's on the screen of it is plain ground, under 1.1:1 (padding, its words out of sight), so there's nothing of its words to judge; the line gives how much is on the screen. Run 50274972688's strips of plain ground read 1.02 to 1.04. Claude's default. Contrast.swift."),
         KnownIssue(audit: .contrast, elementType: nil, match: .measured(atLeast: 4.5), screens: nil,
-                   why: "What's drawn in its frame measures 4.5:1 or more in its own screenshot (WCAG 2.2's bar for small text, 1.4.3, AA), where the audit, which doesn't say how it samples, judged it short; the measurement is on this line. Claude's default bar: 7:1 (AAA) is the stricter one. Contrast.swift."),
+                   why: "What's drawn in the part of its frame on the screen measures 4.5:1 or more in its own screenshot (WCAG 2.2's bar for small text, 1.4.3, AA), where the audit, which doesn't say how it samples, judged it short; the measurement is on this line. Claude's default bar: 7:1 (AAA) is the stricter one. Contrast.swift."),
     ]
 
     /// The ranks the header can show (BinnacleCore's `RankLadder`; the demo's is Petty Officer).

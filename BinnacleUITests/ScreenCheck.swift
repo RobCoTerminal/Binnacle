@@ -149,6 +149,7 @@ extension XCTestCase {
             Self.names(issue.auditType),
             issue.compactDescription,
             found ?? "no element",
+            seen.onScreenNote ?? "",
             seen.measured.map { "measured \($0.text)" } ?? "",
             issue.detailedDescription,
             known.map { "why: \($0.why)" } ?? "",

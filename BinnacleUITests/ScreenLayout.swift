@@ -84,8 +84,8 @@ struct ElementKey: Hashable, Sendable {
 }
 
 /// One issue as the handler sees it: its element read once, as a snapshot, the screen's
-/// containers, and the contrast of what's drawn in the element's frame, measured from its
-/// own screenshot only when an entry asks for it (one query more).
+/// containers, and the contrast of what's drawn in the part of the element's frame on the
+/// screen, measured from its own screenshot only when an entry asks for it (one query more).
 @MainActor final class SeenIssue {
     let issue: XCUIAccessibilityAuditIssue
     let element: (any XCUIElementSnapshot)?
@@ -106,7 +106,23 @@ struct ElementKey: Hashable, Sendable {
         return !part.isNull && part.width >= 1 && part.height >= 1 ? part : nil
     }
 
-    /// Measured once, from the part of the element on the screen; nil when none of it is.
+    /// Whether the screen's edge cuts the element's frame, with at least a point of it on the
+    /// screen each way.
+    var cut: Bool {
+        guard let element, let visible else { return false }
+        let frame = element.frame
+        return visible.minX > frame.minX + 0.01 || visible.maxX < frame.maxX - 0.01
+            || visible.minY > frame.minY + 0.01 || visible.maxY < frame.maxY - 0.01
+    }
+
+    /// For the log's line: how much of a cut element is on the screen.
+    var onScreenNote: String? {
+        guard cut, let visible else { return nil }
+        return String(format: "%.1f by %.1f pt of it on the screen", visible.width, visible.height)
+    }
+
+    /// Measured once, from the part of the element on the screen; nil when less than a point
+    /// of it is on the screen, across or down, or the shot can't be read.
     func contrast() -> Contrast.Reading? {
         if !measuredYet {
             measuredYet = true

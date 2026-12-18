@@ -24,11 +24,12 @@ enum Contrast {
     /// part of it on the screen, both in points. XCTest's screenshot of an element is its whole
     /// frame, black (0, 0, 0) past the screen's edge, and up to 2 px short of the frame at the
     /// screen's scale, at its right or its foot (run 50274972688's 147 Element Screenshots;
-    /// its onboarding note and logbook tiles ran past the screen's foot). So where the screen's
-    /// edge cuts the frame, the shot is cropped to the visible part, inward to whole pixels and
-    /// a pixel clear of each cut, at the screen's whole-number scale; and on the sides the edge
-    /// cuts, any rows or columns left that are pure black are dropped, in case the shot wasn't
-    /// the whole frame.
+    /// its onboarding note and logbook tiles ran past the screen's foot, the only cuts it saw).
+    /// So where the screen's edge cuts the frame, the shot is cropped to the visible part at the
+    /// screen's whole-number scale, inward to whole pixels, which leaves out a row blended with
+    /// the black where a frame lies off the pixel grid; and on the sides the edge cuts, any rows
+    /// or columns left that are pure black are dropped, in case the shot wasn't the whole frame
+    /// or its black began a pixel early.
     @MainActor static func reading(of screenshot: XCUIScreenshot, frame: CGRect, visible: CGRect) -> Reading? {
         guard let whole = screenshot.image.cgImage, frame.width > 0, frame.height > 0 else { return nil }
         // Which sides the screen's edge cuts (an intersection can differ from the frame by a hair).
@@ -41,14 +42,10 @@ enum Contrast {
             let scale = (frame.width >= frame.height ? w / frame.width : h / frame.height).rounded()
             if scale >= 1, abs(w - frame.width * scale) <= 2.5, abs(h - frame.height * scale) <= 2.5 {
                 // Inward, past a hundredth of a pixel of float noise (a frame 14.333333333333371 pt tall).
-                var x0 = ((visible.minX - frame.minX) * scale - 0.01).rounded(.up)
-                var x1 = min(((visible.maxX - frame.minX) * scale + 0.01).rounded(.down), w)
-                var y0 = ((visible.minY - frame.minY) * scale - 0.01).rounded(.up)
-                var y1 = min(((visible.maxY - frame.minY) * scale + 0.01).rounded(.down), h)
-                if cut.left { x0 += 1 }
-                if cut.right { x1 -= 1 }
-                if cut.top { y0 += 1 }
-                if cut.bottom { y1 -= 1 }
+                let x0 = ((visible.minX - frame.minX) * scale - 0.01).rounded(.up)
+                let x1 = min(((visible.maxX - frame.minX) * scale + 0.01).rounded(.down), w)
+                let y0 = ((visible.minY - frame.minY) * scale - 0.01).rounded(.up)
+                let y1 = min(((visible.maxY - frame.minY) * scale + 0.01).rounded(.down), h)
                 guard x1 > x0, y1 > y0,
                       let part = whole.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
                 else { return nil }
