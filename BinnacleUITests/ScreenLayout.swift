@@ -115,6 +115,15 @@ struct ElementKey: Hashable, Sendable {
             || visible.minY > frame.minY + 0.01 || visible.maxY < frame.maxY - 0.01
     }
 
+    /// Cut, and less than half of the frame on the screen along each side the edge cuts.
+    var mostlyOffScreen: Bool {
+        guard cut, let element, let visible else { return false }
+        let frame = element.frame
+        let across = visible.minX > frame.minX + 0.01 || visible.maxX < frame.maxX - 0.01
+        let down = visible.minY > frame.minY + 0.01 || visible.maxY < frame.maxY - 0.01
+        return (!across || visible.width < frame.width / 2) && (!down || visible.height < frame.height / 2)
+    }
+
     /// For the log's line: how much of a cut element is on the screen.
     var onScreenNote: String? {
         guard cut, let visible else { return nil }

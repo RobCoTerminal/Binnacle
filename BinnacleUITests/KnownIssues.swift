@@ -47,8 +47,8 @@ struct KnownIssue: Sendable {
         case under(String)
         /// Less than a point of its frame is on the screen, across or down: none of it, or a sliver.
         case offScreen
-        /// The screen's edge cuts its frame, and the part on the screen measures under this
-        /// contrast: plain ground (`Contrast`).
+        /// The screen's edge cuts its frame, less than half of it is on the screen along the cut,
+        /// and that part measures under this contrast: plain ground (`Contrast`).
         case cutToGround(below: Double)
         /// The part of its frame on the screen measures at least this contrast (`Contrast`).
         case measured(atLeast: Double)
@@ -76,7 +76,7 @@ struct KnownIssue: Sendable {
             // Only where the screen was read: with no snapshot, nothing is off it.
             case .offScreen: return !seen.layout.screen.isEmpty && seen.visible == nil
             case .cutToGround(let below):
-                guard seen.cut, let reading = seen.contrast() else { return false }
+                guard seen.mostlyOffScreen, let reading = seen.contrast() else { return false }
                 return reading.ratio < below
             case .measured(let least): return (seen.contrast()?.ratio ?? 0) >= least
             }
@@ -178,7 +178,7 @@ enum KnownIssues {
         KnownIssue(audit: .contrast, elementType: nil, match: .offScreen, screens: nil,
                    why: "None of it, or less than a point of it across or down, is on the screen, as with content scrolled out of sight, so there's nothing to measure. Content more on the screen than that is measured on its visible part (Contrast.swift)."),
         KnownIssue(audit: .contrast, elementType: nil, match: .cutToGround(below: 1.1), screens: nil,
-                   why: "The screen's edge cuts it, and what's on the screen of it is plain ground, under 1.1:1 (padding, its words out of sight), so there's nothing of its words to judge; the line gives how much is on the screen. Run 50274972688's strips of plain ground read 1.02 to 1.04. Claude's default. Contrast.swift."),
+                   why: "The screen's edge cuts it, less than half of it is on the screen, and that part is plain ground, under 1.1:1 (padding, its words out of sight, or words not drawn), so there's nothing of its words to judge; the line gives how much is on the screen. Strips of plain ground cut from run 50274972688's element screenshots read 1.01 to 1.10 (a list row's rounded corner 1.095). Words at opacity 0 read about 1.05 too, so one mostly on the screen still fails. Claude's default. Contrast.swift."),
         KnownIssue(audit: .contrast, elementType: nil, match: .measured(atLeast: 4.5), screens: nil,
                    why: "What's drawn in the part of its frame on the screen measures 4.5:1 or more in its own screenshot (WCAG 2.2's bar for small text, 1.4.3, AA), where the audit, which doesn't say how it samples, judged it short; the measurement is on this line. Claude's default bar: 7:1 (AAA) is the stricter one. Contrast.swift."),
     ]

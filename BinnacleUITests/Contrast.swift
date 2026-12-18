@@ -10,7 +10,8 @@ import UIKit
 /// doesn't say how the audit samples; in that run it failed 28 texts that measure 8.6 to
 /// 14.1:1 this way, and 13 that measure 4.7 to 6.1:1, so `KnownIssues` lets a contrast issue
 /// through when the pixels themselves measure 4.5:1 or more (Claude's default bar). An element
-/// drawn at opacity 0 on plain cloth measures about 1:1 and still fails.
+/// drawn at opacity 0 on plain cloth measures about 1:1 and still fails, unless the screen's
+/// edge cuts it and less than half of it is on the screen (`KnownIssues`, plain ground).
 enum Contrast {
     struct Reading: Sendable {
         let ratio: Double
