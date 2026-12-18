@@ -2,8 +2,8 @@
 # The checks that run on Linux in minutes, before a push that starts an hour of CI:
 #   core     the core's tests (swift test --package-path BinnacleCore)
 #   server   the harbour's server tests (node --test in server/; Node 22.13 or later)
-#   types    the app and the widget extension type-checked against stand-ins for Apple's
-#            frameworks (tools/typecheck/check.sh, which says what that can and can't catch)
+#   types    the app, the widget extension and the UI tests type-checked against stand-ins for
+#            Apple's frameworks (tools/typecheck/check.sh, which says what that can and can't catch)
 # Usage: scripts/check.sh [core] [server] [types]   With none named, it runs all three.
 # Exit status is non-zero if any check fails or can't run.
 #
@@ -15,7 +15,7 @@
 # (after mkdir -p /opt/swift). The toolchain also needs the packages swift.org lists for
 # Ubuntu 24.04, which CI's ubuntu-24.04 runner and most cloud images already have.
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 PINNED=/opt/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin
 [ -x "$PINNED/swift" ] && export PATH=$PINNED:$PATH
 

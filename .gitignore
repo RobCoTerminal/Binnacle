@@ -4,6 +4,9 @@ xcuserdata/
 *.xcscmblueprint
 DerivedData/
 build/
+# The UI tests' build and results (scripts/ui-tests.sh)
+build-tests/
+ui-tests/
 
 # Swift Package Manager
 .build/

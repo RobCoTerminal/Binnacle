@@ -20,6 +20,13 @@
 			remoteGlobalIDString = B1A000000000000000000140;
 			remoteInfo = BinnacleWidgets;
 		};
+		B1A000000000000000000203 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1A000000000000000000050 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1A000000000000000000040;
+			remoteInfo = Binnacle;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -39,6 +46,7 @@
 /* Begin PBXFileReference section */
 		B1A000000000000000000001 /* Binnacle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Binnacle.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1A000000000000000000101 /* BinnacleWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BinnacleWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1A000000000000000000201 /* BinnacleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BinnacleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +70,11 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		B1A000000000000000000210 /* BinnacleUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BinnacleUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +94,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1A000000000000000000220 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -88,6 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				B1A000000000000000000010 /* Binnacle */,
+				B1A000000000000000000210 /* BinnacleUITests */,
 				B1A000000000000000000110 /* BinnacleWidgets */,
 				B1A000000000000000000112 /* Shared */,
 				B1A000000000000000000011 /* Support */,
@@ -100,6 +121,7 @@
 			children = (
 				B1A000000000000000000001 /* Binnacle.app */,
 				B1A000000000000000000101 /* BinnacleWidgets.appex */,
+				B1A000000000000000000201 /* BinnacleUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -157,6 +179,29 @@
 			productReference = B1A000000000000000000101 /* BinnacleWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B1A000000000000000000240 /* BinnacleUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1A000000000000000000260 /* Build configuration list for PBXNativeTarget "BinnacleUITests" */;
+			buildPhases = (
+				B1A000000000000000000241 /* Sources */,
+				B1A000000000000000000220 /* Frameworks */,
+				B1A000000000000000000242 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B1A000000000000000000204 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B1A000000000000000000210 /* BinnacleUITests */,
+			);
+			name = BinnacleUITests;
+			packageProductDependencies = (
+			);
+			productName = BinnacleUITests;
+			productReference = B1A000000000000000000201 /* BinnacleUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -172,6 +217,10 @@
 					};
 					B1A000000000000000000140 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					B1A000000000000000000240 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = B1A000000000000000000040;
 					};
 				};
 			};
@@ -194,6 +243,7 @@
 			targets = (
 				B1A000000000000000000040 /* Binnacle */,
 				B1A000000000000000000140 /* BinnacleWidgets */,
+				B1A000000000000000000240 /* BinnacleUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -207,6 +257,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		B1A000000000000000000142 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1A000000000000000000242 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -230,6 +287,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1A000000000000000000241 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -237,6 +301,11 @@
 			isa = PBXTargetDependency;
 			target = B1A000000000000000000140 /* BinnacleWidgets */;
 			targetProxy = B1A000000000000000000103 /* PBXContainerItemProxy */;
+		};
+		B1A000000000000000000204 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B1A000000000000000000040 /* Binnacle */;
+			targetProxy = B1A000000000000000000203 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -492,6 +561,48 @@
 			};
 			name = Release;
 		};
+		B1A000000000000000000261 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.binnacle.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Binnacle;
+			};
+			name = Debug;
+		};
+		B1A000000000000000000262 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.binnacle.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Binnacle;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -509,6 +620,15 @@
 			buildConfigurations = (
 				B1A000000000000000000161 /* Debug */,
 				B1A000000000000000000162 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1A000000000000000000260 /* Build configuration list for PBXNativeTarget "BinnacleUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1A000000000000000000261 /* Debug */,
+				B1A000000000000000000262 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

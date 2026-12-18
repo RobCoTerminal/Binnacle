@@ -731,6 +731,8 @@ private struct CompassDial: View {
             onDoubleTap: { model.retakeBearing() }
         )
         .accessibilityElement()
+        // For the UI tests' audit (BinnacleUITests/KnownIssues.swift): the dial's one element.
+        .accessibilityIdentifier("compass.dial")
         .accessibilityLabel(summary)
         // North has nothing to retake: no hint, and the action does nothing.
         .accessibilityHint(model.needle == .pub ? "Double-tap to point at the nearest pub again." : "")

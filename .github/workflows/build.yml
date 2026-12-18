@@ -17,7 +17,10 @@ jobs:
   build:
     name: Test core, build app, take screenshots
     runs-on: macos-15
-    timeout-minutes: 90
+    # 150 since the UI tests (plan phase 4), which run last: the steps before them took 54 to
+    # 66 minutes, and theirs can take up to 15 + 30 + 20 + 10 more. Every long step has a
+    # timeout of its own, so 150 is only the backstop. Claude's defaults, the owner's to change.
+    timeout-minutes: 150
     env:
       BUNDLE_ID: com.example.binnacle
       APP: build/Build/Products/Debug-iphonesimulator/Binnacle.app
@@ -61,6 +64,7 @@ jobs:
           fi
 
       - name: Core tests
+        timeout-minutes: 15   # Claude's default: a hang stops here, not at the job's 150
         run: swift test --package-path BinnacleCore
 
       - name: Pick a simulator
@@ -116,6 +120,8 @@ jobs:
           ls Binnacle/Fonts
 
       - name: Build app
+        id: build
+        timeout-minutes: 30   # Claude's default; the build takes about 2 minutes
         run: |
           set +e
           xcodebuild \
@@ -146,6 +152,7 @@ jobs:
           ls "$WX"
 
       - name: Demo screenshots
+        timeout-minutes: 45   # Claude's default: about twice its 19 to 24 minutes
         run: |
           SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens art-probe cards settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
@@ -479,4 +486,70 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
+
+      # Plan phase 4: the UI tests (BinnacleUITests/, run by scripts/ui-tests.sh) on the same
+      # iPhone 17 Pro: every screen in demo mode opens, with a screenshot kept and Apple's
+      # accessibility audit run on it, and the launch is timed. They run after the uploads
+      # above, so nothing they do can touch the screenshots, the video or the build log, and
+      # only when the app built. Their own build goes to build-tests/, apart from build/.
+      # The build and each text size's pass are steps of their own, with their own timeouts,
+      # so a hang in one pass leaves the other its time. Report-only for now, Claude's default
+      # until they have been green once: continue-on-error keeps the run green when a test or
+      # the audit fails. Without it, a failure fails the run.
+      - name: UI tests, build
+        id: ui_build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: bash scripts/ui-tests.sh build "$UDID"
+
+      # BinnacleUITests at Large, the default size: every audit iOS has, on every screen.
+      - name: UI tests at the default text size
+        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          UI_TESTS_DEADLINE: "1560"   # 26 minutes: xcodebuild is interrupted before the step is killed
+        run: bash scripts/ui-tests.sh run "$UDID" default large -skip-testing BinnacleUITests/LargeTextTests
+
+      # LargeTextTests at AX3 (accessibility-xl, as the AX-XL shots) and AX5, the largest: the
+      # clipped-text audit on the screens where text overflowed before. The text size goes
+      # back to Large after.
+      - name: UI tests at the accessibility sizes
+        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          UI_TESTS_DEADLINE: "540"   # 9 minutes a pass, so AX5 always gets its turn
+        run: |
+          STATUS=0
+          bash scripts/ui-tests.sh run "$UDID" ax3 accessibility-extra-large -only-testing BinnacleUITests/LargeTextTests || STATUS=1
+          bash scripts/ui-tests.sh run "$UDID" ax5 accessibility-extra-extra-extra-large -only-testing BinnacleUITests/LargeTextTests || STATUS=1
+          xcrun simctl ui "$UDID" content_size large || true
+          exit $STATUS
+
+      # Each pass's summary and test list as JSON, every attachment (the screenshots, under
+      # their own names in ui-tests/<pass>-attachments/named/, and each screen's audit
+      # inventory), and the launch time as CSV; the summary goes on the run's page too.
+      - name: UI test results
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash scripts/ui-tests.sh results
+
+      # The result bundles stay out: only Xcode reads them. Xcode records the screen during
+      # tests by default and keeps it for failed ones; the scheme turns that off
+      # (systemAttachmentLifetime keepNever, Claude's default), and any recording that still
+      # appears stays out too, to keep the download small.
+      - name: Upload UI tests
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests
+          path: |
+            ui-tests/
+            !ui-tests/*.xcresult/**
+            !ui-tests/**/*.mp4
+            !ui-tests/**/*.mov
           if-no-files-found: ignore

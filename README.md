@@ -131,7 +131,7 @@ Binnacle/               the app
 BinnacleWidgets/        the widget extension: the Almanac widget and the Take a Bearing control
 Shared/                 compiled into the app and the extension: palette, fonts, the Almanac's faces, the control's intent
 BinnacleCore/           platform-free Swift package: the rules, with tests
-BinnacleUITests/        UI smoke tests and accessibility audit (not in the project yet; plan phase 4 wires them in)
+BinnacleUITests/        UI tests: every screen in demo mode, Apple's accessibility audit, the launch time
 Support/Info.plist      launch screen, the binnacle:// link and the Precise Location purpose (NSLocationTemporaryUsageDescriptionDictionary, which build settings can't set); the rest of Info.plist comes from build settings
 Support/Widgets-Info.plist  the widget extension's point and its location key
 design/                 canvas mock-up of the look, used to render the icon and previews,

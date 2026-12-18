@@ -23,7 +23,7 @@ No Mac with Xcode is in use, so every app build and screenshot happens in CI (`C
 
 ## When it's done
 
-1. Download outside the repo: `gh run download <id> --repo RobCoTerminal/Binnacle -n screenshots -D <dir>`, and `-n build-log`, `-n video`.
+1. Download outside the repo: `gh run download <id> --repo RobCoTerminal/Binnacle -n screenshots -D <dir>`, and `-n build-log`, `-n video`, `-n ui-tests` (the UI tests' logs, summaries, screenshots and audit inventories, when the app built).
 2. Look at every shot the "Expected" list names, and measure rather than eyeball where a size or position matters. Read the build log's Swift warnings.
 3. Write "Seen in run N" under the entry in `docs/log.md`, and move "Last good build" and "In CI now" in `docs/plan.md`'s "Where things stand".
 4. A fault seen goes into the next change, with its own "Expected".

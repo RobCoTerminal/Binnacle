@@ -61,3 +61,13 @@ public func autoreleasepool<E, Result>(invoking body: () throws(E) -> Result) th
 extension Bundle {
     public func urls(forResourcesWithExtension ext: String?, subdirectory subpath: String?) -> [URL]? { nil }
 }
+
+// --- Added for the UI tests' type-check. ---
+// foundation/nspredicate/init(format:_:) (iOS 8.0):
+// `convenience init(format predicateFormat: String, _ args: any CVarArg...)`
+// swift-corelibs-foundation marks it unavailable ("Predicate strings and key-value coding are
+// not supported"), so check.sh rewrites `NSPredicate(format:` to `_harnessPredicate(format:`,
+// which takes Darwin's arguments and returns an NSPredicate.
+public func _harnessPredicate(format predicateFormat: String, _ args: any CVarArg...) -> NSPredicate {
+    NSPredicate(value: true)
+}

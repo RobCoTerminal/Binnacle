@@ -46,6 +46,6 @@ jobs:
       - name: Server tests
         run: scripts/check.sh server
 
-      - name: App type-check (stand-ins, advisory)
+      - name: App, widget and UI-test type-check (stand-ins, advisory)
         continue-on-error: true
         run: scripts/check.sh types
