@@ -9,16 +9,41 @@ final class RendezvousTests: XCTestCase {
     }
 
     func testCarriesThePubAndNothingAboutYou() {
-        let r = Rendezvous(pub: pub(.googlePlaces), serial: 417)
-        XCTAssertEqual(r.all, ["Rendezvous", "The Ship's Lantern", "12 The Shore", "Leith", "Google Maps", "Binnacle · No. 0417"])
-        // No rating, no hours, no coordinate on the card or in its words.
+        let r = Rendezvous(pub: pub(.googlePlaces))
+        // The order it's printed in: Google's credit sits under the address, above the sign-off.
+        XCTAssertEqual(r.all, ["Rendezvous", "The Ship\u{2019}s Lantern", "12 The Shore", "Leith", "Google Maps", "Binnacle"])
+        XCTAssertEqual(r.addressLine, "12 The Shore · Leith")
+        // No rating, no hours, no coordinate on the card or in its words, and
+        // no serial: the serial is the same on everything one person shares.
+        // (Not "no digit": a street carries its number.)
         let words = (r.all + [r.shareText]).joined(separator: " ")
         XCTAssertFalse(words.contains("4.5"))
         XCTAssertFalse(words.contains("55.97"))
+        XCTAssertFalse(words.contains("0417"))
+        XCTAssertFalse(words.contains(KeepsakeCopy.serial(417)))
+        XCTAssertFalse(words.contains("No."))
+        XCTAssertEqual(r.signOff, RendezvousCopy.signOff)
+    }
+
+    func testTheCardPrintsCurlyApostrophesAndTheWordsKeepTheData() throws {
+        let r = Rendezvous(pub: pub(.googlePlaces, address: "St Mary's Wynd, Leith"))
+        XCTAssertEqual(r.name, "The Ship\u{2019}s Lantern")
+        XCTAssertEqual(r.street, "St Mary\u{2019}s Wynd")
+        // The share sheet's words and the map link keep the data's own string.
+        XCTAssertEqual(r.shareText.split(separator: "\n").first, "Rendezvous at The Ship's Lantern, St Mary's Wynd, Leith.")
+        let c = try XCTUnwrap(r.mapsURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        XCTAssertEqual(c.queryItems?.first { $0.name == "query" }?.value, "The Ship's Lantern, St Mary's Wynd, Leith")
+    }
+
+    func testAnAppleCardCarriesNoGoogleCredit() {
+        let r = Rendezvous(pub: pub(.appleMaps, id: "55.97654,-3.17123", address: nil))
+        XCTAssertNil(r.attribution)
+        XCTAssertNil(r.addressLine)
+        XCTAssertEqual(r.all, ["Rendezvous", "The Ship\u{2019}s Lantern", "Binnacle"])
     }
 
     func testGoogleLinkIsGooglesWithThePlaceID() throws {
-        let r = Rendezvous(pub: pub(.googlePlaces), serial: 1)
+        let r = Rendezvous(pub: pub(.googlePlaces))
         let url = try XCTUnwrap(r.mapsURL)
         let c = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
         XCTAssertEqual(c.host, "www.google.com")
@@ -32,7 +57,7 @@ final class RendezvousTests: XCTestCase {
     }
 
     func testAppleLinkIsApplesWithTheCoordinate() throws {
-        let r = Rendezvous(pub: pub(.appleMaps, id: "55.97654,-3.17123"), serial: 1)
+        let r = Rendezvous(pub: pub(.appleMaps, id: "55.97654,-3.17123"))
         XCTAssertNil(r.attribution)
         let c = try XCTUnwrap(r.mapsURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
         XCTAssertEqual(c.host, "maps.apple.com")
@@ -42,7 +67,7 @@ final class RendezvousTests: XCTestCase {
     }
 
     func testShareText() {
-        let r = Rendezvous(pub: pub(.googlePlaces), serial: 1)
+        let r = Rendezvous(pub: pub(.googlePlaces))
         let lines = r.shareText.split(separator: "\n").map(String.init)
         XCTAssertEqual(lines.first, "Rendezvous at The Ship's Lantern, 12 The Shore, Leith.")
         XCTAssertEqual(lines.count, 2)
@@ -62,7 +87,7 @@ final class RendezvousTests: XCTestCase {
     }
 
     func testNoAddress() {
-        let r = Rendezvous(pub: pub(.googlePlaces, address: nil), serial: 1)
+        let r = Rendezvous(pub: pub(.googlePlaces, address: nil))
         XCTAssertNil(r.street)
         XCTAssertNil(r.town)
         XCTAssertEqual(r.shareText.split(separator: "\n").first, "Rendezvous at The Ship's Lantern.")

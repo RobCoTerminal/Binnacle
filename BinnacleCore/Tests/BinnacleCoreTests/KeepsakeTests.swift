@@ -12,8 +12,8 @@ final class KeepsakeTests: XCTestCase {
         return ServiceRules.calendar(in: london).date(from: c)!
     }
 
-    func entry(_ pub: String, _ date: Date, locality: String? = "Leith") -> LogEntry {
-        LogEntry(pubID: pub, pubName: "The \(pub)", coordinate: leith, date: date, timeZoneIdentifier: "Europe/London",
+    func entry(_ pub: String, _ date: Date, locality: String? = "Leith", pubID: String? = nil) -> LogEntry {
+        LogEntry(pubID: pubID ?? pub, pubName: "The \(pub)", coordinate: leith, date: date, timeZoneIdentifier: "Europe/London",
                  countryCode: "GB", region: "Scotland", locality: locality)
     }
 
@@ -116,6 +116,57 @@ final class KeepsakeTests: XCTestCase {
                        "Story card. Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. Binnacle number 0417.")
         XCTAssertEqual(CardLines.pin(badge, namePub: true, serial: 417).spoken(as: .post),
                        "Post card. Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. At The Ferry Inn. Binnacle number 0417.")
+        let google = EarnedBadge(id: .scapaFlow, date: evening(24), pubName: "The Ferry Inn", pubSource: .googlePlaces)
+        XCTAssertEqual(CardLines.pin(google, namePub: true, serial: 417).spoken(as: .story),
+                       "Story card. Sealed orders opened. Scapa Flow. A pub in Orkney, where the fleet once lay. At The Ferry Inn. Google Maps. Binnacle number 0417.",
+                       "Google's credit is read where it's printed, under the pub it credits")
+    }
+
+    func testThePromotionCardPrintsNoPromoted() {
+        let promo = Promotion(rank: RankLadder.ranks[4], date: evening(10), pubName: "Café de Kade", timeZoneIdentifier: "Europe/London")
+        let card = CardLines.promotion(promo, serial: 417)
+        XCTAssertNil(card.label, "the paper's kind already says it")
+        XCTAssertEqual(card.all, ["Certificate of Service",
+                                  "This is to certify that the keeper of this compass, having kept a true log, is rated",
+                                  "Petty Officer", "Binnacle · No. 0417"], "the order it's printed in: kind, body, rank, sign-off")
+        XCTAssertEqual(card.spoken(as: .story),
+                       "Story card. Certificate of Service. This is to certify that the keeper of this compass, having kept a true log, is rated. Petty Officer. Binnacle number 0417.")
+        XCTAssertTrue(KeepsakeCopy.spokenPromotion(promo.rank).hasPrefix("Promoted."), "the award sheet's paper still says it")
+    }
+
+    func testPubNamesPrintWithATypographicApostrophe() {
+        XCTAssertEqual(KeepsakeCopy.display("The Ship's Lantern"), "The Ship\u{2019}s Lantern")
+        XCTAssertEqual(KeepsakeCopy.display("The Ferry Inn"), "The Ferry Inn")
+        let badge = EarnedBadge(id: .firstWatch, date: evening(1), pubName: "The Ship's Lantern")
+        XCTAssertEqual(CardLines.pin(badge, namePub: true, serial: 1).pubLine, "At The Ship\u{2019}s Lantern")
+        XCTAssertFalse(CardLines.pin(badge, namePub: true, serial: 1).all.joined().contains("'"), "no straight apostrophe is printed")
+    }
+
+    // MARK: Google's credit
+
+    func testGooglesCreditOnlyOnACardThatNamesAGooglePub() {
+        let google = EarnedBadge(id: .firstWatch, date: evening(1), pubName: "The Ferry Inn", pubSource: .googlePlaces)
+        let apple = EarnedBadge(id: .firstWatch, date: evening(1), pubName: "The Ferry Inn", pubSource: .appleMaps)
+        XCTAssertEqual(CardLines.pin(google, namePub: true, serial: 417).credit, "Google Maps")
+        XCTAssertEqual(CardLines.pin(google, namePub: true, serial: 417).all.suffix(3), ["At The Ferry Inn", "Google Maps", "Binnacle · No. 0417"],
+                       "the credit under the pub line, above the sign-off, as printed")
+        XCTAssertNil(CardLines.pin(google, namePub: false, serial: 417).credit, "no pub named, no Google content")
+        XCTAssertNil(CardLines.pin(apple, namePub: true, serial: 417).credit, "Apple's pubs carry no Google credit")
+        XCTAssertFalse(CardLines.pin(apple, namePub: true, serial: 417).all.contains("Google Maps"))
+    }
+
+    func testAPinKnowsWhereItsPubCameFrom() throws {
+        let entries = [entry("Ferry Inn", evening(1), pubID: "google:ChIJferry"), entry("Pier Bar", evening(2), locality: "Stromness")]
+        let earned = BadgeEvaluator.evaluate(Logbook(entries: entries))
+        XCTAssertEqual(earned[.firstWatch]?.pubSource, .googlePlaces, "from the log entry's pub ID")
+        XCTAssertEqual(Pub.Source(pubID: "google:ChIJferry"), .googlePlaces)
+        XCTAssertEqual(Pub.Source(pubID: "55.97654,-3.17123"), .appleMaps)
+        XCTAssertEqual(Pub.Source(pubID: "demo-log:The Ferry Inn"), .appleMaps)
+        // A pin saved before the source was kept reads as Apple's; a saved source is kept.
+        let old = #"{"id":"scapaFlow","date":0,"pubName":"The Ferry Inn"}"#
+        XCTAssertEqual(try JSONDecoder().decode(EarnedBadge.self, from: Data(old.utf8)).pubSource, .appleMaps)
+        let kept = EarnedBadge(id: .scapaFlow, date: Date(timeIntervalSinceReferenceDate: 0), pubName: "The Ferry Inn", pubSource: .googlePlaces)
+        XCTAssertEqual(try JSONDecoder().decode(EarnedBadge.self, from: JSONEncoder().encode(kept)), kept)
     }
 
     // MARK: Privacy
@@ -153,7 +204,9 @@ final class KeepsakeTests: XCTestCase {
         XCTAssertEqual(card.footnote, "Commissioned 2026")
         let text = card.all.joined(separator: "\n")
         XCTAssertFalse(text.contains("November"))
-        XCTAssertEqual(card.all, ["Service record", "Petty Officer", "2 countries", "7 pins", "Commissioned 2026", "Binnacle · No. 0417"])
+        // The order it's printed in: the commission year sits under the sign-off,
+        // with the compass's serial, so it can't read as the rank's commission.
+        XCTAssertEqual(card.all, ["Service record", "Petty Officer", "2 countries", "7 pins", "Binnacle · No. 0417", "Commissioned 2026"])
     }
 
     func testTheServiceRecordKeepsNoPubTally() {
@@ -161,7 +214,7 @@ final class KeepsakeTests: XCTestCase {
                                            commissionedOn: evening(5), in: london, serial: 417)
         XCTAssertEqual(card.figures.map(\.unit), ["country", "pin"])
         XCTAssertFalse(card.all.contains { $0.lowercased().contains("pub") }, "a shared card counts no pubs")
-        XCTAssertEqual(card.spoken(as: .post), "Post card. Service record. Petty Officer. 1 country. 1 pin. Commissioned 2026. Binnacle number 0417.")
+        XCTAssertEqual(card.spoken(as: .post), "Post card. Service record. Petty Officer. 1 country. 1 pin. Binnacle number 0417. Commissioned 2026.")
     }
 
     // MARK: Formats
@@ -172,6 +225,10 @@ final class KeepsakeTests: XCTestCase {
         // A post's words stay inside the centred 3:4 a profile grid shows.
         let post = KeepsakeFormat.post
         XCTAssertLessThanOrEqual(post.width - 2 * post.safe.side, post.height * 3 / 4)
+        // A story's header and sign-off sit inside its safe lines.
+        let story = CardMetrics(.story)
+        XCTAssertGreaterThanOrEqual(story.head - 9, KeepsakeFormat.story.safe.top, "the header's caps top")
+        XCTAssertLessThanOrEqual(story.foot, KeepsakeFormat.story.height - KeepsakeFormat.story.safe.bottom, "the sign-off's baseline")
     }
 
     func testFileNamesCarryNoDate() {

@@ -2,7 +2,9 @@ import Foundation
 
 // The Rendezvous card: a pub to meet at, sent by you through the share sheet
 // to friends you pick. It names the pub and its street, and nothing about you:
-// no position of yours, no time, nothing from the log, no callsign. It needs
+// no position of yours, no time, nothing from the log, no callsign, and no
+// serial (it signs off "Binnacle": the serial is the same on everything one
+// person shares, so it would tie the card to them). It needs
 // no server and no harbour. Friends without the app get a map link with the
 // words; a link that opens Binnacle with the needle on the pub waits for the
 // owner's domain (a universal link), since a custom scheme isn't tappable in
@@ -16,40 +18,54 @@ import Foundation
 public struct Rendezvous: Hashable, Sendable {
     /// Caps over the picture.
     public var label: String
-    /// The pub's name, large.
+    /// The pub's name, large, as the card prints it: its apostrophes
+    /// typographic (`KeepsakeCopy.display`).
     public var name: String
-    /// The first line of the address ("12 The Shore"), when there is one.
+    /// The first line of the address ("12 The Shore"), when there is one, as printed.
     public var street: String?
-    /// The rest of it ("Leith"), in caps, when there is one.
+    /// The rest of it ("Leith"), in caps, when there is one, as printed.
     public var town: String?
-    /// "Google Maps" for Google's pubs; nil for Apple's.
+    /// "Binnacle": the maker's name alone, with no serial.
+    public var signOff: String
+    /// "Google Maps" for Google's pubs, directly under the address; nil for Apple's.
     public var attribution: String?
     /// For friends without the app: the pub in Google Maps or Apple Maps.
     public var mapsURL: URL?
-    public var serial: String
+    /// The place as the data gives it, for the share sheet's words.
+    private var place: String
 
-    public init(pub: Pub, serial: Int) {
+    public init(pub: Pub) {
         label = RendezvousCopy.label
-        name = pub.name
+        name = KeepsakeCopy.display(pub.name)
         let parts = Self.addressParts(pub.address)
-        street = parts.street
-        town = parts.town
+        street = parts.street.map(KeepsakeCopy.display)
+        town = parts.town.map(KeepsakeCopy.display)
+        signOff = RendezvousCopy.signOff
         attribution = pub.source == .googlePlaces ? RendezvousCopy.googleAttribution : nil
         mapsURL = Self.mapsURL(for: pub)
-        self.serial = KeepsakeCopy.serial(serial)
+        place = [pub.name, [parts.street, parts.town].compactMap { $0 }.joined(separator: ", ")]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// Everything printed, in reading order; also what VoiceOver says for the proof.
+    /// The address on one caps line, "12 The Shore · Leith" (the card sets
+    /// it in caps): street and town, whichever there are; nil with neither.
+    public var addressLine: String? {
+        let parts = [street, town].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Everything printed, in the order it's read on the card, top to bottom;
+    /// also what VoiceOver says for the proof: the label, the name, the
+    /// address, Google's credit under it, and the sign-off.
     public var all: [String] {
-        [label, name, street, town, attribution].compactMap { $0 } + [serial]
+        [label, name, street, town, attribution].compactMap { $0 } + [signOff]
     }
 
     /// The words that go with the picture in the share sheet: the pub, its
     /// address and the map link, so a friend can find it without the app.
+    /// The data's own strings, straight apostrophes and all.
     public var shareText: String {
-        let place = [name, [street, town].compactMap { $0 }.joined(separator: ", ")]
-            .filter { !$0.isEmpty }.joined(separator: ", ")
-        return [RendezvousCopy.shareLead(place), mapsURL?.absoluteString].compactMap { $0 }.joined(separator: "\n")
+        [RendezvousCopy.shareLead(place), mapsURL?.absoluteString].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// "12 The Shore, Leith, Edinburgh EH6 6QW" gives the first part as the
@@ -82,7 +98,7 @@ public struct Rendezvous: Hashable, Sendable {
         case .googlePlaces:
             var c = URLComponents(string: "https://www.google.com/maps/search/")!
             var items = [URLQueryItem(name: "api", value: "1"), URLQueryItem(name: "query", value: query)]
-            if pub.id.hasPrefix("google:") {
+            if Pub.Source(pubID: pub.id) == .googlePlaces {
                 items.append(URLQueryItem(name: "query_place_id", value: String(pub.id.dropFirst("google:".count))))
             }
             c.queryItems = items
@@ -102,6 +118,8 @@ public struct Rendezvous: Hashable, Sendable {
 public enum RendezvousCopy {
     public static let label = "Rendezvous"
     public static let googleAttribution = "Google Maps"
+    /// The card's sign-off: the maker's name, with no serial.
+    public static let signOff = "Binnacle"
     /// The button that makes one, on the plate's pub.
     public static let action = "Send a Rendezvous"
     public static let actionHint = "Shares a card naming this pub, with a map link, to friends you choose."
@@ -117,6 +135,6 @@ public enum RendezvousCopy {
 
     /// Every fixed line and a sample of each made one, for the test that keeps them clean.
     public static var all: [String] {
-        [label, googleAttribution, action, actionHint, openInMaps, note, shareLead("The Ship's Lantern, The Shore, Leith")]
+        [label, googleAttribution, signOff, action, actionHint, openInMaps, note, shareLead("The Ship's Lantern, The Shore, Leith")]
     }
 }

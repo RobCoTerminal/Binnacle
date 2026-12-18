@@ -154,10 +154,50 @@ jobs:
       - name: Demo screenshots
         timeout-minutes: 45   # Claude's default: about twice its 19 to 24 minutes
         run: |
-          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens art-probe cards settings onboarding" \
+          SHOTS="compass compass-day compass-dusk compass-north compass-road compass-estimates compass-sounding compass-again compass-approximate icon-whole icon-card icon-close widgets widgets-lock widgets-tinted arrival switches switches-north passenger terms logbook award award-day promotion keepsake keepsake-post rendezvous specimens art-probe cards cards-code settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/default
           SHOTS="compass compass-sounding arrival switches switches-north passenger terms logbook award promotion keepsake settings onboarding" \
             bash scripts/screenshots.sh "$UDID" "$APP" screenshots/accessibility-xl accessibility-extra-large
+
+      # The share cards ShareCards.exportForCI wrote, with the generated art (cards/) and
+      # code-drawn (cards-code/): every file must be a whole card, story-* 1080 x 1920 and post-*
+      # 1080 x 1350 by sips, and each folder must hold at least the 28 the demo exports (13 cards
+      # in each format and the compass probe pair). Anything else is an error on the run's page and
+      # fails this step. continue-on-error, Claude's default, so a failure here doesn't skip the
+      # shots, the video and the phone sizes after it.
+      - name: Check the share cards
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          STATUS=0
+          MIN=28
+          for dir in screenshots/default/cards screenshots/default/cards-code; do
+            count=0
+            for f in "$dir"/*.png; do
+              [ -e "$f" ] || continue
+              count=$((count + 1))
+              case $(basename "$f") in
+                story-*) want=1080x1920 ;;
+                post-*) want=1080x1350 ;;
+                *) echo "::error title=Share cards::$f is named neither story-* nor post-*"; STATUS=1; continue ;;
+              esac
+              size=$(sips -g pixelWidth -g pixelHeight "$f" 2>/dev/null \
+                | awk '/pixelWidth/ {w=$2} /pixelHeight/ {h=$2} END {print w "x" h}') || size=unreadable
+              if [ "$size" = "$want" ]; then
+                echo "$f $size"
+              else
+                echo "::error title=Share cards::$f is $size, not $want"
+                STATUS=1
+              fi
+            done
+            if [ "$count" -lt "$MIN" ]; then
+              echo "::error title=Share cards::$dir has $count cards, fewer than the $MIN the demo exports"
+              STATUS=1
+            else
+              echo "$dir: $count cards"
+            fi
+          done
+          exit $STATUS
 
       # The type specimen: the compass (its plate, card and logbook button),
       # Settings, the board and the logbook in the system's type, as the app

@@ -18,13 +18,17 @@ using namespace metal;
 //      the painted light's lobe; T keeps the part of it the room's light also puts there;
 //   E  a new highlight where the room's lobe is stronger than the painted one;
 //   tint  the room's brass level against the studio's (Relief.tint's rule), never above 1.
+// Under Increase Contrast a dark line follows the edge where enamel meets metal, read from the
+// enamel's weight (from the normal map's material channel, B) at ±1 texel, as the code-drawn pins
+// outline their emblem.
 //
 // `lit`, 23 floats (KeepsakeRelight.pack in BinnacleCore):
 //   0-2  room light, in the art's frame     3-5  studio light, in the art's frame (346°, 44°)
 //   6    room softness                      7    studio softness
 //   8-10 room key over studio key, per channel (intensity × colour)
 //   11   the shadow rule's ratio, (0.35 + 0.65 ss_room) / (0.35 + 0.65 ss_studio)
-//   12-14 room tint over studio tint, at most 1   15   Increase Contrast: how dark steep walls go (0 off)
+//   12-14 room tint over studio tint, at most 1
+//   15   Increase Contrast: how dark the line where enamel meets metal goes (0 off; KeepsakeArt.contrastWalls)
 //   16-21 the gilt's diffuse fit a.rgb, b.rgb (linear)
 //   22   1: the seal (its third material is wax)
 //
@@ -45,7 +49,12 @@ struct Material {
 };
 
 // Tuned on the masters at the demo's day, night and dusk lights (the art study, 17 December 2026).
-constant Material ENAMEL = { 0.45f, 48.0f, 0.05f, 0.70f, 1.5f, 0.0f, 0.0f, float3(1.0f, 1.0f, 1.0f) };
+// The enamel's exponent is Claude's default from stage 2 (18 December 2026), the owner's to change:
+// 384, so the enamel's slight dome (catalog.py) reflects a light near the face's normal as a soft
+// spot toward it, about as wide as the code-drawn gloss (Strike.gloss). At 48 such a light lit
+// every flat pixel at once, an even milky veil out to the ring (CI run 50196529024, the probe's
+// light 80° up). Under the demo's and the probe's other lights the change stays under ΔE 0.6 (mean).
+constant Material ENAMEL = { 0.45f, 384.0f, 0.05f, 0.70f, 1.5f, 0.0f, 0.0f, float3(1.0f, 1.0f, 1.0f) };
 constant Material OXIDE  = { 0.60f, 10.0f, 0.06f, 0.60f, 1.8f, 0.0f, 1.0f, float3(0.91f, 0.78f, 0.47f) };
 constant Material GILT   = { 0.85f, 24.0f, 0.32f, 0.55f, 2.2f, 1.0f, 1.0f, float3(0.91f, 0.78f, 0.47f) };
 constant Material WAX    = { 0.80f, 32.0f, 0.16f, 0.50f, 2.0f, 0.0f, 0.0f, float3(1.0f, 1.0f, 1.0f) };
@@ -83,6 +92,13 @@ inline float lobe(float3 n, float3 l, float p, float softness) {
     return pow(max(0.0f, dot(n, h)), p / (1.0f + 3.0f * softness));
 }
 
+/// The enamel's weight at `uv`, wE = saturate(1 - 2B) as `keepsake` mixes the materials, from the
+/// normal map's material channel (B) as stored, whatever SwiftUI did to it: 1 on enamel, 0 on any metal.
+inline float enamelWeight(texture2d<half> normals, sampler s, float2 uv, bool decoded) {
+    float3 t = float3(normals.sample(s, uv).rgb);
+    return saturate(1.0f - 2.0f * (decoded ? toSRGB(t).b : t.b));
+}
+
 } // namespace keepsakeLight
 
 [[ stitchable ]] half4 keepsake(float2 position, half4 color, float2 size, texture2d<half> normals,
@@ -96,7 +112,8 @@ inline float lobe(float3 n, float3 l, float p, float softness) {
     constexpr sampler nearestClamp(address::clamp_to_edge, filter::nearest);
     float2 corner = float2(1.5f / float(normals.get_width()), 1.5f / float(normals.get_height()));
     bool decoded = normals.sample(nearestClamp, corner).r < 0.35h;   // the flat texel: 0.50 stored, 0.22 decoded
-    float3 t = float3(normals.sample(linearClamp, position / size).rgb);
+    float2 uv = position / size;
+    float3 t = float3(normals.sample(linearClamp, uv).rgb);
     if (decoded) t = toSRGB(t);                                       // as stored, whatever SwiftUI did
     float nx = 1.0f - 2.0f * t.r, ny = 2.0f * t.g - 1.0f;            // R = (1 - nx)/2, G = (1 + ny)/2
     float3 n = normalize(float3(nx, ny, sqrt(max(0.0f, 1.0f - nx * nx - ny * ny))));
@@ -120,7 +137,20 @@ inline float lobe(float3 n, float3 l, float p, float softness) {
     float3 E = m.ks * m.spec * max(float3(0.0f), lr * key - lb);
 
     float3 lin = ((I - X) * R + X * T + E) * tint;
-    lin *= 1.0f - lit[15] * (1.0f - smoothstep(0.6f, 0.92f, n.z));   // Increase Contrast: the relief's walls
+    if (lit[15] > 0.0f) {
+        // Increase Contrast: a dark line where enamel meets metal, where the enamel's weight steps
+        // between its neighbours one texel either side. A readout of the piece's materials, not
+        // painted light. wE is 0 on oxidised brass and gilt alike, so the line skips the steps
+        // between them: the oxidised faces the mask leaves on the gilt (the shaded face of each of
+        // Boxing the Compass's outer rays) and an oxidised edge against the clear surround, where
+        // raw B drew lines. The seal has no enamel, so it is left as it is. How dark (lit[15],
+        // KeepsakeArt.contrastWalls, 0.7) and the ramp (0.1 to 0.5) are Claude's defaults.
+        float2 dx = float2(1.0f / float(normals.get_width()), 0.0f);
+        float2 dy = float2(0.0f, 1.0f / float(normals.get_height()));
+        float gx = enamelWeight(normals, linearClamp, uv + dx, decoded) - enamelWeight(normals, linearClamp, uv - dx, decoded);
+        float gy = enamelWeight(normals, linearClamp, uv + dy, decoded) - enamelWeight(normals, linearClamp, uv - dy, decoded);
+        lin *= 1.0f - lit[15] * smoothstep(0.1f, 0.5f, sqrt(gx * gx + gy * gy));
+    }
     return half4(half3(toSRGB(lin) * a), half(a));
 }
 

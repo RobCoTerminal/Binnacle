@@ -2,69 +2,35 @@ import SwiftUI
 import UIKit
 import BinnacleCore
 
-/// The Rendezvous card: a pub to meet at, in the keepsakes' style. The pub's
-/// name and street over the compass, its needle pointing up at the name; the
-/// caps, the serial and, for a Google pub, Google Maps named at the foot.
-/// Every word from `Rendezvous` in the core, which carries nothing about the
+/// The Rendezvous card: a pub to meet at, in the keepsakes' sheet (the core's
+/// `CardPlan.rendezvous`, drawn from CardSheet.swift's pieces). The header,
+/// the pub's name in the title's style, its address on one caps line, and a
+/// brass bearing from a fix under the words down to the compass, whose needle
+/// stands straight up under the bezel's lubber mark toward the name. For a
+/// Google pub, Google's credit sits directly under the address, above the
+/// bearing's fix. The sign-off is "Binnacle" with no serial. New brass and no
+/// number on the bezel: nothing on the card says whose compass it is. Every
+/// word from `Rendezvous` in the core, which carries nothing about the
 /// sender. Story or Post, as the keepsakes.
 struct RendezvousCard: View {
     let rendezvous: Rendezvous
     let format: KeepsakeFormat
-    var serial: Int
-    var patina: Double = 0
+    var compassShaders = CardLayout.compassShaders
 
     /// Words placed by `baseline(_:)` and pictures by `offset`, so no frame
     /// leaves the card (`KeepsakeCard`).
     var body: some View {
-        let story = format == .story
-        let k: (label: CGFloat, labelSize: CGFloat, words: CGFloat, nameSize: CGFloat, nameLines: Int,
-                streetSize: CGFloat, compass: CGFloat, compassSize: CGFloat, credit: CGFloat, serial: CGFloat) =
-            story ? (118, 10.5, 142, 34, 2, 18, 382, 196, 509, 537)
-                  : (50, 9.5, 66, 30, 1, 16, 262, 150, 370, 390)
+        let plan = CardLayout.rendezvous(rendezvous, format: format)
+        let pose = CardMetrics(format).rendezvousPose
         ZStack(alignment: .top) {
-            WoolBackground(fillsScreen: false)
-            ChartBorder(inset: story ? 14 : 12, band: story ? 4.5 : 4, step: story ? 12 : 11)
-            CardCaps(rendezvous.label, size: k.labelSize, tracking: story ? 2.6 : 2.4, colour: Palette.brass)
-                .baseline(k.label)
-            VStack(spacing: 0) {
-                Text(rendezvous.name)
-                    .typeface(.fixed(size: k.nameSize, weight: .semibold))
-                    .foregroundStyle(Palette.ivory)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(k.nameLines)
-                    .minimumScaleFactor(0.6)
-                if let street = rendezvous.street {
-                    Text(street)
-                        .typeface(.fixed(size: k.streetSize, italic: true))
-                        .italic()
-                        .foregroundStyle(Palette.mist)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.top, story ? 6 : 4)
-                }
-                if let town = rendezvous.town {
-                    CardCaps(town, size: story ? 9.5 : 9, tracking: 1.8, colour: Palette.seaGrey)
-                        .lineLimit(1)
-                        .padding(.top, story ? 9 : 7)
-                }
+            CardGround(format: format, lightY: plan.lightY)
+            CardLinework(plan: plan)
+            if let hero = plan.hero {
+                CardCompass(pose: .still(card: pose.card, pointer: pose.pointer), patina: 0, serial: nil,
+                            usesShaders: compassShaders, size: hero.size)
+                    .cardHero(hero)
             }
-            .frame(width: format.width - 64)
-            .offset(y: k.words)
-            // The needle on the pub: the card turned a little, the pointer
-            // straight up at the name, as on the compass when you're facing it.
-            CompassView(pose: .still(card: -32, pointer: 32), patina: patina, serial: serial, usesShaders: false)
-                .frame(width: k.compassSize, height: k.compassSize)
-                .offset(y: k.compass - k.compassSize / 2)
-            if let credit = rendezvous.attribution {
-                // Google's attribution where no logo is drawn: its words in a
-                // plain sans, regular, 12 pt or more, light on the plain wool.
-                Text(verbatim: credit)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(Palette.mist.opacity(0.9))
-                    .baseline(k.credit)
-            }
-            SerialLine(rendezvous.serial, size: story ? 9 : 8.5)
-                .baseline(k.serial)
+            CardWords(plan: plan)
         }
         .frame(width: format.width, height: format.height)
         .clipped()
@@ -78,8 +44,6 @@ struct RendezvousCard: View {
 /// without Binnacle can find the pub. Only ever on the user's tap.
 struct RendezvousSheet: View {
     let pub: Pub
-    let serial: Int
-    var patina: Double = 0
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(DefaultsKey.keepsakeFormat) private var savedFormat: KeepsakeFormat = .story
@@ -87,15 +51,13 @@ struct RendezvousSheet: View {
     @State private var proof: UIImage?
     @State private var file: URL?
 
-    init(pub: Pub, serial: Int, patina: Double = 0) {
+    init(pub: Pub) {
         self.pub = pub
-        self.serial = serial
-        self.patina = patina
         let saved = KeepsakeFormat(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.keepsakeFormat) ?? "") ?? .story
         _format = State(initialValue: LaunchOptions.isDemo ? (LaunchOptions.format ?? .story) : saved)
     }
 
-    private var rendezvous: Rendezvous { Rendezvous(pub: pub, serial: serial) }
+    private var rendezvous: Rendezvous { Rendezvous(pub: pub) }
 
     var body: some View {
         NavigationStack {
@@ -124,7 +86,7 @@ struct RendezvousSheet: View {
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.fontWeight(.semibold)
+                    SheetDoneButton { dismiss() }
                 }
             }
         }
@@ -143,9 +105,7 @@ struct RendezvousSheet: View {
                 ForEach(KeepsakeFormat.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            Text(format.caption)
-                .capsLabel(.caption2)
-                .foregroundStyle(Palette.seaGrey)
+            FormatCaption(format: format)
         }
         .padding(.horizontal, 20)
     }
@@ -161,6 +121,7 @@ struct RendezvousSheet: View {
                     Image(uiImage: proof)
                         .resizable()
                         .aspectRatio(aspect, contentMode: .fit)
+                        .proofEdge()
                         .shadow(color: .black.opacity(light.shadowOpacity), radius: 6, x: fall.width * width, y: fall.height * width)
                 }
                 .accessibilityElement(children: .ignore)
@@ -189,19 +150,14 @@ struct RendezvousSheet: View {
     }
 
     private func prepare() {
-        let image = Self.render(rendezvous, format: format, serial: serial, patina: patina)
+        let image = Self.render(rendezvous, format: format)
         proof = image
         file = image.flatMap { ShareCards.writeFile($0, named: "Rendezvous") }
     }
 
-    /// The card as a PNG at 3x, as the keepsakes are rendered.
-    static func render(_ rendezvous: Rendezvous, format: KeepsakeFormat, serial: Int, patina: Double) -> UIImage? {
-        let card = RendezvousCard(rendezvous: rendezvous, format: format, serial: serial, patina: patina)
-            .environment(\.colorScheme, .dark)
-            .environment(\.dynamicTypeSize, .large)
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = KeepsakeFormat.scale
-        renderer.isOpaque = true
-        return renderer.uiImage
+    /// The card as a PNG at 3x, as the keepsakes are rendered. It carries no
+    /// serial and no patina: nothing about the sender.
+    static func render(_ rendezvous: Rendezvous, format: KeepsakeFormat) -> UIImage? {
+        ShareCards.image(of: RendezvousCard(rendezvous: rendezvous, format: format))
     }
 }

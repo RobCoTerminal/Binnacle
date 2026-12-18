@@ -4,6 +4,9 @@
 // UIKit brings QuartzCore with it (UIView.layer is a CALayer). Added for the
 // harbour, H3; check.sh now builds QuartzCore before UIKit.
 @_exported import QuartzCore
+// For UIFont's toll-free bridge to CTFont (the share cards, 18 Dec 2026). Not
+// re-exported: a file that names CTFont imports CoreText, as on Darwin.
+import CoreText
 
 // uikit/uifeedbackgenerator: @MainActor class, Sendable
 @MainActor open class UIFeedbackGenerator: NSObject, @unchecked Sendable {
@@ -96,8 +99,41 @@ extension NSAttributedString.Key {
 // uikit/uifont: `class UIFont` (iOS 2), Sendable; not main-actor isolated.
 // uikit/uifont/init(name:size:): `init?(name fontName: String, size fontSize: CGFloat)` (iOS 2)
 // uikit/uifont/textstyle: `struct TextStyle`: Hashable, RawRepresentable, Sendable
-open class UIFont: NSObject, @unchecked Sendable {
+//
+// Added for the share cards (18 Dec 2026), from the uikit/uifont/...json pages
+// fetched that day:
+// - toll-free bridged with CTFont (`uiFont as CTFont`), modelled as a subclass;
+// - init(descriptor:size:): `init(descriptor: UIFontDescriptor, size pointSize: CGFloat)` (iOS 7)
+// - systemfont(ofsize:weight:): `class func systemFont(ofSize fontSize: CGFloat, weight: UIFont.Weight) -> UIFont` (iOS 8.2)
+// - systemfont(ofsize:weight:width:): `class func systemFont(ofSize fontSize: CGFloat,
+//   weight: UIFont.Weight, width: UIFont.Width) -> UIFont` (iOS 16)
+// - pointsize: `var pointSize: CGFloat { get }` (iOS 2); fontdescriptor:
+//   `var fontDescriptor: UIFontDescriptor { get }` (iOS 7)
+// - weight: `struct Weight` (Comparable, Hashable, RawRepresentable, Sendable);
+//   width: `struct Width` (the same), width/expanded: `static let expanded: UIFont.Width` (iOS 16).
+//   Their raw values here are placeholders.
+open class UIFont: CTFont, @unchecked Sendable {
     public init?(name fontName: String, size fontSize: CGFloat) { super.init() }
+    public init(descriptor: UIFontDescriptor, size pointSize: CGFloat) { super.init() }
+    open class func systemFont(ofSize fontSize: CGFloat, weight: UIFont.Weight) -> UIFont { UIFont(descriptor: UIFontDescriptor(), size: fontSize) }
+    open class func systemFont(ofSize fontSize: CGFloat, weight: UIFont.Weight, width: UIFont.Width) -> UIFont { UIFont(descriptor: UIFontDescriptor(), size: fontSize) }
+    open var pointSize: CGFloat { 0 }
+    open var fontDescriptor: UIFontDescriptor { UIFontDescriptor() }
+    public struct Weight: Hashable, Comparable, RawRepresentable, Sendable {
+        public let rawValue: CGFloat
+        public init(_ rawValue: CGFloat) { self.rawValue = rawValue }
+        public init(rawValue: CGFloat) { self.rawValue = rawValue }
+        public static func < (a: Weight, b: Weight) -> Bool { a.rawValue < b.rawValue }
+        public static let ultraLight = Weight(-0.8), thin = Weight(-0.6), light = Weight(-0.4), regular = Weight(0)
+        public static let medium = Weight(0.23), semibold = Weight(0.3), bold = Weight(0.4), heavy = Weight(0.56), black = Weight(0.62)
+    }
+    public struct Width: Hashable, Comparable, RawRepresentable, Sendable {
+        public let rawValue: CGFloat
+        public init(_ rawValue: CGFloat) { self.rawValue = rawValue }
+        public init(rawValue: CGFloat) { self.rawValue = rawValue }
+        public static func < (a: Width, b: Width) -> Bool { a.rawValue < b.rawValue }
+        public static let compressed = Width(-0.3), condensed = Width(-0.2), standard = Width(0), expanded = Width(0.2)
+    }
     public struct TextStyle: Hashable, RawRepresentable, Sendable {
         public let rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
@@ -118,8 +154,40 @@ open class UIFontMetrics: NSObject, @unchecked Sendable {
 }
 
 // foundation/nsattributedstring/key/font: `static let font: NSAttributedString.Key` (iOS 6, UIKit's NSFontAttributeName)
+// key/kern: `static let kern: NSAttributedString.Key` (iOS 6); key/baselineoffset:
+// `static let baselineOffset: NSAttributedString.Key` (iOS 7); added for the share cards.
 extension NSAttributedString.Key {
     public static let font = NSAttributedString.Key(rawValue: "NSFont")
+    public static let kern = NSAttributedString.Key(rawValue: "NSKern")
+    public static let baselineOffset = NSAttributedString.Key(rawValue: "NSBaselineOffset")
+}
+
+// uikit/uifontdescriptor: `class UIFontDescriptor` (iOS 7; NSCoding, NSCopying; not Sendable).
+// withdesign(_:): `func withDesign(_ design: UIFontDescriptor.SystemDesign) -> UIFontDescriptor?` (iOS 13)
+// withsymbolictraits(_:): `func withSymbolicTraits(_ symbolicTraits: UIFontDescriptor.SymbolicTraits)
+//   -> UIFontDescriptor?` (iOS 7)
+// systemdesign: `struct SystemDesign` (Hashable, RawRepresentable, Sendable);
+// symbolictraits-swift.struct: `struct SymbolicTraits` (an OptionSet of UInt32);
+// symbolictraits-swift.struct/traititalic: `static var traitItalic: UIFontDescriptor.SymbolicTraits { get }`
+// Added for the share cards (18 Dec 2026); raw values are placeholders.
+open class UIFontDescriptor: NSObject {
+    public override init() { super.init() }
+    open func withDesign(_ design: UIFontDescriptor.SystemDesign) -> UIFontDescriptor? { self }
+    open func withSymbolicTraits(_ symbolicTraits: UIFontDescriptor.SymbolicTraits) -> UIFontDescriptor? { self }
+    public struct SystemDesign: Hashable, RawRepresentable, Sendable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let `default` = SystemDesign(rawValue: "NSCTFontUIFontDesignDefault")
+        public static let serif = SystemDesign(rawValue: "NSCTFontUIFontDesignSerif")
+        public static let rounded = SystemDesign(rawValue: "NSCTFontUIFontDesignRounded")
+        public static let monospaced = SystemDesign(rawValue: "NSCTFontUIFontDesignMonospaced")
+    }
+    public struct SymbolicTraits: OptionSet, Sendable {
+        public let rawValue: UInt32
+        public init(rawValue: UInt32) { self.rawValue = rawValue }
+        public static var traitItalic: SymbolicTraits { SymbolicTraits(rawValue: 1 << 0) }
+        public static var traitBold: SymbolicTraits { SymbolicTraits(rawValue: 1 << 1) }
+    }
 }
 
 // uikit/uicontrol: `@MainActor class UIControl`; uikit/uicontrol/state-swift.struct:

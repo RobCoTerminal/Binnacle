@@ -11,7 +11,8 @@ For each pin, insignia base and the seal it writes, at each size class:
                     studio light, unchanged;
   <name>-<class>-n  its normals and materials, RGB, opaque, lossless:
                       R = (1 - nx)/2, G = (1 + ny)/2  (the set's own encoding; z is rebuilt in the shader)
-                      B = material: 0 enamel, 0.5 oxidised brass, 1 gilt (the seal: 1, its wax)
+                      B = material: 0 enamel, 0.5 oxidised brass, 1 gilt (the seal: 1, its wax);
+                      on the pieces in FIELD_ONLY, enamel outside the enamel field is gilt
                     smoothed by SIGMA px at 1024 (the highlight's lobe glittered on thin beads with
                     the raw normals), the enamel smoothed the same and given a slight dome (DOME), as
                     the code's gloss assumes: its texture is in its colour.
@@ -69,6 +70,17 @@ PIECES = {
     'seal':             ('seal', '.seal', None, 'wax'),
 }
 
+# Pieces whose enamel is all one field. On these the mask's enamel outside the field's outline (the
+# largest patch of enamel, with whatever it encloses) is gilt: the gilt's brightest highlights, which
+# the k-means puts with an ivory enamel. On Boxing the Compass they were a stripe down the north ray's
+# ridge, the rays' upper edges, the top of the ring's outer edge and its inner lip, where Increase
+# Contrast's line and the enamel's relighting followed them. Not the others for now. On most
+# dark-enamel pieces the k-means puts the clear surround with the enamel and the surround is the
+# largest patch, so the rule would reclass only the surround (Sixty North). Windows inside the
+# field's outline, such as Sixty North's lighthouse, stay enamel either way. Arctic Circle has the
+# fault too, left as an open question (design/art/README.md). Claude's default, the owner's to change.
+FIELD_ONLY = {'boxingTheCompass'}
+
 # Size classes: (suffix, frame px, smallest form span in pt it serves). The frame is the largest use's
 # span / 0.86 at 3x, so the shader's sampler never minifies the normals by much more than 1.7x at 3x.
 CLASSES = {
@@ -124,6 +136,33 @@ def materials(rgb, alpha, enamel, finish):
             if (lab_ == j).any(): c[j] = px[lab_ == j].mean(0)
     return (((lab * W)[..., None, :] - c[None, None]) ** 2).sum(-1).argmin(-1)
 
+def components(mask):
+    """Each pixel of mask labelled by the least flat index in its 4-connected patch (h·w off it): every
+    pixel takes its neighbours' least label, then its label's own label, until nothing changes."""
+    h, w = mask.shape
+    off = h * w
+    lab = np.where(mask, np.arange(off).reshape(h, w), off)
+    while True:
+        m = lab.copy()
+        np.minimum(m[1:], lab[:-1], out=m[1:]); np.minimum(m[:-1], lab[1:], out=m[:-1])
+        np.minimum(m[:, 1:], lab[:, :-1], out=m[:, 1:]); np.minimum(m[:, :-1], lab[:, 1:], out=m[:, :-1])
+        m[~mask] = off
+        f = m.ravel(); on = f < off
+        f[on] = f[f[on]]; f[on] = f[f[on]]
+        if np.array_equal(m, lab):
+            return lab
+        lab = m
+
+def outside_field(enamel):
+    """The enamel outside the field's outline: not in the largest patch of enamel, nor enclosed by it
+    (the rose's open halves and its hub stay enamel)."""
+    lab = components(enamel)
+    ids, counts = np.unique(lab[enamel], return_counts=True)
+    field = lab == ids[counts.argmax()]
+    rest = components(~field)
+    edge = np.unique(np.concatenate([rest[0], rest[-1], rest[:, 0], rest[:, -1]]))
+    return enamel & np.isin(rest, edge)
+
 def resize_f(x, size, resample=Image.BOX):
     return np.asarray(Image.fromarray(x.astype(np.float32), 'F').resize((size, size), resample), np.float64)
 
@@ -140,9 +179,12 @@ def build_piece(name, enamel, finish):
     ns /= np.linalg.norm(ns, axis=-1, keepdims=True) + 1e-9
     h, w = alpha.shape
     if finish == 'wax':
-        mat = np.ones_like(alpha); cls = None; enamel_w = np.zeros_like(alpha)
+        mat = np.ones_like(alpha); cls = gilt = None; enamel_w = np.zeros_like(alpha)
     else:
         cls = materials(rgb, alpha, enamel, finish)
+        gilt = cls == 1   # for the fit: the highlights FIELD_ONLY moves into the gilt are painted light
+        if name in FIELD_ONLY:
+            cls = np.where(outside_field(cls == 0), 1, cls)
         mat = np.select([cls == 0, cls == 2], [0.0, 0.5], 1.0)
         enamel_w = gblur((cls == 0).astype(np.float64) * (alpha > 0.5), SIGMA)
     yy, xx = np.mgrid[0:h, 0:w]
@@ -151,11 +193,11 @@ def build_piece(name, enamel, finish):
     nd /= np.linalg.norm(nd, axis=-1, keepdims=True) + 1e-9
     # the gilt's diffuse under the baked light, per channel, linear, outside its painted highlight
     fit = [0.0] * 6
-    if cls is not None and (cls == 1).any():
+    if cls is not None and gilt.any():
         H = BAKED + np.array([0, 0, 1.0]); H /= np.linalg.norm(H)
         lb = np.clip(nd @ H, 0, None) ** (GILT_P / (1 + 3 * STUDIO_SOFT))
         d = np.clip(nd @ BAKED, 0, None)
-        sel = (cls == 1) & (alpha > 0.98) & (lb < 0.3)
+        sel = gilt & (alpha > 0.98) & (lb < 0.3)
         lin = srgb_to_lin(rgb)
         A = np.column_stack([np.ones(sel.sum()), d[sel]])
         coef = [np.linalg.lstsq(A, lin[..., ch][sel], rcond=None)[0] for ch in range(3)]
@@ -236,6 +278,12 @@ def check():
             p = Image.open(os.path.join(CATALOG, f'{name}-{suffix}.imageset', f'{name}-{suffix}.png'))
             assert n.mode == 'RGB' and n.size == (px, px) and p.mode == 'RGBA' and p.size == (px, px), (name, suffix)
             assert n.getpixel((1, 1)) == (128, 128, 255), (name, suffix, n.getpixel((1, 1)))
+            if name in FIELD_ONLY:
+                # The fix holds: no enamel weight on the rays or the ring, half the frame out or more.
+                b = np.asarray(n)[:, :, 2]
+                yy, xx = np.mgrid[0:px, 0:px]
+                outer = np.hypot(xx + 0.5 - px / 2, yy + 0.5 - px / 2) >= px / 4
+                assert not (outer & (b < 128)).any(), (name, suffix, int((outer & (b < 128)).sum()))
     sets = {d[:-len('.imageset')] for d in os.listdir(CATALOG) if d.endswith('.imageset')}
     assert sets == expected, sorted(sets ^ expected)
     assert sorted(os.listdir(CATALOG)) == sorted([s + '.imageset' for s in sets] + ['Contents.json'])

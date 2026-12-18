@@ -59,7 +59,7 @@ struct KeepsakeSheet: View {
             .toolbarBackground(Palette.navyDeep, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.fontWeight(.semibold)
+                    SheetDoneButton { dismiss() }
                 }
             }
         }
@@ -79,9 +79,7 @@ struct KeepsakeSheet: View {
                 ForEach(KeepsakeFormat.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            Text(format.caption)
-                .capsLabel(.caption2)
-                .foregroundStyle(Palette.seaGrey)
+            FormatCaption(format: format)
         }
         .padding(.horizontal, 20)
     }
@@ -98,6 +96,7 @@ struct KeepsakeSheet: View {
                     Image(uiImage: proof)
                         .resizable()
                         .aspectRatio(aspect, contentMode: .fit)
+                        .proofEdge()
                         .shadow(color: .black.opacity(light.shadowOpacity), radius: 6, x: fall.width * width, y: fall.height * width)
                 }
                 .accessibilityElement(children: .ignore)
@@ -147,5 +146,47 @@ struct KeepsakeSheet: View {
         let image = ShareCards.render(keepsake, format: format, namePub: namePub, record: record)
         proof = image
         file = image.flatMap { ShareCards.writeFile($0, named: keepsake.title) }
+    }
+}
+
+// MARK: - The sheets' parts
+
+/// The share sheets' Done (the keepsake's and the Rendezvous's), in the
+/// menus' title face beside their typeset title: Suffix Semibold
+/// (`TypeRole.menuTitle`), the system's semibold without the pairing's faces.
+/// Like the title (`TypesetTitle`), it grows a little and stops at xxLarge,
+/// as the system's bar does. Claude's default, the owner's to change.
+struct SheetDoneButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Done")
+                .typeface(.menuTitle)
+                .fontWeight(Typography.faces == nil ? .semibold : nil)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+}
+
+/// The caption under the format picker, "9:16 · for stories", in caps with
+/// its figures through `Readout` (Charter's lining figures), so it no longer
+/// reads "9:I6" in Suffix's old-style ones.
+struct FormatCaption: View {
+    let format: KeepsakeFormat
+
+    var body: some View {
+        Readout(format.caption, style: .caption2, bold: true)
+            .capsLabel(.caption2)
+            .foregroundStyle(Palette.seaGrey)
+    }
+}
+
+extension View {
+    /// A proof's edge: the card has no frame of its own now, so a hairline in
+    /// sea grey keeps its navy from melting into the sheet's wool. Claude's
+    /// default, the owner's to change.
+    func proofEdge() -> some View {
+        overlay(Rectangle().strokeBorder(Palette.seaGrey.opacity(0.35), lineWidth: 0.5))
     }
 }

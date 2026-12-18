@@ -38,6 +38,30 @@ public struct EarnedBadge: Codable, Hashable, Sendable {
     public let id: BadgeID
     public let date: Date
     public let pubName: String
+    /// Where the pub that earned it came from, so a card that names the pub
+    /// carries Google's credit when it's Google's (`docs/google.md`). Taken
+    /// from the log entry's pub ID (`Pub.Source(pubID:)`).
+    public let pubSource: Pub.Source
+
+    public init(id: BadgeID, date: Date, pubName: String, pubSource: Pub.Source = .appleMaps) {
+        self.id = id
+        self.date = date
+        self.pubName = pubName
+        self.pubSource = pubSource
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, date, pubName, pubSource }
+
+    /// Pins are worked out afresh from the log at each launch, so none is
+    /// stored today; a pin saved before the source was kept reads as Apple's,
+    /// the only source of the logs made before Google's (17 December 2026).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(BadgeID.self, forKey: .id)
+        date = try c.decode(Date.self, forKey: .date)
+        pubName = try c.decode(String.self, forKey: .pubName)
+        pubSource = try c.decodeIfPresent(Pub.Source.self, forKey: .pubSource) ?? .appleMaps
+    }
 }
 
 public enum BadgeCatalog {
@@ -135,7 +159,9 @@ public enum BadgeEvaluator {
 
         for entry in logbook.countedEntries {
             func award(_ id: BadgeID) {
-                if earned[id] == nil { earned[id] = EarnedBadge(id: id, date: entry.date, pubName: entry.pubName) }
+                if earned[id] == nil {
+                    earned[id] = EarnedBadge(id: id, date: entry.date, pubName: entry.pubName, pubSource: Pub.Source(pubID: entry.pubID))
+                }
             }
 
             let port = home ?? entry.coordinate

@@ -66,6 +66,8 @@ enum KnownIssues {
         title("Rendezvous", on: ["rendezvous"]),
         title("Harbour", on: ["harbour", "harbour-you"]),
         title("Bring aboard", on: ["bring-aboard"]),
+        KnownIssue(audit: .dynamicType, elementType: .button, match: .label(["Done"]), screens: ["keepsake", "rendezvous"],
+                   why: "The share sheets' Done, in the title's face, stops growing at xxLarge with the title beside it. KeepsakeSheet.swift, SheetDoneButton."),
 
         // The dial: one element (`compass.dial`, the only accessibility identifier the app
         // has, added for these two) whose label speaks the heading and the pub. Both are

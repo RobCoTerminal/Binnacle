@@ -243,6 +243,8 @@ Each constraint once, with its source:
 
 A share card in the keepsakes' style that names a pub and its street, sent by you through the share sheet to friends you pick, with an optional link that opens Binnacle with the needle on that pub. It carries nothing about you, needs no server or moderation, and can ship before or without the harbour.
 
+Built (17 December 2026) and rebuilt with the share cards (18 December). It carries no serial: its sign-off reads "Binnacle", where the keepsakes' read "Binnacle · No. 0417", and the compass on it shows BINNACLE and a small engraved star on its bezel in place of the number, in new brass (patina 0). A serial is the same on everything one person shares, so on a card sent to friends it would tie that card to everything else they've shared; the keepsakes keep theirs, as a medal is named on its rim. The card names the pub, its street and town, and Google's credit for a Google pub, and nothing else (`Rendezvous` in the core, whose test checks no serial is printed). Claude's default: the owner can put the serial back.
+
 ## Build order
 
 1. **H0, decisions and paperwork:** the owner's decisions (11 December); the Developer Program, bundle ID and domain (the owner, later); the lawyer's documents.

@@ -71,3 +71,12 @@ extension Bundle {
 public func _harnessPredicate(format predicateFormat: String, _ args: any CVarArg...) -> NSPredicate {
     NSPredicate(value: true)
 }
+
+// --- Added for the share cards (18 Dec 2026). ---
+// foundation/nsmutableattributedstring: `class NSMutableAttributedString` (iOS 3.2), an
+// Objective-C class that keeps NSObject's `init()` on Darwin, so
+// `NSMutableAttributedString()` is an empty string there; swift-corelibs-foundation's
+// has only `init(string:)` and its siblings.
+extension NSMutableAttributedString {
+    public convenience init() { self.init(string: "") }
+}

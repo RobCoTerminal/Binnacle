@@ -49,9 +49,14 @@ enum KeepsakeArt {
     /// Each piece fills 86% of its frame, as each code-drawn form fills its `size`.
     static let fill: CGFloat = 0.86
 
-    /// Claude's default, the owner's to change: under Increase Contrast the relief's steep walls
-    /// (read from the normal map) darken by this much, so the emblem and the rims stand out.
-    static let contrastWalls = 0.55
+    /// Claude's default, the owner's to change: under Increase Contrast a line where enamel meets
+    /// metal (read from the enamel's weight in the normal map's material channel, so oxidised brass
+    /// and gilt count alike) darkens by this much, so the emblem and the rims stand out from the
+    /// enamel as the code-drawn pins' outlines do. At 0.7 the step across the emblem's edge matches
+    /// code-drawn Scapa Flow's (port, night light: +16 against +15). Stage 2 (18 December 2026): in
+    /// stage 1 this darkened the relief's steep walls by 0.55, which in CI run 50196529024 shaded
+    /// the emblem's own sides more than it parted it from the enamel. The name is stage 1's.
+    static let contrastWalls = 0.7
 
     /// Off with `-art code` (demo only), for shots of the code-drawn set beside the same screen.
     static var isOn: Bool { LaunchOptions.art != "code" }
@@ -164,7 +169,8 @@ struct ArtPiece: View {
 
 /// A generated piece's shadow on the wool or the paper: its own silhouette in black, offset by the
 /// light's shadow at `height` × its span and blurred by the light's softness (`DropShadow`'s rule).
-/// The true room light, not the painted frame's: the shadow falls on the wool.
+/// The true room light, not the painted frame's: the shadow falls on the wool. Under the studio
+/// light, the ambient shadow below it too (`PinLight.ambient`).
 struct ArtShadow: View {
     let piece: Image
     let frame: CGFloat
@@ -174,12 +180,23 @@ struct ArtShadow: View {
 
     var body: some View {
         let fall = light.shadow(height: height)
+        ZStack {
+            if let ambient = light.ambient(height: height, frame: frame) {
+                silhouette(Color.black.opacity(ambient.opacity))
+                    .offset(ambient.offset)
+                    .blur(radius: ambient.blur)
+            }
+            silhouette(Color.black.opacity(light.shadowOpacity))
+                .offset(x: fall.width * span, y: fall.height * span)
+                .blur(radius: (0.02 + 0.03 * light.softness) * span)
+        }
+    }
+
+    private func silhouette(_ colour: Color) -> some View {
         piece
             .renderingMode(.template)
             .resizable()
-            .foregroundStyle(Color.black.opacity(light.shadowOpacity))
+            .foregroundStyle(colour)
             .frame(width: frame, height: frame)
-            .offset(x: fall.width * span, y: fall.height * span)
-            .blur(radius: (0.02 + 0.03 * light.softness) * span)
     }
 }

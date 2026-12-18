@@ -18,16 +18,19 @@ import BinnacleCore
 /// 2. First Watch at 150 pt, plain beside the shader forced on under the studio light: the faces
 ///    must match within a level inside the rim (the forced half carries its shadow at the edge).
 /// 3. First Watch at 76 pt, the M class as the logbook draws it, under four fixed lights, two by two,
-///    each against the plain piece above
-///    (the shader's port on Linux predicts these): by day (top left), the light low from the right,
-///    the bell's right side much brighter than its left; at dusk (top right), dimmer and bluer, its
-///    highlights soft; at night (bottom left), the bell's right side brighter again. Under all three
-///    the ring's top dims more than its bottom, as its painted highlight, which sits at the top, is
-///    taken off. From 80° up (bottom right), the enamel should take a gloss in its middle; an even
-///    milky veil out to the ring is the fault to tune (the enamel's exponent), and the port shows
-///    that veil (the enamel by the ring from 23, 37, 61 to 49, 58, 76). The normal map's y read wrong: upside down, the
-///    bell's outline repeats, mirrored, as bright edges in the enamel; its sign flipped, the ring's
-///    top no longer dims more than its bottom.
+///    each against the plain piece above (the shader's port on Linux predicts these, and in CI run
+///    50196529024 the phone matched it within about 1.5 L*): by day (top left), the light low from the
+///    right, the bell's right side much brighter than its left (L* +24 right of left); at dusk (top
+///    right), dimmer and bluer, its highlights soft; at night (bottom left), the bell's right side
+///    brighter again (+15). At this size the ring's bottom dims more than its top under day and night
+///    (on the phone, day: top −1.1, bottom −3.5; night: −0.2, −2.7; the port −2.5, −3.9 and −1.4,
+///    −3.1); the "top dims more" this note once gave was the L class's. From 80° up (bottom right), the enamel takes a soft spot of gloss toward the
+///    light, up and to the right of the bell, and stays dark by the ring (the port: by the ring about
+///    +2 L*, the spot about +15). Before stage 2's enamel exponent (384, was 48) it was an even milky
+///    veil out to the ring, the enamel by the ring from (23, 37, 61) to (49, 58, 75) on the phone.
+///    The normal map's y read wrong: upside down, the bell's outline repeats, mirrored, as bright
+///    edges in the enamel; its sign flipped, the bell's left and right figures go off by 5–10 L*
+///    (flipped, the port's bell reads day +17.6 right of left, not +24.4).
 /// 4. The officers' insignia at 68 and 38 pt by day: the degree ring's moiré on the SE.
 struct KeepsakeProbe: View {
     /// Swatch modes in `keepsakeProbe`, left to right: the reference grey, R, G, B, width, height.

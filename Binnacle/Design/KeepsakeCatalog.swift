@@ -24,7 +24,7 @@ extension KeepsakeArt {
                          giltFit: [0.21640, 0.12598, 0.04874, 0.22627, 0.17911, 0.09942]),
         .pin(.boxingTheCompass): Entry(name: "boxingTheCompass", finish: .oxidised,
                          classes: [.init(suffix: "L", pixels: 684, fromPoints: 100), .init(suffix: "M", pixels: 266, fromPoints: 50), .init(suffix: "S", pixels: 154, fromPoints: 0)],
-                         giltFit: [0.23807, 0.14328, 0.05518, 0.18595, 0.14101, 0.07915]),
+                         giltFit: [0.23885, 0.14385, 0.05547, 0.18417, 0.13968, 0.07848]),
         .pin(.allWeathers): Entry(name: "allWeathers", finish: .gilt,
                          classes: [.init(suffix: "L", pixels: 684, fromPoints: 100), .init(suffix: "M", pixels: 266, fromPoints: 50), .init(suffix: "S", pixels: 154, fromPoints: 0)],
                          giltFit: [0.15834, 0.08449, 0.02538, 0.29440, 0.22136, 0.12238]),

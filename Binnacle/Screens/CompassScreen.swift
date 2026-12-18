@@ -188,7 +188,7 @@ struct CompassScreen: View {
             KeepsakeSheet(keepsake: keepsake, record: ServiceRecord(model: model))
         }
         .sheet(item: $rendezvousPub) { pub in
-            RendezvousSheet(pub: pub, serial: model.logbook.serialNumber, patina: model.patina)
+            RendezvousSheet(pub: pub)
         }
         .sheet(isPresented: $showSpecimens) {
             SpecimenTray()
@@ -611,7 +611,7 @@ struct CompassScreen: View {
                 Label(RendezvousCopy.action, systemImage: "paperplane")
             }
             .accessibilityHint(RendezvousCopy.actionHint)
-            if let url = Rendezvous(pub: pub, serial: model.logbook.serialNumber).mapsURL {
+            if let url = Rendezvous(pub: pub).mapsURL {
                 Button { openURL(url) } label: {
                     Label(RendezvousCopy.openInMaps, systemImage: "map")
                 }

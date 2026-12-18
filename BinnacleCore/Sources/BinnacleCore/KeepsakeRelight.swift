@@ -50,9 +50,10 @@ public enum KeepsakeRelight {
 
     /// The 23 values `keepsake` reads, in its order. `studio` is the light the cards use
     /// (`PinLight.studio`): its azimuth is the one turned onto `paintedAzimuth`. `giltFit` is the
-    /// piece's a.rgb, b.rgb from the catalog; `walls` is how dark Increase Contrast takes the relief's
-    /// walls (0 off). The tint is held at 1 or below, as `Color(rgb:)` holds every code-drawn pin's
-    /// and the studs': a generated piece is never lit brighter than approved (Claude's default).
+    /// piece's a.rgb, b.rgb from the catalog; `walls` is how dark Increase Contrast takes the line
+    /// where enamel meets metal (0 off; stage 1 darkened the relief's walls, hence the name). The
+    /// tint is held at 1 or below, as `Color(rgb:)` holds every code-drawn pin's and the studs': a
+    /// generated piece is never lit brighter than approved (Claude's default).
     public static func pack(room: Light, studio: Light, giltFit: [Double], wax: Bool, walls: Double) -> [Float] {
         let r = inPaintedFrame(room.direction, studio: studio.direction)
         let s = inPaintedFrame(studio.direction, studio: studio.direction)

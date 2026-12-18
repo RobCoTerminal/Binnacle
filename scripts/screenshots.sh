@@ -31,8 +31,12 @@
 # "award-day" is the award sheet by daylight, "keepsake-post" the keepsake
 # sheet in the 4:5 format, "rendezvous" the Rendezvous sheet for the demo's
 # nearest pub, and "cards" launches with -export-cards and copies the
-# exported PNGs, the Rendezvous cards among them, into <out-dir>/cards/
-# (cards.png itself is only the compass behind them). "promotion", "keepsake" and "specimens" open those
+# exported PNGs into <out-dir>/cards/ (cards.png itself is only the compass
+# behind them): every share card in both formats, the fit cards and the
+# compass probe pair, named {story|post}-{name}.png (ShareCards.exportForCI
+# lists them). "cards-code" does the same with -art code, into
+# <out-dir>/cards-code/: the cards with every keepsake code-drawn, the
+# fallback. "promotion", "keepsake" and "specimens" open those
 # screens with -screen.
 # "art-probe" opens the generated keepsakes' probe (-screen art-probe): how the shader
 # gets its colour and its normal map, its identity under the studio light, and four
@@ -193,14 +197,41 @@ square_icon () {
   fi
 }
 
-# The cards -export-cards wrote, as files: the real 1080 x 1920 and
-# 1080 x 1350 PNGs, not screenshots of them. A failed copy is a warning.
-copy_cards () {
+# Empties the app's exported cards before a launch that writes them, so
+# nothing from an earlier launch (cards before cards-code) is copied and
+# copy_cards waits for this launch's own export. The app empties the folder
+# too (ShareCards.exportForCI), for runs by hand.
+clear_cards () {
   local data
-  if data=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data) \
-    && mkdir -p "$OUT/cards" \
-    && cp "$data/Library/Caches/Cards/"*.png "$OUT/cards/"; then
-    ls "$OUT/cards"
+  if data=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data); then
+    rm -rf "$data/Library/Caches/Cards"
+  fi
+}
+
+# The cards -export-cards wrote, as files, into <dest>: the real 1080 x 1920
+# and 1080 x 1350 PNGs, not screenshots of them. The app draws one card a
+# turn after launch and writes export-done after the last
+# (ShareCards.exportDone), so this waits for that, 120 s at most (Claude's
+# default). A failed copy, or an export that didn't finish, is a warning;
+# CI's "Check the share cards" step counts them.
+copy_cards () {
+  local dest=$1 data waited=0
+  if ! data=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data); then
+    echo "::warning::no app container to copy cards from ($BUNDLE_ID)"
+    return 0
+  fi
+  local cards="$data/Library/Caches/Cards"
+  while [ ! -f "$cards/export-done" ] && [ "$waited" -lt 120 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if [ -f "$cards/export-done" ]; then
+    echo "card export finished ${waited}s after the shot"
+  else
+    echo "::warning::the card export hadn't finished 120 s after the shot; copying what there is"
+  fi
+  if mkdir -p "$dest" && cp "$cards/"*.png "$dest/"; then
+    ls "$dest"
   else
     echo "::warning::no exported cards to copy from $BUNDLE_ID"
   fi
@@ -211,6 +242,8 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     compass) shoot "$shot" ;;
     # Before compass-*, which would read compass-type-a's suffix as a sky.
     *-type-*) shoot "$shot" -screen "${shot%-type-*}" -type "${shot##*-type-}" ;;
+    # Before *-code, which would open -screen cards.
+    cards-code) clear_cards; shoot "$shot" -export-cards -art code; copy_cards "$OUT/cards-code" ;;
     # Before compass-*, as above.
     *-code) shoot "$shot" -screen "${shot%-code}" -art code ;;
     compass-north) shoot "$shot" -needle north ;;
@@ -229,7 +262,7 @@ for shot in ${SHOT_NAMES[@]+"${SHOT_NAMES[@]}"}; do
     switches-north) shoot "$shot" -screen switches -needle north -passage road ;;
     award-day) shoot "$shot" -screen award -sky day ;;
     keepsake-post) shoot "$shot" -screen keepsake -format post ;;
-    cards) shoot "$shot" -export-cards; copy_cards ;;
+    cards) clear_cards; shoot "$shot" -export-cards; copy_cards "$OUT/cards" ;;
     harbour-compass) shoot "$shot" -harbour demo ;;
     harbour-arrival) shoot "$shot" -screen arrival -harbour demo ;;
     harbour-sheet) shoot "$shot" -screen harbour -harbour demo ;;

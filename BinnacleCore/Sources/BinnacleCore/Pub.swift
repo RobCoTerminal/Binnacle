@@ -4,6 +4,13 @@ public struct Pub: Codable, Hashable, Identifiable, Sendable {
     public enum Source: String, Codable, Sendable {
         case appleMaps
         case googlePlaces
+
+        /// Where a pub came from, by its ID as `Pub.id` and `LogEntry.pubID`
+        /// keep it: Google's place IDs carry the "google:" prefix
+        /// (`GooglePlaces.swift`); everything else is Apple's.
+        public init(pubID: String) {
+            self = pubID.hasPrefix("google:") ? .googlePlaces : .appleMaps
+        }
     }
 
     public var id: String

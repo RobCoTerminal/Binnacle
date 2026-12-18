@@ -9,16 +9,23 @@ import BinnacleCore
 /// roundel with an anchor would be a Royal Navy ship's badge without its
 /// crown, so there's no rope, and no crown, crossed anchors, chevrons, lace or
 /// stars either: it copies no real badge, rate or rank. Studs are drawn from
-/// 44 pt up; the header's 38 pt pill shows the anchor and the rim.
+/// `studsFrom` up: 44 pt in the app, so the header's 38 pt pill shows the
+/// anchor and the rim alone; a card passes `CardMetrics.studsFrom` (40), so
+/// the post's paper, whose insignia is about 43.6 pt, keeps them.
 struct RankInsignia: View, Equatable {
     let tier: Int
     var size: CGFloat = 56
     var light: PinLight = .studio
+    /// Over the wool or the paper, as a fraction of its width; a card passes its own lift.
+    var height: Double = Relief.Pin.pin
+    /// The least size that shows the studs. 44 pt is Claude's default for the
+    /// app, the owner's to change.
+    var studsFrom: CGFloat = 44
 
     @Environment(\.colorSchemeContrast) private var contrast
 
     nonisolated static func == (a: RankInsignia, b: RankInsignia) -> Bool {
-        a.tier == b.tier && a.size == b.size && a.light == b.light
+        a.tier == b.tier && a.size == b.size && a.light == b.light && a.height == b.height && a.studsFrom == b.studsFrom
     }
 
     var body: some View {
@@ -28,8 +35,8 @@ struct RankInsignia: View, Equatable {
                 // The generated base, and the studs, a readout that changes, struck over it in its
                 // gilt, their highlights in the light the base is lit by.
                 ZStack {
-                    ArtPiece(entry: art, size: size, light: light, height: Relief.Pin.pin)
-                    if size >= 44 {
+                    ArtPiece(entry: art, size: size, light: light, height: height)
+                    if size >= studsFrom {
                         Canvas { context, canvas in
                             Self.studs(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light.inPaintedFrame,
                                        stops: Self.generatedGilt, context: context)
@@ -40,9 +47,10 @@ struct RankInsignia: View, Equatable {
                 }
             } else {
                 ZStack {
-                    DropShadow(shape: AnyShape(Circle()), size: size, height: Relief.Pin.pin, light: light)
+                    DropShadow(shape: AnyShape(Circle()), size: size, height: height, light: light)
                     Canvas { context, canvas in
-                        Self.strike(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light, context: context, increaseContrast: increased)
+                        Self.strike(tier: tier, in: CGRect(origin: .zero, size: canvas), light: light, context: context,
+                                    increaseContrast: increased, studsFrom: studsFrom)
                     }
                     .colorMultiply(light.tint)
                 }
@@ -60,7 +68,8 @@ struct RankInsignia: View, Equatable {
     static let codeGilt = [Color(hex: 0xFBF0CC), Palette.brass, Palette.brassDark]
     static let generatedGilt = [Color(hex: 0xE0D8B0), Color(hex: 0xA08158), Color(hex: 0x55442D)]
 
-    static func strike(tier: Int, in rect: CGRect, light: PinLight, context: GraphicsContext, increaseContrast: Bool) {
+    static func strike(tier: Int, in rect: CGRect, light: PinLight, context: GraphicsContext, increaseContrast: Bool,
+                       studsFrom: CGFloat = 44) {
         let s = rect.width
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let t = light.toward
@@ -112,7 +121,7 @@ struct RankInsignia: View, Equatable {
         Strike.relief(Emblem.anchor.path(in: box), box: box, unit: s, metal: .gilt, light: light, context: context,
                       outline: increaseContrast ? 0.012 * s : nil)
 
-        guard s >= 44 else { return }
+        guard s >= studsFrom else { return }
         studs(tier: tier, in: rect, light: light, stops: codeGilt, context: context)
     }
 

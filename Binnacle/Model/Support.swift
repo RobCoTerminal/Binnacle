@@ -139,8 +139,9 @@ enum Preferences {
 /// - `-art code`: every keepsake code-drawn, as before the generated set (`KeepsakeArt`), for shots of
 ///   the code-drawn set beside the same screen with it (`scripts/screenshots.sh`'s `<screen>-code`, run
 ///   by hand).
-/// - `-export-cards`: writes the demo's share cards and a Rendezvous card as PNGs to
-///   `Library/Caches/Cards/`.
+/// - `-export-cards`: empties `Library/Caches/Cards/` and writes every share card there as a PNG, the
+///   demo's and CI's fit cards and the compass probe pair, then `export-done` (`ShareCards.exportForCI`
+///   lists them; `scripts/screenshots.sh`'s `cards` and `cards-code` copy them out).
 /// - `-tour`: knocks the glass, changes pub, opens the board and throws the needle on a timetable, for
 ///   the CI video.
 /// Used for previews, CI screenshots and App Review.

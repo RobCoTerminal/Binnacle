@@ -19,7 +19,11 @@ struct CompassView: View {
     var isOnCourse: Bool = false
     /// 0 is new brass, 1 is a compass that has seen a lot of harbours.
     var patina: Double
-    var serial: Int
+    /// Engraved on the bezel after BINNACLE, and the seed of the brass's
+    /// weathering. Nil for a compass that mustn't say whose it is (the
+    /// Rendezvous card): BINNACLE alone, with a small engraved star where the
+    /// number was, and the weathering seeded as serial 0.
+    var serial: Int?
     /// false for ImageRenderer (share cards): no Metal shader effects.
     var usesShaders: Bool = true
 
@@ -68,8 +72,9 @@ struct CompassView: View {
                 instrumentShadow(d: d)
 
                 if usesShaders {
-                    BrassBezel(serial: serial, lit: lit, glass: glass, pixel: 1 / max(displayScale, 1), inked: highContrast || wallsFade)
+                    BrassBezel(serial: serial ?? 0, lit: lit, glass: glass, pixel: 1 / max(displayScale, 1), inked: highContrast || wallsFade)
                         .frame(width: d, height: d)
+                        .environment(\.bezelNumbered, serial != nil)
                 } else {
                     CompassBezel(
                         patina: patina,
@@ -213,7 +218,7 @@ struct CompassView: View {
     /// The pose packed for the brass shaders. One device pixel in glass radii
     /// sets their filter widths.
     private func brassLight(glass: CGFloat) -> [Float] {
-        pose.brassLight(patina: patina, serial: serial, pixel: Double(brassPixel(glass: glass))).map { Float($0) }
+        pose.brassLight(patina: patina, serial: serial ?? 0, pixel: Double(brassPixel(glass: glass))).map { Float($0) }
     }
 
     /// With shaders: the card with the brass pointer and crown, which rock
@@ -571,7 +576,8 @@ struct LiveCompass: View {
 /// fixed to the metal and aren't redrawn for a new light.
 struct CompassBezel: View {
     var patina: Double
-    var serial: Int
+    /// Nil: BINNACLE alone on the bezel (`CompassView.serial`).
+    var serial: Int?
     /// The bow-tie's axis, degrees clockwise from three o'clock, and how sharp it is (0…1).
     var sheenAngle: Double
     var sheenContrast: Double
@@ -603,8 +609,9 @@ struct CompassBezel: View {
                     .rotationEffect(.degrees(lightAngle))
                     .opacity((1 - 0.5 * facing) * lean)
                 LatheRings()
-                BezelEngraving(radius: r * 0.93, fontSize: max(5, r * 0.05), serial: serial)
-                PatinaLayer(level: patina, seed: UInt64(max(0, serial)))
+                BezelEngraving(radius: r * 0.93, fontSize: max(5, r * 0.05), serial: serial ?? 0)
+                    .environment(\.bezelNumbered, serial != nil)
+                PatinaLayer(level: patina, seed: UInt64(max(0, serial ?? 0)))
 
                 // The outer lip faces the light; the step down into the bowl faces away from it.
                 Circle().strokeBorder(Palette.brass, lineWidth: outer)
@@ -694,11 +701,22 @@ struct BezelEngraving: View {
     var style: ArcText.Style = .engraved
 
     @Environment(\.bezelInscribed) private var inscribed
+    @Environment(\.bezelNumbered) private var numbered
 
     var body: some View {
+        let top = "BINNACLE  ·  No. " + String(format: "%04d", serial)
         ZStack {
             if inscribed {
-                ArcText(text: "BINNACLE  ·  No. " + String(format: "%04d", serial), radius: radius, fontSize: fontSize, placement: .top, style: style)
+                if numbered {
+                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style)
+                } else {
+                    // BINNACLE and the dot where they always sit, and a small
+                    // engraved star at the middle of where the number was, so
+                    // the top of the bezel stays balanced (docs/cards.md,
+                    // critique item 18). Claude's default, the owner's to change.
+                    ArcText(text: top, radius: radius, fontSize: fontSize, placement: .top, style: style, visible: 11)
+                    ArcStar(radius: radius, fontSize: fontSize, at: Double(top.count - 1) - 3.5, count: top.count, style: style)
+                }
                 ArcText(text: "TRUE BEARING TO THE NEAREST PINT", radius: radius, fontSize: fontSize, placement: .bottom, style: style)
             }
         }
@@ -706,7 +724,55 @@ struct BezelEngraving: View {
     }
 }
 
+/// A small eight-pointed star cut into the bezel's top among the letters, in
+/// the engraving's own fill and lip (`ArcText.Style`), so the shader bezel's
+/// mask and Increase Contrast's ink cut it as they cut the letters.
+struct ArcStar: View {
+    var radius: CGFloat
+    var fontSize: CGFloat
+    /// Its place, in letters along the top line of `count` letters (0 the first).
+    var at: Double
+    var count: Int
+    var style: ArcText.Style = .engraved
+
+    var body: some View {
+        let theta = ArcText.angle(of: at, count: count, radius: radius, fontSize: fontSize)
+        // About a capital's height across: Charter's caps stand 0.67 em.
+        let side = fontSize * 0.78
+        StarShape()
+            .fill(style.fill)
+            .shadow(color: style.lip, radius: 0, x: 0, y: 0.6)
+            .frame(width: side, height: side)
+            // Centred on the capitals' middle, as the letters' frames nearly are.
+            .offset(y: -fontSize * 0.02)
+            .rotationEffect(.degrees(theta))
+            .offset(x: radius * CGFloat(sin(theta * .pi / 180)), y: -radius * CGFloat(cos(theta * .pi / 180)))
+    }
+
+    /// Four long points on the compass's axes and four short ones between,
+    /// as a compass rose is drawn.
+    private struct StarShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            let c = CGPoint(x: rect.midX, y: rect.midY)
+            let long = min(rect.width, rect.height) / 2, short = long * 0.42, waist = long * 0.16
+            var path = Path()
+            for i in 0..<16 {
+                let a = Double(i) * .pi / 8 - .pi / 2
+                let r = i % 4 == 0 ? long : i % 2 == 0 ? short : waist
+                let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
+                if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+            path.closeSubpath()
+            return path
+        }
+    }
+}
+
 private struct BezelInscribedKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+private struct BezelNumberedKey: EnvironmentKey {
     static let defaultValue = true
 }
 
@@ -719,6 +785,16 @@ extension EnvironmentValues {
     var bezelInscribed: Bool {
         get { self[BezelInscribedKey.self] }
         set { self[BezelInscribedKey.self] = newValue }
+    }
+
+    /// Whether the bezel's top carries the compass's serial after BINNACLE.
+    /// Off for a compass with no serial (`CompassView.serial` nil, the
+    /// Rendezvous card), set by `CompassView` round the bezel, so every layer
+    /// that draws the words (the painted engraving, the shader bezel's mask
+    /// and its ink) leaves the number off alike.
+    var bezelNumbered: Bool {
+        get { self[BezelNumberedKey.self] }
+        set { self[BezelNumberedKey.self] = newValue }
     }
 }
 
@@ -734,6 +810,17 @@ struct ArcText: View {
         case mask
         /// Solid engraving ink, laid over the shader bezel under Increase Contrast.
         case ink
+
+        var fill: Color {
+            switch self {
+            case .engraved: Palette.brassDeep.opacity(0.82)
+            case .mask: Color.white
+            case .ink: Palette.engraving
+            }
+        }
+
+        /// The lit lip below a cut, on the painted bezel only.
+        var lip: Color { self == .engraved ? Palette.brassLight.opacity(0.7) : Color.clear }
     }
 
     var text: String
@@ -741,22 +828,25 @@ struct ArcText: View {
     var fontSize: CGFloat
     var placement: Placement
     var style: Style = .engraved
+    /// Draws only the first this many letters, each where it sits in the whole
+    /// line, so a shortened line keeps its letters' places. Nil: all of them.
+    var visible: Int? = nil
 
-    private var fill: Color {
-        switch style {
-        case .engraved: Palette.brassDeep.opacity(0.82)
-        case .mask: Color.white
-        case .ink: Palette.engraving
-        }
+    /// Where letter `index` of a line of `count` centres, degrees along the arc
+    /// from its middle (`ArcText`'s spacing).
+    static func angle(of index: Double, count: Int, radius: CGFloat, fontSize: CGFloat) -> Double {
+        let step = Double(fontSize * 0.86 / max(radius, 1)) * 180 / .pi
+        return -step * Double(max(count - 1, 0)) / 2 + step * index
     }
 
     var body: some View {
         let glyphs = Array(text)
         let step = Double(fontSize * 0.86 / max(radius, 1)) * 180 / .pi
         let span = step * Double(max(glyphs.count - 1, 0))
-        let lip = style == .engraved ? Palette.brassLight.opacity(0.7) : Color.clear
+        let lip = style.lip
+        let fill = style.fill
         ZStack {
-            ForEach(glyphs.indices, id: \.self) { i in
+            ForEach(glyphs.indices.prefix(visible ?? glyphs.count), id: \.self) { i in
                 let along = -span / 2 + step * Double(i)
                 let theta = placement == .top ? along : 180 - along
                 let turn = placement == .top ? theta : theta - 180

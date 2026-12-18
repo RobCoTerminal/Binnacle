@@ -130,81 +130,233 @@ struct PromotionPaper: View {
     }
 }
 
-/// The generated stock (`KeepsakeArt.paper`), or without it laid paper drawn
-/// in code: faint laid lines close together and chain lines across them, below
-/// noticing. On either, a cable-laid rope printed in ink between two rules,
-/// 14 pt in. Its shadow lies on the wool.
+/// The paper in the app: its stock and the cable-laid rope printed round it,
+/// 14 pt in, in the room's level of light, its shadow on the wool. Two layers,
+/// so a card's paper (`CardPaper`) can take the stock alone, without the rope,
+/// the room's level or this shadow (docs/cards.md, critique item D).
 private struct PaperSheet: View {
     var level: Color
     var light: PinLight
 
     var body: some View {
         let fall = light.shadow(height: 0.01)
-        let stock = KeepsakeArt.paper
         ZStack {
             // The generated stock, its middle band repeated as the words make the paper taller.
-            if let stock {
-                stock.resizable(capInsets: EdgeInsets(top: KeepsakeArt.paperCaps.top, leading: 0,
-                                                      bottom: KeepsakeArt.paperCaps.bottom, trailing: 0),
-                                resizingMode: .tile)
-            }
-            Canvas { context, size in
-                let rect = CGRect(origin: .zero, size: size)
-                // Flat: the room's level (`colorMultiply`) is the only light on it.
-                if stock == nil {
-                    context.fill(Path(rect), with: .color(Palette.ivory))
-                    var laid = Path(), chain = Path()
-                    var y: CGFloat = 0
-                    while y < size.height {
-                        laid.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.35))
-                        y += 1.1
-                    }
-                    var x: CGFloat = 12
-                    while x < size.width {
-                        chain.addRect(CGRect(x: x, y: 0, width: 0.6, height: size.height))
-                        x += 25
-                    }
-                    let fibre = Color(.sRGB, red: 80 / 255, green: 60 / 255, blue: 30 / 255, opacity: 1)
-                    context.fill(laid, with: .color(fibre.opacity(0.035)))
-                    context.fill(chain, with: .color(fibre.opacity(0.05)))
-                }
-
-                // The rope between its rules.
-                let outer = rect.insetBy(dx: 14, dy: 14)
-                let inner = outer.insetBy(dx: 6, dy: 6)
-                context.stroke(Path(outer), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
-                context.stroke(Path(inner), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
-                var band = Path()
-                band.addRect(outer)
-                band.addRect(inner)
-                var rope = context
-                rope.clip(to: band, style: FillStyle(eoFill: true))
-                var strands = Path()
-                var t = -outer.height
-                while t < outer.width + outer.height {
-                    strands.move(to: CGPoint(x: outer.minX + t, y: outer.minY))
-                    strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.minY + 6))
-                    strands.move(to: CGPoint(x: outer.minX + t, y: outer.maxY - 6))
-                    strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.maxY))
-                    t += 3.2
-                }
-                t = 0
-                while t < outer.height {
-                    strands.move(to: CGPoint(x: outer.minX, y: outer.minY + t))
-                    strands.addLine(to: CGPoint(x: outer.minX + 6, y: outer.minY + t + 6))
-                    strands.move(to: CGPoint(x: outer.maxX - 6, y: outer.minY + t))
-                    strands.addLine(to: CGPoint(x: outer.maxX, y: outer.minY + t + 6))
-                    t += 3.2
-                }
-                rope.stroke(strands, with: .color(Palette.ink.opacity(0.7)), lineWidth: 0.9)
-            }
+            PaperStock(fit: .tiled)
+            RopeBorder()
         }
         // One layer: `.shadow` on the stack would shadow each child, laying the rope's and rules'
         // shadow on the paper. Only the sheet casts one.
         .compositingGroup()
+        // Flat: the room's level is the only light on it.
         .colorMultiply(level)
         .shadow(color: .black.opacity(light.shadowOpacity), radius: 8, x: fall.width * PromotionPaper.width, y: fall.height * PromotionPaper.width)
         .accessibilityHidden(true)
+    }
+}
+
+/// The paper's stock: the generated sheet (`KeepsakeArt.paper`) at its own
+/// colour, or without it laid paper drawn in code: faint laid lines close
+/// together and chain lines across them, below noticing.
+struct PaperStock: View {
+    enum Fit {
+        /// The app's paper, as tall as its words: the stock's middle band repeated.
+        case tiled
+        /// A card's paper, the stock's own 3:4: the whole sheet, scaled to fill.
+        case fill
+    }
+
+    var fit: Fit
+
+    var body: some View {
+        if let stock = KeepsakeArt.paper {
+            switch fit {
+            case .tiled:
+                stock.resizable(capInsets: EdgeInsets(top: KeepsakeArt.paperCaps.top, leading: 0,
+                                                      bottom: KeepsakeArt.paperCaps.bottom, trailing: 0),
+                                resizingMode: .tile)
+            case .fill:
+                stock.resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            }
+        } else {
+            LaidPaper()
+        }
+    }
+}
+
+/// Laid paper drawn in code, for a build without the generated stock (or `-art code`).
+private struct LaidPaper: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Palette.ivory))
+            var laid = Path(), chain = Path()
+            var y: CGFloat = 0
+            while y < size.height {
+                laid.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.35))
+                y += 1.1
+            }
+            var x: CGFloat = 12
+            while x < size.width {
+                chain.addRect(CGRect(x: x, y: 0, width: 0.6, height: size.height))
+                x += 25
+            }
+            let fibre = Color(.sRGB, red: 80 / 255, green: 60 / 255, blue: 30 / 255, opacity: 1)
+            context.fill(laid, with: .color(fibre.opacity(0.035)))
+            context.fill(chain, with: .color(fibre.opacity(0.05)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The app's paper border: a cable-laid rope printed in ink between two
+/// rules, 14 pt in.
+private struct RopeBorder: View {
+    var body: some View {
+        Canvas { context, size in
+            let rect = CGRect(origin: .zero, size: size)
+            let outer = rect.insetBy(dx: 14, dy: 14)
+            let inner = outer.insetBy(dx: 6, dy: 6)
+            context.stroke(Path(outer), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
+            context.stroke(Path(inner), with: .color(Palette.ink.opacity(0.82)), lineWidth: 0.7)
+            var band = Path()
+            band.addRect(outer)
+            band.addRect(inner)
+            var rope = context
+            rope.clip(to: band, style: FillStyle(eoFill: true))
+            var strands = Path()
+            var t = -outer.height
+            while t < outer.width + outer.height {
+                strands.move(to: CGPoint(x: outer.minX + t, y: outer.minY))
+                strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.minY + 6))
+                strands.move(to: CGPoint(x: outer.minX + t, y: outer.maxY - 6))
+                strands.addLine(to: CGPoint(x: outer.minX + t - 6, y: outer.maxY))
+                t += 3.2
+            }
+            t = 0
+            while t < outer.height {
+                strands.move(to: CGPoint(x: outer.minX, y: outer.minY + t))
+                strands.addLine(to: CGPoint(x: outer.minX + 6, y: outer.minY + t + 6))
+                strands.move(to: CGPoint(x: outer.maxX - 6, y: outer.minY + t))
+                strands.addLine(to: CGPoint(x: outer.maxX, y: outer.minY + t + 6))
+                t += 3.2
+            }
+            rope.stroke(strands, with: .color(Palette.ink.opacity(0.7)), lineWidth: 0.9)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The promotion's paper on a card (`CardPlan.Paper`), laid out for the
+/// card rather than the app's paper scaled down: the stock at its approved
+/// colour (no `colorMultiply`), a neatline in place of the rope, the kind,
+/// the body, the rank at the size the plan measured, a short rule, the
+/// insignia at its head and the seal centred in its foot. No serial and no
+/// date foot: the card's sign-off carries the serial, under the paper.
+/// The ink (the neatline, the words, the rule) is multiplied into the
+/// stock, so the laid paper shows through it, and the sheet takes a gentle
+/// fall of the card's light, 1.0 at the light to 0.93 at its far corners
+/// (docs/cards.md, critique item 11). Its shadows are the design's: a
+/// contact shadow, a hairline edge and a broad fall down and to the right,
+/// the studio light's way. Every value is Claude's default, the owner's to
+/// change.
+struct CardPaper: View {
+    let plan: CardPlan
+    let tier: Int
+
+    /// The paper's words, as `CardPlan.promotion` set them.
+    private static let ink: Set<CardPlan.Role> = [.paperKind, .paperBody, .paperRank]
+
+    var body: some View {
+        if let paper = plan.paper {
+            let card = CGSize(width: plan.format.width, height: plan.format.height)
+            let w = CGFloat(paper.width), h = CGFloat(paper.height), s = CGFloat(paper.scale)
+            // The paper's centre, from the card's axis.
+            let dx = CGFloat(paper.x) + w / 2 - card.width / 2
+            let top = CGFloat(paper.y)
+            ZStack(alignment: .top) {
+                // The shadows on the ground: the broad fall, the contact, the edge.
+                Rectangle()
+                    .fill(Color(.sRGB, red: 3 / 255, green: 6 / 255, blue: 12 / 255, opacity: 0.48))
+                    .frame(width: w, height: h)
+                    .offset(x: dx + 3 * s, y: top + 6 * s)
+                    .blur(radius: 11.3 / 2 * s)
+                Rectangle()
+                    .fill(Color.black.opacity(0.40))
+                    .frame(width: w, height: h)
+                    .offset(x: dx, y: top + s / 3)
+                    .blur(radius: s / 3)
+                Rectangle()
+                    .fill(Color.black.opacity(0.25))
+                    .frame(width: w + 0.34, height: h + 0.34)
+                    .offset(x: dx, y: top - 0.17)
+                // The stock, at its own colour.
+                PaperStock(fit: .fill)
+                    .frame(width: w, height: h)
+                    .clipped()
+                    .offset(x: dx, y: top)
+                // The ink, printed into it.
+                ZStack(alignment: .top) {
+                    Canvas { context, _ in Self.neatline(paper, in: context) }
+                    ForEach(Array(plan.lines.filter { Self.ink.contains($0.role) }.enumerated()), id: \.offset) { _, line in
+                        CardText(line: line)
+                    }
+                }
+                .frame(width: card.width, height: card.height, alignment: .top)
+                .compositingGroup()
+                .blendMode(.multiply)
+                // The card's light across the sheet.
+                Canvas { context, _ in Self.light(paper, plan: plan, in: context) }
+                    .frame(width: card.width, height: card.height)
+                // The pieces on it, each casting its own shadow.
+                RankInsignia(tier: tier, size: CGFloat(paper.insignia.size * CardMetrics.pieceFill), light: .studio,
+                             height: CardLayout.height(lift: CardMetrics.lift.insignia), studsFrom: CGFloat(CardMetrics.studsFrom))
+                    .cardHero(paper.insignia)
+                WaxSeal(size: CGFloat(paper.seal.size * CardMetrics.pieceFill), light: .studio,
+                        height: CardLayout.height(lift: CardMetrics.lift.seal))
+                    .cardHero(paper.seal)
+            }
+            .frame(width: card.width, height: card.height, alignment: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The neatline, outer and inner, and the rule under the rank, in ink;
+    /// each edge on a pixel's middle at 3x, so the hairlines stay one pixel.
+    private static func neatline(_ paper: CardPlan.Paper, in context: GraphicsContext) {
+        let n = paper.neatline
+        func frame(inset: Double, width: Double, opacity: Double) {
+            let left = CardMetrics.onPixel(paper.x + inset), right = CardMetrics.onPixel(paper.x + paper.width - inset)
+            let top = CardMetrics.onPixel(paper.y + inset), bottom = CardMetrics.onPixel(paper.y + paper.height - inset)
+            let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+            context.stroke(Path(rect), with: .color(Palette.ink.opacity(opacity)), lineWidth: CGFloat(width))
+        }
+        frame(inset: n.outer, width: n.outerWidth, opacity: 0.85)
+        frame(inset: n.inner, width: n.innerWidth, opacity: 0.72)
+        let rule = paper.rule
+        let axis = paper.x + paper.width / 2
+        var path = Path()
+        path.move(to: CGPoint(x: axis - rule.width / 2, y: rule.y))
+        path.addLine(to: CGPoint(x: axis + rule.width / 2, y: rule.y))
+        context.stroke(path, with: .color(Palette.ink.opacity(0.5)), lineWidth: 0.5)
+    }
+
+    /// The card's light over the sheet: 1.0 at the light (the pool's centre,
+    /// leaning toward the key as on the ground) to 0.93 at the sheet's
+    /// farthest corner. Drawn as black from clear to 7% over the opaque sheet,
+    /// which is that multiply exactly, with no blend mode to depend on.
+    private static func light(_ paper: CardPlan.Paper, plan: CardPlan, in context: GraphicsContext) {
+        let k = CardMetrics(plan.format)
+        let lean = PinLight.studio.toward
+        let centre = CGPoint(x: k.axis + Double(lean.dx) * k.poolLean, y: plan.lightY + Double(lean.dy) * k.poolLean)
+        let rect = CGRect(x: paper.x, y: paper.y, width: paper.width, height: paper.height)
+        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                       CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY)]
+        let reach = corners.map { hypot($0.x - centre.x, $0.y - centre.y) }.max() ?? 1
+        let fall = Gradient(colors: [Color.black.opacity(0), Color.black.opacity(0.07)])
+        context.fill(Path(rect), with: .radialGradient(fall, center: centre, startRadius: 0, endRadius: reach))
     }
 }
 

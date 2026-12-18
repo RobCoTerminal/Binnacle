@@ -225,7 +225,17 @@ struct PinView: View, Equatable {
         }
     }
 
-    /// The code-drawn pin: Scapa Flow's, and the fallback for the rest.
+    /// The code-drawn pin: Scapa Flow's, and the fallback for the rest. Under
+    /// the studio light the cards' grain lies over it, inside its outline, so
+    /// its flat gradients and smooth enamel read as a struck, cast surface
+    /// beside the generated pieces' (docs/cards.md, critique item 7). The
+    /// studio light is the cards', and also a pin's in the app wherever
+    /// `RoomLit` finds no instrument driver (previews, and any screen not
+    /// given one), so the grain shows there too. The grain is masked to the
+    /// pin's outline first and blended last: a blend mode inside the mask
+    /// may be drawn in a layer of its own, isolated from the pin, and the
+    /// overlay would then lay a flat grey veil over it instead of graining
+    /// it. Claude's default, the owner's to change.
     private var struck: some View {
         let style = badge.pin
         let increased = contrast == .increased
@@ -235,10 +245,21 @@ struct PinView: View, Equatable {
                 Strike.pin(style, in: CGRect(origin: .zero, size: canvas), light: light, context: context, increaseContrast: increased)
             }
             .colorMultiply(light.tint)
+            .overlay {
+                if light == .studio {
+                    CardGrain()
+                        .mask { style.shape }
+                        .opacity(Self.studioGrain)
+                        .blendMode(.overlay)
+                }
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
+
+    /// The grain's opacity over a code-drawn pin under the studio light.
+    static let studioGrain = 0.35
 }
 
 /// The seal on sealed orders, which are opened when they're earned: the
@@ -248,13 +269,15 @@ struct PinView: View, Equatable {
 struct WaxSeal: View {
     var size: CGFloat = 64
     var light: PinLight = .studio
+    /// Over the paper, as a fraction of its width; a card passes its own lift.
+    var height: Double = Relief.Pin.seal
 
     var body: some View {
         if let art = KeepsakeArt.entry(.seal) {
-            ArtPiece(entry: art, size: size, light: light, height: Relief.Pin.seal)
+            ArtPiece(entry: art, size: size, light: light, height: height)
         } else {
             ZStack {
-                DropShadow(shape: AnyShape(WaxSealShape()), size: size, height: Relief.Pin.seal, light: light)
+                DropShadow(shape: AnyShape(WaxSealShape()), size: size, height: height, light: light)
                 Canvas { context, canvas in
                     Strike.seal(in: CGRect(origin: .zero, size: canvas), light: light, context: context)
                 }
@@ -319,6 +342,7 @@ struct PinReverse: View {
 
 /// A keepsake's shadow on the wool: its outline in black, offset by the
 /// light's shadow at `height` × its width and blurred by the light's softness.
+/// Under the studio light, the ambient shadow below it too (`PinLight.ambient`).
 struct DropShadow: View {
     let shape: AnyShape
     var size: CGFloat
@@ -327,10 +351,41 @@ struct DropShadow: View {
 
     var body: some View {
         let fall = light.shadow(height: height)
-        shape
-            .fill(Color.black.opacity(light.shadowOpacity))
-            .offset(x: fall.width * size, y: fall.height * size)
-            .blur(radius: (0.02 + 0.03 * light.softness) * size)
+        ZStack {
+            if let ambient = light.ambient(height: height, frame: size / KeepsakeArt.fill) {
+                shape
+                    .fill(Color.black.opacity(ambient.opacity))
+                    .offset(ambient.offset)
+                    .blur(radius: ambient.blur)
+            }
+            shape
+                .fill(Color.black.opacity(light.shadowOpacity))
+                .offset(x: fall.width * size, y: fall.height * size)
+                .blur(radius: (0.02 + 0.03 * light.softness) * size)
+        }
+    }
+}
+
+extension PinLight {
+    /// Under the studio light (the cards' light), a broad, faint second shadow
+    /// below the key's, as a lit studio throws: the design's ambient pass,
+    /// offset 0.067 of the piece's frame (the design's 0.03, 0.06), blurred
+    /// 0.035 of it, at 0.45 of the key's darkness, each × the piece's lift
+    /// (`height` over a pin's, `Relief.Pin.pin`), and falling the key's way
+    /// so one light casts both (docs/cards.md, critique item 4). The
+    /// design's CSS blur of 0.07 is taken as twice SwiftUI's radius, a
+    /// Gaussian's standard deviation: unverified until CI's cards show it.
+    /// Nil under any room light, and for a piece lying flat (`height` 0, the
+    /// probe's identity check): nothing changes in the app. Claude's default,
+    /// the owner's to change.
+    func ambient(height: Double, frame: CGFloat) -> (offset: CGSize, blur: CGFloat, opacity: Double)? {
+        guard self == .studio, height > 0 else { return nil }
+        let fall = shadow(height: height)
+        let length = (fall.width * fall.width + fall.height * fall.height).squareRoot()
+        guard length > 0 else { return nil }
+        let lift = height / Relief.Pin.pin
+        let reach = 0.067 * frame * lift
+        return (CGSize(width: fall.width / length * reach, height: fall.height / length * reach), 0.035 * frame * lift, 0.45 * shadowOpacity)
     }
 }
 
@@ -338,13 +393,31 @@ struct DropShadow: View {
 
 /// The drawing behind every struck keepsake, in a `Canvas`.
 enum Strike {
+    /// The code-drawn gilt: the body, the bevel, the cloison, the star's rays, the reverse's
+    /// letters and (`Metal.gilt`) the relief. Graded on 18 December 2026, stage 2 of the generated
+    /// art, onto the generated set's gilt, which it sits beside (Scapa Flow, the pin's back in the
+    /// reveal, every piece drawn in code as the fallback): one factor per channel in linear light,
+    /// (0.774, 0.717, 0.782), on every light colour it had, fitted so Scapa Flow's median gilt in CI
+    /// run 50196529024's specimens shot lands on the set's (L*a*b* 61.2/2.5/30.1, predicted to go
+    /// to about 54.9/5.3/26.4, the set's 55.0/4.8/25.2). The dark ends (brassDeep) are kept. Claude's
+    /// default, the owner's to change; design/art/README.md ("Into the app") has the fit.
+    enum Gilt {
+        /// The body, lit end to far end (`Strike.gilt`); were #E2C98F, #C6A468, #9F7A46.
+        static let body = [Color(hex: 0xCAAD80), Color(hex: 0xB18D5D), Color(hex: 0x8D683E)]
+        /// The bevel's polish and the star's rays' middle; was `Palette.brass` (#B89458).
+        static let polish: UInt32 = 0xA47F4E
+        /// The bevel's and the cloison's lit edge and the rays' brightest; was `Palette.brassLight` (#EAD59D).
+        static let shine: UInt32 = 0xD1B88C
+    }
+
     /// The relief's colours for each finish.
     struct Metal {
         var face: [Color]
         var lit: Color
         var dark: Color
 
-        static let gilt = Metal(face: [Color(hex: 0xDEC58C), Color(hex: 0x9F7E49)], lit: Color(hex: 0xF4E4B4), dark: Palette.brassDeep)
+        /// Graded with `Gilt`: the face was #DEC58C to #9F7E49, the lit walls #F4E4B4.
+        static let gilt = Metal(face: [Color(hex: 0xC6AA7D), Color(hex: 0x8D6C41)], lit: Color(hex: 0xDAC5A1), dark: Palette.brassDeep)
         static let oxidised = Metal(face: [Color(hex: 0x4F391E), Color(hex: 0x2C2216)], lit: Palette.brass, dark: Color(hex: 0x0E0C0A))
     }
 
@@ -387,7 +460,7 @@ enum Strike {
                 var line = context
                 line.clip(to: field)
                 line.stroke(cloison.offsetBy(dx: -t.dx * n, dy: -t.dy * n), with: .color(.black.opacity(0.45)), lineWidth: w)
-                line.stroke(cloison.offsetBy(dx: t.dx * n, dy: t.dy * n), with: .color(Palette.brassLight.opacity(0.85)), lineWidth: w)
+                line.stroke(cloison.offsetBy(dx: t.dx * n, dy: t.dy * n), with: .color(Color(hex: Gilt.shine).opacity(0.85)), lineWidth: w)
                 gloss(field, in: enamel, light: light, context: context)
             }
         }
@@ -406,9 +479,9 @@ enum Strike {
         let (start, end) = along(light, rect)
         context.fill(path, with: .linearGradient(
             Gradient(stops: [
-                .init(color: Color(hex: 0xE2C98F), location: 0),
-                .init(color: Color(hex: 0xC6A468), location: 0.45),
-                .init(color: Color(hex: 0x9F7A46), location: 1),
+                .init(color: Gilt.body[0], location: 0),
+                .init(color: Gilt.body[1], location: 0.45),
+                .init(color: Gilt.body[2], location: 1),
             ]),
             startPoint: start, endPoint: end))
     }
@@ -417,10 +490,10 @@ enum Strike {
     static func bevel(_ path: Path, in rect: CGRect, width: CGFloat, light: PinLight, context: GraphicsContext) {
         var edge = context
         edge.clip(to: path)
-        edge.stroke(path, with: .color(Palette.brass), lineWidth: 2 * width)
+        edge.stroke(path, with: .color(Color(hex: Gilt.polish)), lineWidth: 2 * width)
         let (start, end) = along(light, rect)
         edge.opacity = light.contrast
-        edge.stroke(path, with: .linearGradient(Gradient(colors: [Palette.brassLight, Palette.brassDeep]), startPoint: start, endPoint: end), lineWidth: 2 * width)
+        edge.stroke(path, with: .linearGradient(Gradient(colors: [Color(hex: Gilt.shine), Palette.brassDeep]), startPoint: start, endPoint: end), lineWidth: 2 * width)
     }
 
     /// A recess `depth` × `unit` deep: the wall on the light's side shades the
@@ -517,7 +590,7 @@ enum Strike {
                 let normal = Vector3(nx * sin(tilt), -ny * sin(tilt), cos(tilt))
                 let lit = max(0, normal.x * light.light.x + normal.y * light.light.y + normal.z * light.light.z)
                 let b = min(1, 0.18 + 0.95 * lit * (0.55 + 0.45 * light.keyIntensity))
-                let colour = b > 0.55 ? blend(0xB89458, 0xEAD59D, (b - 0.55) / 0.45) : blend(0x3D2B16, 0xB89458, b / 0.55)
+                let colour = b > 0.55 ? blend(Gilt.polish, Gilt.shine, (b - 0.55) / 0.45) : blend(0x3D2B16, Gilt.polish, b / 0.55)
                 var facet = Path()
                 facet.move(to: c)
                 facet.addLine(to: tip)
@@ -575,8 +648,8 @@ enum Strike {
             c.rotate(by: .radians(top ? angle : angle - .pi))
             // Raised letters: dark away from the light, a lit edge toward it.
             c.draw(Text(letter).font(font).foregroundStyle(Palette.brassDeep.opacity(0.7)), at: CGPoint(x: -t.dx * 0.6, y: -t.dy * 0.6))
-            c.draw(Text(letter).font(font).foregroundStyle(Color(hex: 0xF4E4B4)), at: CGPoint(x: t.dx * 0.35, y: t.dy * 0.35))
-            c.draw(Text(letter).font(font).foregroundStyle(Color(hex: 0xC6A468)), at: .zero)
+            c.draw(Text(letter).font(font).foregroundStyle(Metal.gilt.lit), at: CGPoint(x: t.dx * 0.35, y: t.dy * 0.35))
+            c.draw(Text(letter).font(font).foregroundStyle(Gilt.body[1]), at: .zero)
         }
     }
 

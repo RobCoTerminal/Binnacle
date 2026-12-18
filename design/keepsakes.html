@@ -169,6 +169,11 @@ function lightGradient(g, size, L, a, b) {
   const gr = g.createLinearGradient(size / 2 + t.x * size / 2, size / 2 + t.y * size / 2, size / 2 - t.x * size / 2, size / 2 - t.y * size / 2);
   gr.addColorStop(0, a); gr.addColorStop(1, b); return gr;
 }
+// The code-drawn gilt, graded on 18 December 2026 onto the generated set's (stage 2 of the generated
+// art): one factor per channel in linear light, (0.774, 0.717, 0.782), on every light colour it had;
+// the dark ends kept. As Strike.Gilt and Strike.Metal.gilt in Binnacle/Design/Pins.swift; Claude's
+// default, the owner's to change (design/art/README.md, "Into the app").
+const GILT = { body: ['#CAAD80', '#B18D5D', '#8D683E'], polish: '#A47F4E', shine: '#D1B88C', face: ['#C6AA7D', '#8D6C41'], lit: '#DAC5A1' };
 // Struck relief standing `height` (in units of the box) proud of what's under it.
 // finish 'gilt' (polished brass) or 'oxidised' (darkened, for pale enamels).
 // recessed: true for an impression (the seal), which lights the far wall.
@@ -180,7 +185,7 @@ function drawRelief(ctx, key, cx, cy, box, L, opt) {
   const rimPx = Math.max(1.2, px * 0.012);
   const x0 = cx - box / 2, y0 = cy - box / 2;
   const colors = finish === 'gilt'
-    ? { lit: '#F4E4B4', body: [mix(P.brassLight, P.brass, 0.25), mix(P.brass, P.brassDark, 0.35)], dark: P.brassDeep }
+    ? { lit: GILT.lit, body: GILT.face, dark: P.brassDeep }
     : finish === 'oxidised'
       ? { lit: P.brass, body: [mix(P.brassDeep, P.brassDark, 0.35), mix(P.brassDeep, P.ink, 0.5)], dark: '#0E0C0A' }
       : opt.colors;
@@ -250,17 +255,19 @@ function giltBody(ctx, path, x, y, s, L) {
   const t = towardLight(L);
   const cx = x + s / 2, cy = y + s / 2;
   const g = ctx.createLinearGradient(cx + t.x * s / 2, cy + t.y * s / 2, cx - t.x * s / 2, cy - t.y * s / 2);
-  g.addColorStop(0, '#E2C98F'); g.addColorStop(0.45, '#C6A468'); g.addColorStop(1, '#9A7A46');
+  g.addColorStop(0, GILT.body[0]); g.addColorStop(0.45, GILT.body[1]); g.addColorStop(1, GILT.body[2]);
   ctx.fillStyle = g; ctx.fill(path);
 }
-function edgeStroke(ctx, path, x, y, s, L, width) {
+// metal: the polish and its shine; P.brass and P.brassLight for a plate, GILT for a keepsake's bevel.
+function edgeStroke(ctx, path, x, y, s, L, width, metal) {
   const t = towardLight(L), contrast = smoothstep(0.05, 0.45, t.len);
   const cx = x + s / 2, cy = y + s / 2;
+  const polish = metal ? metal.polish : P.brass, shine = metal ? metal.shine : P.brassLight;
   ctx.save(); ctx.clip(path);
   ctx.lineWidth = width * 2;
-  ctx.strokeStyle = P.brass; ctx.stroke(path);
+  ctx.strokeStyle = polish; ctx.stroke(path);
   const g = ctx.createLinearGradient(cx + t.x * s / 2, cy + t.y * s / 2, cx - t.x * s / 2, cy - t.y * s / 2);
-  g.addColorStop(0, P.brassLight); g.addColorStop(0.5, P.brass); g.addColorStop(1, P.brassDeep);
+  g.addColorStop(0, shine); g.addColorStop(0.5, polish); g.addColorStop(1, P.brassDeep);
   ctx.globalAlpha = contrast; ctx.strokeStyle = g; ctx.stroke(path);
   ctx.restore();
 }
@@ -321,7 +328,7 @@ function starFacets(ctx, cx, cy, r, L) {
       const lit = Math.max(0, n[0] * L.x + n[1] * L.y + n[2] * L.z);
       const b = Math.min(1, 0.18 + 0.95 * lit * (0.55 + 0.45 * L.intensity));
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(...tip); ctx.lineTo(...nb); ctx.closePath();
-      ctx.fillStyle = b > 0.55 ? mix(P.brass, P.brassLight, (b - 0.55) / 0.45) : mix(P.brassDeep, P.brass, b / 0.55);
+      ctx.fillStyle = b > 0.55 ? mix(GILT.polish, GILT.shine, (b - 0.55) / 0.45) : mix(P.brassDeep, GILT.polish, b / 0.55);
       ctx.fill();
     }
   }
@@ -340,7 +347,7 @@ function drawPin(ctx, key, cx, cy, s, L, opt) {
     const ring = pathCircle(cx - mr, cy - mr, 2 * mr);
     dropShadow(ctx, ring, s, L, 0.012);
     giltBody(ctx, ring, cx - mr, cy - mr, 2 * mr, L);
-    edgeStroke(ctx, ring, cx - mr, cy - mr, 2 * mr, L, s * 0.022);
+    edgeStroke(ctx, ring, cx - mr, cy - mr, 2 * mr, L, s * 0.022, GILT);
     const er = mr * 0.84;
     const field = pathCircle(cx - er, cy - er, 2 * er);
     ctx.fillStyle = st.enamel; ctx.fill(field);
@@ -348,7 +355,7 @@ function drawPin(ctx, key, cx, cy, s, L, opt) {
     enamelGloss(ctx, field, cx, cy, 2 * er, L);
   } else {
     giltBody(ctx, outer, x, y, s, L);
-    edgeStroke(ctx, outer, x, y, s, L, s * 0.03);
+    edgeStroke(ctx, outer, x, y, s, L, s * 0.03, GILT);
     const inset = s * 0.085;
     const field = formPath(st.form, x + inset, y + inset, s - 2 * inset);
     ctx.fillStyle = st.enamel; ctx.fill(field);
@@ -360,7 +367,7 @@ function drawPin(ctx, key, cx, cy, s, L, opt) {
     ctx.save(); ctx.clip(field);
     ctx.lineWidth = Math.max(0.5, s * 0.011);
     ctx.translate(-t.x * s * 0.003, -t.y * s * 0.003); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke(cl);
-    ctx.translate(t.x * s * 0.006, t.y * s * 0.006); ctx.strokeStyle = rgba(P.brassLight, 0.85); ctx.stroke(cl);
+    ctx.translate(t.x * s * 0.006, t.y * s * 0.006); ctx.strokeStyle = rgba(GILT.shine, 0.85); ctx.stroke(cl);
     ctx.restore();
     enamelGloss(ctx, field, cx, cy, s - 2 * inset, L);
   }
@@ -411,7 +418,7 @@ function drawInsignia(ctx, tier, cx, cy, s, L) {
   const outer = pathCircle(x, y, s);
   dropShadow(ctx, outer, s, L, 0.04);
   giltBody(ctx, outer, x, y, s, L);
-  edgeStroke(ctx, outer, x, y, s, L, s * 0.025);
+  edgeStroke(ctx, outer, x, y, s, L, s * 0.025, GILT);
   const officer = tier >= 7;
   if (officer) {
     // the compass card's degree marks, cut into the gilt rim: a rule, and a
@@ -568,33 +575,57 @@ function wrap(ctx, str, x, y, maxW, f, color, lineH, align) {
   return lines.length * lineH;
 }
 
-// ---------------------------------------------------------------- frames
-// A chart's border: a double neat line with the graduated scale between,
-// alternate divisions filled, with nothing written on it.
-function chartBorder(ctx, x, y, w, h, opt) {
-  opt = opt || {};
-  const band = opt.band || 4.5, step = opt.step || 12, col = opt.color || P.brass;
-  ctx.save();
-  ctx.strokeStyle = rgba(col, 0.75); ctx.lineWidth = 0.8;
-  ctx.strokeRect(x, y, w, h);
-  ctx.strokeRect(x + band, y + band, w - 2 * band, h - 2 * band);
-  ctx.fillStyle = rgba(col, 0.32);
-  const edge = (len, f) => { const n = Math.round(len / step); const st = len / n; for (let i = 0; i < n; i += 2) f(i * st, st); };
-  edge(w - 2 * band, (o, st) => { ctx.fillRect(x + band + o, y, st, band); ctx.fillRect(x + band + o, y + h - band, st, band); });
-  edge(h - 2 * band, (o, st) => { ctx.fillRect(x, y + band + o, band, st); ctx.fillRect(x + w - band, y + band + o, band, st); });
-  // corner squares
-  ctx.fillStyle = rgba(col, 0.6);
-  for (const [cx, cy] of [[x, y], [x + w - band, y], [x, y + h - band], [x + w - band, y + h - band]]) ctx.fillRect(cx, cy, band, band);
-  // a hairline inside
-  ctx.strokeStyle = rgba(col, 0.35); ctx.lineWidth = 0.5;
-  ctx.strokeRect(x + band + 3, y + band + 3, w - 2 * band - 6, h - 2 * band - 6);
+// ---------------------------------------------------------------- the share cards' sheet
+// The cards as built on 18 December 2026 (the core's CardMetrics and CardPlan, drawn by
+// Binnacle/Screens/CardSheet.swift; docs/cards.md has the design): no frame; a title rule and
+// an imprint rule broken round their caps; a lit ground; one caps style (12 pt, 0.18 em);
+// one title size (40 pt). The app measures every line in the faces it draws and lays the
+// words from the sign-off up; this sketch does the same with its stand-in fonts, so its
+// spacing is near the app's, not equal to it, and it has no grain and no Google credit.
+// CI's cards/ are the reference. Every value is Claude's default, the owner's to change.
+const CARD = {
+  story: { W: 360, H: 640, head: 104, foot: 524, lubber: 113, heroTop: 125, heroGap: 16, flowGap: 22,
+           frameMax: 228, italic: 20, italicLead: 25, italicDrop: 28 },
+  post: { W: 360, H: 450, head: 59, foot: 399, lubber: 68, heroTop: 80, heroGap: 14, flowGap: 20,
+          frameMax: 200, italic: 18, italicLead: 22, italicDrop: 27 },
+};
+const CAPS = 12, CAPS_TRACK = 0.18 * 12, CAP_HEIGHT = 0.683;
+// The ground: a pool of light over the hero, leaning toward the key, in a field that falls to
+// navyDeep at the corners.
+function cardGround(ctx, W, H, ly, L) {
+  ctx.fillStyle = P.navyDeep; ctx.fillRect(0, 0, W, H);
+  const ellipse = (cx, cy, rx, ry, stops) => {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    stops.forEach(([t, c]) => g.addColorStop(Math.min(1, t), c));
+    ctx.fillStyle = g; ctx.fillRect(-cx - 1, (-cy - 1) * rx / ry, W + 2, (H + 2) * rx / ry); ctx.restore();
+  };
+  ellipse(W / 2, ly, W * 0.8 * 1.12, H * 0.62 * 1.12,
+          [[0, '#1D2C43'], [0.22 / 1.12, P.navyLift], [0.6 / 1.12, P.navy], [0.86 / 1.12, '#0B1422'], [1, P.navyDeep]]);
+  const t = towardLight(L);
+  ellipse(W / 2 + t.x * 18, ly + t.y * 18, W * 0.46, H * 0.26, [[0, 'rgba(36,52,78,0.55)'], [1, 'rgba(36,52,78,0)']]);
+}
+// A caps line in the one style, with a rule through its middle from 24 to 336, broken 10 pt
+// either side of its ink.
+function ruledCaps(ctx, label, y, color, W) {
+  const w = caps(ctx, label, W / 2, y, CAPS, color, CAPS_TRACK);
+  const ry = Math.round((y - CAPS * CAP_HEIGHT / 2) * 3) / 3 + 1 / 6;
+  ctx.save(); ctx.strokeStyle = rgba(P.seaGrey, 0.45); ctx.lineWidth = 1 / 3;
+  ctx.beginPath(); ctx.moveTo(24, ry); ctx.lineTo(W / 2 - w / 2 - 10, ry); ctx.moveTo(W / 2 + w / 2 + 10, ry); ctx.lineTo(336, ry); ctx.stroke();
   ctx.restore();
 }
-function serialLine(ctx, cx, y, serial, color, size) {
-  const label = `Binnacle  ·  No. ${String(serial).padStart(4, '0')}`;
-  const w = caps(ctx, label, cx, y, size || 9, color, 2.2);
-  ctx.save(); ctx.strokeStyle = rgba(color === P.seaGrey ? P.brass : color, 0.45); ctx.lineWidth = 0.6;
-  ctx.beginPath(); ctx.moveTo(cx - w / 2 - 40, y - 3.2); ctx.lineTo(cx - w / 2 - 10, y - 3.2); ctx.moveTo(cx + w / 2 + 10, y - 3.2); ctx.lineTo(cx + w / 2 + 40, y - 3.2); ctx.stroke();
+// The printed rose ring behind a roundel, shield or lozenge: its outer circle, and for shields
+// and lozenges an inner circle and the 5° ticks too (a roundel's rim would make it a dial).
+function roseRing(ctx, cx, cy, r, roundel) {
+  ctx.save(); ctx.strokeStyle = rgba(P.seaGrey, 0.5); ctx.lineWidth = 2 / 3;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  if (!roundel) { ctx.strokeStyle = rgba(P.seaGrey, 0.3); ctx.lineWidth = 1 / 3; ctx.beginPath(); ctx.arc(cx, cy, r - 10, 0, Math.PI * 2); ctx.stroke(); }
+  for (let d = 0; d < 360; d += 5) {
+    if (roundel && d % 10) continue;
+    const len = d % 30 === 0 ? 8 : d % 10 === 0 ? 5 : 3, a = d * Math.PI / 180;
+    ctx.strokeStyle = rgba(P.seaGrey, 0.5); ctx.lineWidth = d % 30 === 0 ? 2 / 3 : 1 / 3;
+    ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r); ctx.lineTo(cx + Math.sin(a) * (r - len), cy - Math.cos(a) * (r - len)); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -678,40 +709,51 @@ function scenePins() {
   drawRack(ctx, ORDER, W / 2, y2 + 112, 40, 4, L);
 }
 
-function storyCard(ctx, x0, y0, key, L, opt) {
+// A pin's card in the built sheet, Story or Post: the header on its rule and the lubber mark,
+// the pin on its rose ring (none behind a star), the title, the citation, the pub when named,
+// and the sign-off on the imprint rule. The words are laid from the sign-off up, so the foot
+// never moves; the pin takes the room left above them, at most 228 pt (200 on a post).
+function pinCard(ctx, x0, y0, key, L, format, opt) {
   opt = opt || {};
-  const W = 360, H = 640;
+  const k = CARD[format], W = k.W, H = k.H;
   ctx.save(); ctx.translate(x0, y0);
-  wool(ctx, 0, 0, W, H, L);
-  chartBorder(ctx, 14, 14, W - 28, H - 28);
-  caps(ctx, 'Sealed orders opened', W / 2, 118, 10.5, P.brass, 2.6);
-  drawPin(ctx, key, W / 2, 254, 196, L);
-  drawRibbon(ctx, key, W / 2 - 30, 376, 60, 60 * 10 / 32, L);
-  text(ctx, TITLES[key], W / 2, 434, font('serifSemi', 36), P.ivory);
-  balanced(ctx, CITATIONS[key], W / 2, 468, 280, font('serifItalic', 18), P.mist, 23);
-  if (opt.pub) caps(ctx, 'At ' + opt.pub, W / 2, 522, 9, P.seaGrey, 1.8);
-  serialLine(ctx, W / 2, 530 + (opt.pub ? 14 : 0), 417, P.seaGrey, 9);
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  // The words, bottom up: the pub line, the citation, the title.
+  const capTop = k.foot - CAPS * CAP_HEIGHT;
+  // Balanced, as the app's CardBreak: the narrowest width with no more lines.
+  const f = font('serifItalic', k.italic), n = lines(ctx, CITATIONS[key], 280, f).length;
+  let bw = 280;
+  while (bw > 40 && lines(ctx, CITATIONS[key], bw - 2, f).length === n) bw -= 2;
+  const citation = lines(ctx, CITATIONS[key], bw, f);
+  let last = capTop - k.flowGap - (opt.pub ? 0.05 * CAPS : 0.25 * k.italic);
+  const pubY = opt.pub ? last : null;
+  if (opt.pub) last -= format === 'story' ? 22 : 20;
+  const citeY = last - (citation.length - 1) * k.italicLead;
+  const titleY = citeY - k.italicDrop;
+  const titleTop = titleY - 40 * CAP_HEIGHT;
+  // The hero in the room above, centred.
+  const zone = Math.max(0, titleTop - k.heroGap - k.heroTop);
+  const star = PINS[key].form === 'star';
+  const extent = Math.min(zone, star ? k.frameMax * 0.92 : k.frameMax * 1.125);
+  const frame = star ? extent / 0.92 : extent / 1.125, cy = k.heroTop + zone / 2;
+  cardGround(ctx, W, H, cy, L);
+  ruledCaps(ctx, opt.label || 'Sealed orders opened', k.head, P.brass, W);
+  ctx.fillStyle = P.brass; ctx.beginPath();
+  ctx.moveTo(W / 2 - 3, k.lubber); ctx.lineTo(W / 2 + 3, k.lubber); ctx.lineTo(W / 2, k.lubber + 5); ctx.closePath(); ctx.fill();
+  if (!star) roseRing(ctx, W / 2, cy, extent / 2, PINS[key].form === 'roundel');
+  drawPin(ctx, key, W / 2, cy, frame * 0.86, L);
+  text(ctx, TITLES[key], W / 2, titleY, font('serifSemi', 40), P.ivory);
+  citation.forEach((l, i) => text(ctx, l, W / 2, citeY + i * k.italicLead, f, rgba(P.ivory, 0.82)));
+  if (opt.pub) caps(ctx, 'At ' + opt.pub, W / 2, pubY, CAPS, rgba(P.ivory, 0.86), CAPS_TRACK);
+  ruledCaps(ctx, 'Binnacle  ·  No. 0417', k.foot, P.seaGrey, W);
   ctx.restore();
 }
+function storyCard(ctx, x0, y0, key, L, opt) { pinCard(ctx, x0, y0, key, L, 'story', opt); }
 function sceneStory() {
   const ctx = setup(360, 640);
   storyCard(ctx, 0, 0, 'scapaFlow', STUDIO);
 }
-
-function postCard(ctx, x0, y0, key, L, opt) {
-  opt = opt || {};
-  const W = 360, H = 450;
-  ctx.save(); ctx.translate(x0, y0);
-  wool(ctx, 0, 0, W, H, L);
-  chartBorder(ctx, 12, 12, W - 24, H - 24, { band: 4, step: 11 });
-  caps(ctx, 'Sealed orders opened', W / 2, 54, 9.5, P.brass, 2.4);
-  drawPin(ctx, key, W / 2, 152, 150, L);
-  drawRibbon(ctx, key, W / 2 - 24, 245, 48, 15, L);
-  text(ctx, TITLES[key], W / 2, 296, font('serifSemi', 31), P.ivory);
-  balanced(ctx, CITATIONS[key], W / 2, 325, 270, font('serifItalic', 16), P.mist, 20);
-  serialLine(ctx, W / 2, 398, 417, P.seaGrey, 8.5);
-  ctx.restore();
-}
+function postCard(ctx, x0, y0, key, L, opt) { pinCard(ctx, x0, y0, key, L, 'post', opt); }
 
 function sceneAward() {
   const W = 402, H = 874, L = MOON;
@@ -800,6 +842,8 @@ function sceneKeepsake() {
   const sh = shadowOf(STUDIO, 0.02);
   ctx.save(); ctx.filter = 'blur(6px)'; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(px + sh.x * 180, py + sh.y * 180, pw, ph); ctx.restore();
   ctx.save(); ctx.translate(px, py); ctx.scale(k, k); postCard(ctx, 0, 0, 'scapaFlow', STUDIO); ctx.restore();
+  // The proof's edge: the card has no frame of its own.
+  ctx.strokeStyle = rgba(P.seaGrey, 0.35); ctx.lineWidth = 0.5; ctx.strokeRect(px + 0.25, py + 0.25, pw - 0.5, ph - 0.5);
   // what goes on it
   const ry = 600;
   ctx.fillStyle = rgba(P.navyLift, 0.55); ctx.beginPath(); ctx.roundRect(24, ry, W - 48, 112, 14); ctx.fill();

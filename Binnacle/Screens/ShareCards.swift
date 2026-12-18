@@ -21,6 +21,16 @@ struct ServiceRecord {
         commissionedOn = model.logbook.commissionedOn
     }
 
+    /// Any record, for CI's fit cards (`ShareCards.exportForCI`).
+    init(rank: Rank, countries: Int, pins: [BadgeID], patina: Double, serial: Int, commissionedOn: Date) {
+        self.rank = rank
+        self.countries = countries
+        self.pins = pins
+        self.patina = patina
+        self.serial = serial
+        self.commissionedOn = commissionedOn
+    }
+
     /// Its words, from the core's rules: the commission year is its only
     /// date, and it counts countries and pins, never pubs.
     var lines: CardLines {
@@ -30,17 +40,31 @@ struct ServiceRecord {
 }
 
 /// Renders the pictures people share: Story (1080 × 1920) and Post
-/// (1080 × 1350) PNGs of a pin, a promotion's paper or the service record.
-/// Painted brass and the studio light, no shaders, a fixed text size, and
-/// every word from `CardLines`.
+/// (1080 × 1350) PNGs of a pin, a promotion's paper or the service record,
+/// as the core's `CardPlan` lays them out (Binnacle/Screens/CardSheet.swift
+/// draws it). The approved art under the studio light, the painted compass
+/// (`CardLayout.compassShaders`), a fixed text size, and every word from
+/// `CardLines`.
 @MainActor
 enum ShareCards {
-    static func render(_ keepsake: Keepsake, format: KeepsakeFormat, namePub: Bool, record: ServiceRecord) -> UIImage? {
-        let card = KeepsakeCard(keepsake: keepsake, format: format, namePub: namePub, record: record)
+    static func render(_ keepsake: Keepsake, format: KeepsakeFormat, namePub: Bool, record: ServiceRecord,
+                       compassShaders: Bool = CardLayout.compassShaders) -> UIImage? {
+        let card = KeepsakeCard(keepsake: keepsake, format: format, namePub: namePub, record: record, compassShaders: compassShaders)
+        return image(of: card)
+    }
+
+    /// A card as a PNG's pixels: 3x, opaque, in the dark scheme, at the
+    /// default text size whatever the phone's, so everyone's card is the same.
+    static func image(of card: some View) -> UIImage? {
+        let content = card
             .environment(\.colorScheme, .dark)
             // Cards are pictures: everyone's is the same whatever their text size.
             .environment(\.dynamicTypeSize, .large)
-        let renderer = ImageRenderer(content: card)
+            // The scale the file is drawn at: the compass reads it for the
+            // bezel's engraving and its sample offsets (ImageRenderer's own
+            // environment may say 1).
+            .environment(\.displayScale, KeepsakeFormat.scale)
+        let renderer = ImageRenderer(content: content)
         renderer.scale = KeepsakeFormat.scale
         // No alpha in the file.
         renderer.isOpaque = true
@@ -66,60 +90,148 @@ enum ShareCards {
         }
     }
 
+    /// The file `exportForCI` writes once every card is written, for
+    /// scripts/screenshots.sh to wait on before it copies them out.
+    static let exportDone = "export-done"
+
     /// `-export-cards`, in the demo: every card as a real file in
-    /// `Library/Caches/Cards/`, for CI to copy out and check (Scapa Flow,
-    /// code-drawn, with and without its pub; First Watch, a generated piece;
-    /// Petty Officer; the service record; a Rendezvous at the demo's nearest
-    /// pub).
+    /// `Library/Caches/Cards/`, named `{story|post}-{name}.png`, for CI to
+    /// copy out and check. The folder is emptied first, so a second launch
+    /// (`cards-code` after `cards`) leaves only its own files. The cards:
+    /// - `pin`, `pin-named`: Scapa Flow (code-drawn), without and with its
+    ///   pub (the demo's log is Apple's, so no Google credit);
+    /// - `pin-first`: First Watch, a generated piece;
+    /// - `pin-overland`: Overland, the generated lozenge, to set beside Scapa
+    ///   Flow's code-drawn one at the same size;
+    /// - `pin-fit`: Boxing the Compass (the longest citation) named at a long
+    ///   Google pub, so with the credit;
+    /// - `promotion` (the demo's Petty Officer) and `promotion-cpo` (the
+    ///   longest rank);
+    /// - `service-record`, and `record-fit`: Chief Petty Officer, 104
+    ///   countries, all 12 pins;
+    /// - `rendezvous` (the demo's nearest pub), `rendezvous-fit` (a
+    ///   40-character Google pub), `rendezvous-apple` (no credit) and
+    ///   `rendezvous-numbered` (a street with a number, "11 Commercial Quay",
+    ///   for Charter's figures in the address line);
+    /// - and on Story only, the compass probe: the service record with the
+    ///   compass's shaders on (`compass-shaders`) and off (`compass-painted`),
+    ///   to settle `CardLayout.compassShaders`.
+    /// Then `export-done`.
     static func exportForCI(model: AppModel) {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let pin = model.earned[.scapaFlow] ?? model.earnedInOrder.last else { return }
         let folder = caches.appendingPathComponent("Cards", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
         let record = ServiceRecord(model: model)
-        var cards: [(name: String, keepsake: Keepsake, namePub: Bool)] = [("pin", .pin(pin), false), ("pin-named", .pin(pin), true)]
-        // And First Watch, a generated piece (Scapa Flow above is code-drawn).
-        if let first = model.earnedInOrder.first, first.id != pin.id { cards.append(("pin-first", .pin(first), false)) }
-        if let promotion = model.currentPromotion { cards.append(("promotion", .promotion(promotion), false)) }
-        cards.append(("service-record", .serviceRecord, false))
-        let queue = cards
-        // And a Rendezvous at the demo's nearest pub.
-        let meet = Demo.pubs(now: Date()).first
+        let jobs = ciCards(model: model, pin: pin, record: record)
         // After the first frame, one card a turn, each image let go before the
         // next is drawn: every full-size render at once would hold up launch
         // and keep every one alive.
         Task { @MainActor in
-            for format in KeepsakeFormat.allCases {
-                for card in queue {
-                    await Task.yield()
-                    autoreleasepool {
-                        if let image = render(card.keepsake, format: format, namePub: card.namePub, record: record) {
-                            _ = write(image, to: folder, name: "\(format.rawValue)-\(card.name).png")
-                        }
-                    }
-                }
-                if let meet {
-                    await Task.yield()
-                    autoreleasepool {
-                        let rendezvous = Rendezvous(pub: meet, serial: record.serial)
-                        if let image = RendezvousSheet.render(rendezvous, format: format, serial: record.serial, patina: record.patina) {
-                            _ = write(image, to: folder, name: "\(format.rawValue)-rendezvous.png")
-                        }
+            for job in jobs {
+                await Task.yield()
+                autoreleasepool {
+                    if let image = job.render() {
+                        _ = write(image, to: folder, name: "\(job.format.rawValue)-\(job.name).png")
                     }
                 }
             }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data("\(jobs.count)\n".utf8).write(to: folder.appendingPathComponent(exportDone), options: .atomic)
         }
+    }
+
+    private struct CIJob {
+        var name: String
+        var format: KeepsakeFormat
+        var render: @MainActor () -> UIImage?
+    }
+
+    /// The cards `exportForCI` writes, in order.
+    private static func ciCards(model: AppModel, pin: EarnedBadge, record: ServiceRecord) -> [CIJob] {
+        // A long Google pub: its line takes two caps lines, and Google's credit shows.
+        let longGoogle = "The Royal Hotel and Station Bar, Brora"
+        // Chief Petty Officer: the longest rank.
+        let chief = RankLadder.ranks.first { $0.tier == 5 }
+        var keepsakes: [(name: String, keepsake: Keepsake, namePub: Bool, record: ServiceRecord)] = [
+            ("pin", .pin(pin), false, record),
+            ("pin-named", .pin(pin), true, record),
+        ]
+        if let first = model.earnedInOrder.first, first.id != pin.id {
+            keepsakes.append(("pin-first", .pin(first), false, record))
+        }
+        keepsakes.append(("pin-overland", .pin(EarnedBadge(id: .overland, date: pin.date, pubName: pin.pubName)), false, record))
+        keepsakes.append(("pin-fit", .pin(EarnedBadge(id: .boxingTheCompass, date: pin.date, pubName: longGoogle,
+                                                      pubSource: .googlePlaces)), true, record))
+        if let promotion = model.currentPromotion {
+            keepsakes.append(("promotion", .promotion(promotion), false, record))
+            if let chief {
+                let cpo = Promotion(rank: chief, date: promotion.date, pubName: promotion.pubName,
+                                    timeZoneIdentifier: promotion.timeZoneIdentifier)
+                keepsakes.append(("promotion-cpo", .promotion(cpo), false, record))
+            }
+        }
+        keepsakes.append(("service-record", .serviceRecord, false, record))
+        if let chief {
+            let full = ServiceRecord(rank: chief, countries: 104, pins: BadgeID.allCases, patina: record.patina,
+                                     serial: record.serial, commissionedOn: record.commissionedOn)
+            keepsakes.append(("record-fit", .serviceRecord, false, full))
+        }
+
+        var meets: [(name: String, pub: Pub)] = []
+        if let meet = Demo.pubs(now: Date()).first {
+            meets.append(("rendezvous", meet))
+            func pub(_ id: String, _ name: String, _ address: String, _ source: Pub.Source) -> Pub {
+                Pub(id: id, name: name, coordinate: meet.coordinate, address: address, source: source)
+            }
+            // 40 characters, with "and" for the joining word's line.
+            meets.append(("rendezvous-fit", pub("google:ci-fit", "The Commercial Hotel and Lounge Bar, Ayr",
+                                                "Sandgate, Ayr KA7 1BX", .googlePlaces)))
+            meets.append(("rendezvous-apple", pub("ci-apple", "Café de Kade", "Westerkade 2, Rotterdam", .appleMaps)))
+            meets.append(("rendezvous-numbered", pub("google:ci-numbered", "The Old Customs House",
+                                                     "11 Commercial Quay, Leith, Edinburgh EH6 6LX", .googlePlaces)))
+        }
+
+        var jobs: [CIJob] = []
+        for format in KeepsakeFormat.allCases {
+            for card in keepsakes {
+                jobs.append(CIJob(name: card.name, format: format) {
+                    render(card.keepsake, format: format, namePub: card.namePub, record: card.record)
+                })
+            }
+            for meet in meets {
+                jobs.append(CIJob(name: meet.name, format: format) {
+                    RendezvousSheet.render(Rendezvous(pub: meet.pub), format: format)
+                })
+            }
+        }
+        // The compass probe: does ImageRenderer draw the compass's Metal
+        // shaders (SwiftUI's layerEffect and colorEffect)? Turned brass and the
+        // crystal in the first file mean yes; a blank, a placeholder or the
+        // painted bezel there mean no (docs/log.md, 18 December 2026).
+        for (name, shaders) in [("compass-shaders", true), ("compass-painted", false)] {
+            jobs.append(CIJob(name: name, format: .story) {
+                render(.serviceRecord, format: .story, namePub: false, record: record, compassShaders: shaders)
+            })
+        }
+        return jobs
     }
 }
 
 // MARK: - The cards
 
-/// One card at its format's size in points, on the wool in the studio light,
-/// inside a chart's border with nothing written on it.
+/// One keepsake's card at its format's size in points, laid out by the
+/// core's `CardPlan` and drawn from the pieces in CardSheet.swift: the lit
+/// ground and its grain, the rules, the hero (the pin on its rose ring, the
+/// paper, or the compass), the words, for a Google pub Google's credit
+/// under its name, and the sign-off. No frame.
 struct KeepsakeCard: View {
     let keepsake: Keepsake
     let format: KeepsakeFormat
     var namePub = false
     let record: ServiceRecord
+    /// The compass's Metal shaders on the record (the CI probe forces each way).
+    var compassShaders = CardLayout.compassShaders
 
     var lines: CardLines {
         switch keepsake {
@@ -130,19 +242,16 @@ struct KeepsakeCard: View {
     }
 
     /// Every child's layout frame stays inside the card: words are placed by
-    /// `baseline(_:)`, and pictures by `offset` or `scaleEffect`, which move or
-    /// scale what's drawn but leave the frame at the top, no taller than the
-    /// card. A frame past the card's edge would grow the stack, and the fixed
-    /// frame below would re-centre it.
+    /// `baseline(_:)`, and pictures by `offset`, which moves what's drawn but
+    /// leaves the frame at the top, no taller than the card. A frame past the
+    /// card's edge would grow the stack, and the fixed frame below would
+    /// re-centre it.
     var body: some View {
-        let story = format == .story
         ZStack(alignment: .top) {
-            WoolBackground(fillsScreen: false)
-            ChartBorder(inset: story ? 14 : 12, band: story ? 4.5 : 4, step: story ? 12 : 11)
             switch keepsake {
-            case .pin(let badge): pin(badge, story: story)
-            case .promotion(let promotion): self.promotion(promotion, story: story)
-            case .serviceRecord: serviceRecord(story: story)
+            case .pin(let badge): pin(badge)
+            case .promotion(let promotion): self.promotion(promotion)
+            case .serviceRecord: serviceRecord
             }
         }
         .frame(width: format.width, height: format.height)
@@ -152,218 +261,66 @@ struct KeepsakeCard: View {
         .environment(\.legibilityWeight, .regular)
     }
 
-    // A pin: the caps line, the pin, its own ribbon, the title, the citation,
-    // the pub only when named, the serial.
+    /// A pin: the header and the lubber mark, the approved piece on its rose
+    /// ring (none behind a star), the title, the citation, the pub only when
+    /// named with Google's credit under it for a Google pub, and the sign-off.
     @ViewBuilder
-    private func pin(_ badge: EarnedBadge, story: Bool) -> some View {
-        let lines = self.lines
-        let k: (label: CGFloat, labelSize: CGFloat, pin: CGFloat, pinSize: CGFloat, ribbon: CGFloat, ribbonWidth: CGFloat,
-                title: CGFloat, titleSize: CGFloat, citation: CGFloat, citationSize: CGFloat, citationWidth: CGFloat, serialSize: CGFloat) =
-            story ? (118, 10.5, 254, 196, 376, 60, 434, 36, 468, 18, 280, 9)
-                  : (54, 9.5, 152, 150, 245, 48, 296, 31, 325, 16, 270, 8.5)
-        CardCaps(lines.label, size: k.labelSize, tracking: story ? 2.6 : 2.4, colour: Palette.brass)
-            .baseline(k.label)
-        PinView(badge: badge.id, size: k.pinSize, light: .studio)
-            .offset(y: k.pin - k.pinSize / 2)
-        RibbonView(badge: badge.id, width: k.ribbonWidth, light: .studio)
-            .offset(y: k.ribbon)
-        Text(lines.title)
-            .typeface(.fixed(size: k.titleSize, weight: .semibold))
-            .foregroundStyle(Palette.ivory)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(width: format.width - 60)
-            .baseline(k.title)
-        // The rest flows down from the citation, which takes two lines for most pins.
-        VStack(spacing: 0) {
-            if let body = lines.body {
-                Balanced {
-                    Text(body)
-                        .typeface(.fixed(size: k.citationSize, italic: true))
-                        .italic()
-                        .foregroundStyle(Palette.mist)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(width: k.citationWidth)
-            }
-            if let pub = lines.pubLine {
-                CardCaps(pub, size: story ? 9 : 8.5, tracking: 1.8, colour: Palette.seaGrey)
-                    .frame(width: format.width - 72)
-                    .padding(.top, story ? 19 : 14)
-            }
-            SerialLine(lines.serial, size: k.serialSize)
-                .padding(.top, lines.pubLine == nil ? (story ? 27 : 34) : (story ? 11 : 10))
+    private func pin(_ badge: EarnedBadge) -> some View {
+        let plan = CardLayout.pin(lines, badge: badge.id, format: format)
+        CardGround(format: format, lightY: plan.lightY)
+        CardLinework(plan: plan)
+        if let hero = plan.hero {
+            PinView(badge: badge.id, size: CGFloat(hero.size * CardMetrics.pieceFill), light: .studio,
+                    height: CardLayout.height(lift: CardMetrics.lift.pin))
+                .cardHero(hero)
         }
-        .offset(y: k.citation - 0.95 * k.citationSize)
+        CardWords(plan: plan)
     }
 
-    // A promotion: the paper, without its date line, under "Promoted" in a
-    // story and alone in a post.
+    /// A promotion: the paper alone, at its stock's own colour, its ink
+    /// printed into it, and the sign-off under it. No header: the paper's kind
+    /// opens the card.
     @ViewBuilder
-    private func promotion(_ promotion: Promotion, story: Bool) -> some View {
-        let scale: CGFloat = story ? 300 / PromotionPaper.width : 290 / PromotionPaper.width
-        if story {
-            CardCaps(lines.label, size: 10.5, tracking: 2.6, colour: Palette.brass)
-                .baseline(118)
-        }
-        PromotionPaper(promotion: promotion, serial: record.serial, forCard: true, light: .studio)
-            .scaleEffect(scale, anchor: .top)
-            .offset(y: story ? 134 : 36)
+    private func promotion(_ promotion: Promotion) -> some View {
+        let plan = CardLayout.promotion(lines, format: format)
+        CardGround(format: format, lightY: plan.lightY)
+        CardLinework(plan: plan)
+        CardPaper(plan: plan, tier: promotion.rank.tier)
+        CardWords(plan: plan)
     }
 
-    // The service record: the compass with its patina, the rank, how many
-    // countries and pins, and a row of pins in a story; the compass, the rank
-    // and the figures in a post. No pub tally and no ribbon rack. The
-    // commission year is its only date.
-    //
-    // The story's rhythm, ink to ink: the label's baseline at 118, 12 to the
-    // compass (130–310), 10 to the rank (320–364), 12 to the figures
-    // (376–408), then the pins halfway down to the commission line's caps
-    // (515–521), and the serial at 537, inside the safe line at 540.
+    /// The service record: the header, the compass with the user's patina and
+    /// serial, the rank, how many countries and pins, a Story's rows of every
+    /// pin earned, the sign-off and the commission year under it. No
+    /// insignia, no pub tally, no ribbon rack.
     @ViewBuilder
-    private func serviceRecord(story: Bool) -> some View {
-        let lines = self.lines
-        let k: (label: CGFloat, compass: CGFloat, compassSize: CGFloat, rank: CGFloat, figures: CGFloat, footnote: CGFloat, serial: CGFloat) =
-            story ? (118, 220, 180, 342, 370, 521, 537) : (50, 148, 170, 262, 296, 372, 390)
-        CardCaps(lines.label, size: story ? 10.5 : 9.5, tracking: 2.6, colour: Palette.brass)
-            .baseline(k.label)
-        CompassView(pose: .still(card: -18, pointer: nil), patina: record.patina, serial: record.serial, usesShaders: false)
-            .frame(width: k.compassSize, height: k.compassSize)
-            .offset(y: k.compass - k.compassSize / 2)
-        HStack(spacing: 12) {
-            RankInsignia(tier: record.rank.tier, size: 44, light: .studio)
-            Text(lines.title)
-                .typeface(.fixed(size: story ? 30 : 28, weight: .semibold))
-                .foregroundStyle(Palette.ivory)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+    private var serviceRecord: some View {
+        let plan = CardLayout.serviceRecord(lines, pins: record.pins.count, format: format)
+        let k = CardMetrics(format)
+        CardGround(format: format, lightY: plan.lightY)
+        CardLinework(plan: plan)
+        if let hero = plan.hero {
+            CardCompass(pose: .still(card: k.recordCard, pointer: nil), patina: record.patina, serial: record.serial,
+                        usesShaders: compassShaders, size: hero.size)
+                .cardHero(hero)
         }
-        .frame(width: format.width - 72, height: 44)
-        .offset(y: k.rank - 22)
-        // Each figure in a column of the same width, so the two numerals sit
-        // either side of the card's centre, whatever their labels' lengths.
-        HStack(alignment: .top, spacing: 16) {
-            ForEach(lines.figures, id: \.self) { figure in
-                VStack(spacing: 3) {
-                    Text("\(figure.value)")
-                        .typeface(.fixed(size: 22, weight: .semibold))
-                        .foregroundStyle(Palette.brassLight)
-                    CardCaps(figure.unit, size: 9, tracking: 1.4, colour: Palette.seaGrey)
-                }
-                .frame(width: 104)
+        ForEach(plan.pins, id: \.index) { slot in
+            if record.pins.indices.contains(slot.index) {
+                PinView(badge: record.pins[slot.index], size: CGFloat(slot.frame * CardMetrics.pieceFill), light: .studio,
+                        height: CardLayout.height(lift: CardMetrics.lift.rowPin))
+                    .frame(width: CGFloat(slot.frame), height: CGFloat(slot.frame))
+                    .offset(x: CGFloat(slot.x - format.width / 2), y: CGFloat(slot.y - slot.frame / 2))
             }
         }
-        .offset(y: k.figures)
-        if story && !record.pins.isEmpty {
-            // The row of pins (44 pt), halfway between the figures' caps (408)
-            // and the commission line's caps (515).
-            HStack(spacing: 12) {
-                ForEach(record.pins.prefix(5), id: \.self) { PinView(badge: $0, size: 44, light: .studio) }
-            }
-            .offset(y: 408 + (515 - 408 - 44) / 2)
-        }
-        if let footnote = lines.footnote {
-            CardCaps(footnote, size: 9, tracking: 1.8, colour: Palette.seaGrey)
-                .baseline(k.footnote)
-        }
-        SerialLine(lines.serial, size: story ? 9 : 8.5)
-            .baseline(k.serial)
+        CardWords(plan: plan)
     }
 }
 
-/// Caps in the caps face, tracked, at a fixed size, their figures the
-/// readouts' (`Readout`): the card's labels and its serial.
-struct CardCaps: View {
-    let text: String
-    var size: CGFloat
-    var tracking: CGFloat
-    var colour: Color
-
-    init(_ text: String, size: CGFloat, tracking: CGFloat, colour: Color) {
-        self.text = text
-        self.size = size
-        self.tracking = tracking
-        self.colour = colour
-    }
-
-    var body: some View {
-        Readout(text.uppercased(), fixedSize: size, bold: true)
-            .typeface(.fixedCaps(size: size))
-            .tracking(tracking)
-            .foregroundStyle(colour)
-            .multilineTextAlignment(.center)
-    }
-}
-
-/// "Binnacle · No. 0417" between two short brass rules, as a medal is named on its rim.
-struct SerialLine: View {
-    let serial: String
-    var size: CGFloat
-
-    init(_ serial: String, size: CGFloat) {
-        self.serial = serial
-        self.size = size
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            rule
-            CardCaps(serial, size: size, tracking: 2.2, colour: Palette.seaGrey)
-                .fixedSize()
-            rule
-        }
-    }
-
-    private var rule: some View {
-        Rectangle().fill(Palette.brass.opacity(0.45)).frame(width: 30, height: 0.6)
-    }
-}
-
-/// What a real chart has round its edge: an outer and an inner rule with the
-/// graduated scale between, alternate divisions filled, filled corner squares
-/// and a hairline inside. Nothing is written on it: no latitudes, no
-/// longitudes, so it can't place anyone.
-struct ChartBorder: View {
-    var inset: CGFloat
-    var band: CGFloat
-    var step: CGFloat
-
-    var body: some View {
-        Canvas { context, size in
-            let outer = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
-            let inner = outer.insetBy(dx: band, dy: band)
-            let brass = Palette.brass
-            context.stroke(Path(outer), with: .color(brass.opacity(0.75)), lineWidth: 0.8)
-            context.stroke(Path(inner), with: .color(brass.opacity(0.75)), lineWidth: 0.8)
-            var filled = Path()
-            func divisions(_ length: CGFloat, _ each: (CGFloat, CGFloat) -> Void) {
-                let n = max(1, (length / step).rounded())
-                let width = length / n
-                var i: CGFloat = 0
-                while i < n {
-                    each(i * width, width)
-                    i += 2
-                }
-            }
-            divisions(inner.width) { o, w in
-                filled.addRect(CGRect(x: inner.minX + o, y: outer.minY, width: w, height: band))
-                filled.addRect(CGRect(x: inner.minX + o, y: inner.maxY, width: w, height: band))
-            }
-            divisions(inner.height) { o, h in
-                filled.addRect(CGRect(x: outer.minX, y: inner.minY + o, width: band, height: h))
-                filled.addRect(CGRect(x: inner.maxX, y: inner.minY + o, width: band, height: h))
-            }
-            context.fill(filled, with: .color(brass.opacity(0.32)))
-            var corners = Path()
-            for corner in [CGPoint(x: outer.minX, y: outer.minY), CGPoint(x: inner.maxX, y: outer.minY),
-                           CGPoint(x: outer.minX, y: inner.maxY), CGPoint(x: inner.maxX, y: inner.maxY)] {
-                corners.addRect(CGRect(origin: corner, size: CGSize(width: band, height: band)))
-            }
-            context.fill(corners, with: .color(brass.opacity(0.6)))
-            context.stroke(Path(inner.insetBy(dx: 3, dy: 3)), with: .color(brass.opacity(0.35)), lineWidth: 0.5)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+extension View {
+    /// A card's hero in its frame, centred on the axis at the plan's height.
+    func cardHero(_ hero: CardPlan.Hero) -> some View {
+        frame(width: CGFloat(hero.size), height: CGFloat(hero.size))
+            .offset(y: CGFloat(hero.y - hero.size / 2))
     }
 }
 
@@ -394,6 +351,9 @@ extension View {
             }
             KeepsakeCard(keepsake: .serviceRecord, format: .story, record: record)
             KeepsakeCard(keepsake: .serviceRecord, format: .post, record: record)
+            if let pub = Demo.pubs(now: Date()).first {
+                RendezvousCard(rendezvous: Rendezvous(pub: pub), format: .story)
+            }
         }
     }
 }

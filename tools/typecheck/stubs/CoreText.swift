@@ -19,3 +19,44 @@ public enum CTFontManagerScope: UInt32, @unchecked Sendable {
 // `func CTFontManagerRegisterFontsForURL(_ fontURL: CFURL, _ scope: CTFontManagerScope,
 //   _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Bool`
 public func CTFontManagerRegisterFontsForURL(_ fontURL: CFURL, _ scope: CTFontManagerScope, _ error: UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Bool { true }
+
+// --- Added for the share cards' layout (18 Dec 2026): measuring a line with the
+// same fonts it's drawn with. Signatures from developer.apple.com/tutorials/data/
+// documentation/coretext/...json and corefoundation/cfattributedstring.json,
+// fetched 18 Dec 2026. ---
+
+// corefoundation/cfattributedstring: `class CFAttributedString` (Equatable, Hashable),
+// toll-free bridged with NSAttributedString, so `s as CFAttributedString` is a
+// bridging cast on Darwin; a typealias makes it the same cast here.
+public typealias CFAttributedString = NSAttributedString
+
+// coretext/ctfont: `class CTFont` (Equatable, Hashable; not Sendable). UIFont is
+// toll-free bridged with it, so `uiFont as CTFont` is a cast on Darwin; UIKit's
+// stand-in makes UIFont a subclass of this one to the same effect.
+open class CTFont: NSObject {}
+
+// coretext/ctline: `class CTLine` (Equatable, Hashable).
+public final class CTLine: NSObject {}
+
+// coretext/ctlineboundsoptions: `struct CTLineBoundsOptions` (OptionSet, Sendable);
+// coretext/ctlineboundsoptions/useglyphpathbounds: `static var useGlyphPathBounds:
+// CTLineBoundsOptions { get }`. Its raw type is CFOptionFlags (UInt); the value is
+// kCTLineBoundsUseGlyphPathBounds, 1 << 3.
+public struct CTLineBoundsOptions: OptionSet, Sendable {
+    public let rawValue: UInt
+    public init(rawValue: UInt) { self.rawValue = rawValue }
+    public static var useGlyphPathBounds: CTLineBoundsOptions { CTLineBoundsOptions(rawValue: 1 << 3) }
+}
+
+// coretext/ctlinecreatewithattributedstring(_:) (iOS 3.2):
+// `func CTLineCreateWithAttributedString(_ attrString: CFAttributedString) -> CTLine`
+public func CTLineCreateWithAttributedString(_ attrString: CFAttributedString) -> CTLine { CTLine() }
+
+// coretext/ctlinegettypographicbounds(_:_:_:_:) (iOS 3.2):
+// `func CTLineGetTypographicBounds(_ line: CTLine, _ ascent: UnsafeMutablePointer<CGFloat>?,
+//   _ descent: UnsafeMutablePointer<CGFloat>?, _ leading: UnsafeMutablePointer<CGFloat>?) -> Double`
+public func CTLineGetTypographicBounds(_ line: CTLine, _ ascent: UnsafeMutablePointer<CGFloat>?, _ descent: UnsafeMutablePointer<CGFloat>?, _ leading: UnsafeMutablePointer<CGFloat>?) -> Double { 0 }
+
+// coretext/ctlinegetboundswithoptions(_:_:) (iOS 6):
+// `func CTLineGetBoundsWithOptions(_ line: CTLine, _ options: CTLineBoundsOptions) -> CGRect`
+public func CTLineGetBoundsWithOptions(_ line: CTLine, _ options: CTLineBoundsOptions) -> CGRect { .zero }

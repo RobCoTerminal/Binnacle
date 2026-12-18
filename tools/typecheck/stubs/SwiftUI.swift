@@ -10,6 +10,8 @@
 @_exported import FoundationGaps
 @_exported import Observation
 @_exported import UIKit
+// For Font(CTFont) (the share cards, 18 Dec 2026); not re-exported, as on Darwin.
+import CoreText
 
 // MARK: - View and builders
 
@@ -638,6 +640,11 @@ nonisolated public struct Font: Hashable, Sendable {
     public func weight(_ weight: Font.Weight) -> Font { self }
     public func width(_ width: Font.Width) -> Font { self }
     public func italic() -> Font { self }
+    // font/init(_:) (iOS 13): `init(_ font: CTFont)`; the share cards draw with
+    // the very fonts they measure (added 18 Dec 2026).
+    public init(_ font: CTFont) {}
+    // The stand-in's own, for its static fonts above; internal, so the app can't call it.
+    init() {}
     public func monospacedDigit() -> Font { self }
 }
 
@@ -696,6 +703,8 @@ nonisolated public struct Text: Equatable, Sendable, _PrimitiveView {
     nonisolated public func bold() -> Text { self }
     nonisolated public func monospacedDigit() -> Text { self }
     nonisolated public func tracking(_ tracking: CGFloat) -> Text { self }
+    // text/baselineoffset(_:) (iOS 13): `nonisolated func baselineOffset(_ baselineOffset: CGFloat) -> Text`
+    nonisolated public func baselineOffset(_ baselineOffset: CGFloat) -> Text { self }
     nonisolated public func kerning(_ kerning: CGFloat) -> Text { self }
     nonisolated public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
     nonisolated public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern, color: Color? = nil) -> Text { self }
@@ -1443,6 +1452,9 @@ extension View {
     // so one overload must be disfavoured. Which one does not change any result type.
     @_disfavoredOverload nonisolated public func overlay<Overlay>(_ overlay: Overlay, alignment: Alignment = .center) -> some View where Overlay: View { _StubView() }
     nonisolated public func overlay<V>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View where V: View { _StubView() }
+    // view/mask(alignment:_:) (iOS 15): `nonisolated func mask<Mask>(alignment: Alignment = .center,
+    //   @ViewBuilder _ mask: () -> Mask) -> some View where Mask : View` (added 18 Dec 2026)
+    nonisolated public func mask<Mask>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View where Mask: View { _StubView() }
     nonisolated public func overlay<S>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View where S: ShapeStyle { _StubView() }
     @_disfavoredOverload nonisolated public func background<Background>(_ background: Background, alignment: Alignment = .center) -> some View where Background: View { _StubView() }
     nonisolated public func background<V>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View where V: View { _StubView() }
@@ -1681,6 +1693,9 @@ extension View {
     nonisolated public func id<ID>(_ id: ID) -> some View where ID: Hashable { _StubView() }
     // SwiftUICore.swiftinterface 7476: `@inlinable nonisolated public func scaledToFit() -> some View`
     nonisolated public func scaledToFit() -> some View { _StubView() }
+    // developer.apple.com/documentation/swiftui/view/scaledtofill() (JSON read 18 Dec 2026):
+    // `nonisolated func scaledToFill() -> some View`, iOS 13.
+    nonisolated public func scaledToFill() -> some View { _StubView() }
     // SwiftUICore.swiftinterface 5637: `@inlinable nonisolated public func position(x: CGFloat = 0, y: CGFloat = 0) -> some View`
     nonisolated public func position(x: CGFloat = 0, y: CGFloat = 0) -> some View { _StubView() }
 }
