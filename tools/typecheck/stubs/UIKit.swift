@@ -159,12 +159,10 @@ open class UIFontMetrics: NSObject, @unchecked Sendable {
 
 // foundation/nsattributedstring/key/font: `static let font: NSAttributedString.Key` (iOS 6, UIKit's NSFontAttributeName)
 // key/kern: `static let kern: NSAttributedString.Key` (iOS 6); key/baselineoffset:
-// `static let baselineOffset: NSAttributedString.Key` (iOS 7); key/tracking:
-// `static let tracking: NSAttributedString.Key` (iOS 14); added for the share cards.
+// `static let baselineOffset: NSAttributedString.Key` (iOS 7); added for the share cards.
 extension NSAttributedString.Key {
     public static let font = NSAttributedString.Key(rawValue: "NSFont")
     public static let kern = NSAttributedString.Key(rawValue: "NSKern")
-    public static let tracking = NSAttributedString.Key(rawValue: "NSTracking")
     public static let baselineOffset = NSAttributedString.Key(rawValue: "NSBaselineOffset")
 }
 

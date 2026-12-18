@@ -60,3 +60,11 @@ public func CTLineGetTypographicBounds(_ line: CTLine, _ ascent: UnsafeMutablePo
 // coretext/ctlinegetboundswithoptions(_:_:) (iOS 6):
 // `func CTLineGetBoundsWithOptions(_ line: CTLine, _ options: CTLineBoundsOptions) -> CGRect`
 public func CTLineGetBoundsWithOptions(_ line: CTLine, _ options: CTLineBoundsOptions) -> CGRect { .zero }
+
+// coretext/kcttrackingattributename (iOS 10) and kctbaselineoffsetattributename (iOS 11):
+// `let kCTTrackingAttributeName: CFString`, `let kCTBaselineOffsetAttributeName: CFString`.
+// CFString is NSString's toll-free twin; typed NSString here, as no CFString is visible to
+// this module (Security's stand-in has one), so `as String` reads the same. Added for the
+// share cards.
+nonisolated(unsafe) public let kCTTrackingAttributeName: NSString = "CTTracking"
+nonisolated(unsafe) public let kCTBaselineOffsetAttributeName: NSString = "CTBaselineOffset"

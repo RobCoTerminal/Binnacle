@@ -115,16 +115,22 @@ struct CardFaces: CardMeasure {
     }
 
     /// The line for CoreText: each piece's font, its tracking and the dots'
-    /// rise. The tracking is CoreText's own (`tracking`, the attribute
-    /// SwiftUI's `tracking(_:)` sets), not `kern`: Apple documents tracking as
-    /// trailing whitespace after each letter, the last too, that turns off
-    /// nonessential ligatures, so with `kern` the measured line wasn't quite
-    /// the line SwiftUI drew.
+    /// rise, under CoreText's own keys. Its tracking (`kCTTrackingAttributeName`)
+    /// is documented to behave as the tracking SwiftUI's `tracking(_:)` draws
+    /// with: trailing whitespace after each letter, and nonessential ligatures
+    /// off when it isn't 0. The line was measured with `kern` until run
+    /// 50274972688; CoreText's reference says a kern of 0 does no kerning at
+    /// all, so lines with no tracking were measured without the font's pair
+    /// kerning and drawn with it. Neither UIKit's tracking key nor its
+    /// baseline offset is listed among the attributes CoreText reads.
+    private static let trackingKey = NSAttributedString.Key(kCTTrackingAttributeName as String)
+    private static let riseKey = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
+
     private static func line(_ text: String, _ style: CardStyle) -> CTLine {
         let attributed = NSMutableAttributedString()
         for piece in pieces(text, style) {
-            var attributes: [NSAttributedString.Key: Any] = [.font: piece.font, .tracking: CGFloat(style.tracking)]
-            if piece.rise != 0 { attributes[.baselineOffset] = piece.rise }
+            var attributes: [NSAttributedString.Key: Any] = [.font: piece.font, trackingKey: CGFloat(style.tracking)]
+            if piece.rise != 0 { attributes[riseKey] = piece.rise }
             attributed.append(NSAttributedString(string: piece.text, attributes: attributes))
         }
         // An immutable copy, bridged to CoreText (CFAttributedString is NSAttributedString's toll-free twin).
