@@ -144,6 +144,13 @@ struct CompassScreen: View {
             )
             .contextMenu { plateMenu }
             .padding(.horizontal, 18)
+            // Unseen as well as unread under the open board, as the status
+            // line is, so its top edge and screws never show sliced along the
+            // board's top: at AX3 a one-line board header left about 25 pt of
+            // it above the board (run 50407458982). Where the board covers it
+            // whole, nothing changes on screen.
+            .opacity(boardOpen ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: boardOpen)
             .accessibilityHidden(boardOpen)
 
             arrivalArea
