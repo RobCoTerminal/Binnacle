@@ -121,6 +121,7 @@ struct AwardView: View {
             Spacer(minLength: 16)
             Text(KeepsakeCopy.promoted)
                 .capsLabel(.caption)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(Palette.brass)
                 .accessibilityHidden(true)
             RoomLit { PromotionPaper(promotion: promotion, serial: record.serial, light: $0, sealPressed: sealPressed) }
