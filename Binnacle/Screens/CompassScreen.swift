@@ -1346,6 +1346,7 @@ private struct BigFigure: View {
                 .typeface(.plateFigure)
                 .monospacedDigit()
             Text(unit).capsLabel(.caption2)
+                .accessibilityIdentifier(CapsLabel.identifier)
         }
         .fixedSize()
     }

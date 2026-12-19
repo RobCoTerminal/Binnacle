@@ -221,6 +221,7 @@ struct HarbourCrewRow: View {
                     if let callsign = row.callsign {
                         Text(callsign.text)
                             .capsLabel(.caption2)
+                            .accessibilityIdentifier(CapsLabel.identifier)
                             .foregroundStyle(isDark ? (contrast == .increased ? Palette.mist : Palette.seaGrey) : Palette.brass)
                     }
                 }
@@ -240,6 +241,7 @@ struct HarbourCrewRow: View {
         if row.here {
             Text(HarbourText.here)
                 .capsLabel(.caption2)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(contrast == .increased ? Palette.mist : Palette.seaGrey)
         } else if row.pub != nil {
             Button(row.steering ? HarbourText.stopSteering : HarbourText.steerFor, action: steer)

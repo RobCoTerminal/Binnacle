@@ -208,9 +208,9 @@ enum HarbourMenu {
 
     static func header(_ text: String, demo: Bool = false, trailing: String? = nil) -> some View {
         HStack {
-            Text(text)
+            Text(text).accessibilityIdentifier(CapsLabel.identifier)
             Spacer(minLength: 8)
-            if let trailing { Text(trailing).monospacedDigit() }
+            if let trailing { Text(trailing).monospacedDigit().accessibilityIdentifier(CapsLabel.identifier) }
             if demo { Text(HarbourText.demo).foregroundStyle(Palette.brassLight) }
         }
         .capsLabel(.caption)
@@ -347,7 +347,7 @@ struct HarbourCrewList: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.label).foregroundStyle(Palette.ivory)
                     if let callsign = row.callsign {
-                        Text(callsign.text).capsLabel(.caption2).foregroundStyle(Palette.brass)
+                        Text(callsign.text).capsLabel(.caption2).accessibilityIdentifier(CapsLabel.identifier).foregroundStyle(Palette.brass)
                     }
                 }
                 Text(HarbourText.aboardSince(row.aboardSince.formatted(.dateTime.day().month(.abbreviated))))

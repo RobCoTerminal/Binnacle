@@ -496,6 +496,12 @@ extension Text {
 /// and the rest. Today SF Pro Expanded semibold, 1.4 pt apart; in a pairing,
 /// its caps face, spaced by a fraction of its size.
 struct CapsLabel: ViewModifier {
+    /// For the UI tests' audit (`KnownIssues`, small caps): set on a caps word
+    /// drawn from a string, as `Text(word)`, which XCTest reports sometimes as
+    /// drawn and sometimes in its own case, even within one audit (run
+    /// 50407458982), so it can't be told by its label. VoiceOver doesn't read it.
+    static let identifier = "caps"
+
     var style: Font.TextStyle
     /// Below 1, the caps set smaller, letters and spacing together, so a row
     /// of several words can shrink as one (the plate's harbour row).
@@ -1164,6 +1170,7 @@ struct SectionTitle: View {
         // so a heading wraps only when it's wider than the row.
         HStack(spacing: 12) {
             Text(text).capsLabel(.caption).foregroundStyle(Palette.brass)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .layoutPriority(1)
             Rectangle().fill(Palette.brass.opacity(0.25))
                 .frame(height: 0.7)

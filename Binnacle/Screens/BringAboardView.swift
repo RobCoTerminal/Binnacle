@@ -72,6 +72,7 @@ struct BringAboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(HarbourText.yourName)
                 .capsLabel(.caption)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(Palette.brass)
             TextField(HarbourText.yourName, text: $name)
                 .textInputAutocapitalization(.words)

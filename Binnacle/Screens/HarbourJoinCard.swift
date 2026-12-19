@@ -114,6 +114,7 @@ struct HarbourJoinCard: View {
             LanternMark(lit: true, size: 36)
             Text(HarbourText.joinTitle)
                 .capsLabel(.caption)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(Palette.brass)
             Text(HarbourText.joinLede)
                 .typeface(.serif(.title3, weight: .semibold))

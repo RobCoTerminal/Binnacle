@@ -659,6 +659,7 @@ struct ThrowSwitchView: View {
             .foregroundStyle(lit ? Palette.brassLight : quiet)
         let word = Text(s.word)
             .capsLabel(.caption)
+            .accessibilityIdentifier(CapsLabel.identifier)
             .foregroundStyle(lit ? Palette.ivory : quiet)
             .multilineTextAlignment(side == .left ? .leading : .trailing)
             // Whole on a shared row; on its own line it may wrap rather than spill.
@@ -923,6 +924,7 @@ struct PassengerOrderCard: View {
                 .foregroundStyle(Palette.brassLight)
             Text(PassageText.orderCaption)
                 .capsLabel(.caption)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(Palette.brass)
             Text(PassageText.orderHeadline)
                 .typeface(.serif(.title3, weight: .semibold))

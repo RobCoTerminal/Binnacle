@@ -18,10 +18,17 @@ enum Demo {
         LaunchOptions.screen == "arrival" ? offset(pubs(now: Date())[0].coordinate, north: -18, east: 6) : here
     }
 
+    /// The demo's pubs, open until last orders at 23:30, the next 23:30 at least two
+    /// hours off. So they read "Open till 11:30 PM" at whatever hour the demo runs, and
+    /// none drops out: the compass passes over a pub that closes within 10 minutes of
+    /// your getting there (`PubSelector`), and the plate shows only the time. They
+    /// closed at 23:30 that day until run 50407458982, whose shots, taken from 23:17
+    /// on the runner's clock, found no pub open, and after 23:30 read two hours on.
     static func pubs(now: Date) -> [Pub] {
         let calendar = Calendar.current
-        let lastOrders = calendar.date(bySettingHour: 23, minute: 30, second: 0, of: now).flatMap { $0 > now ? $0 : nil }
-            ?? now.addingTimeInterval(2 * 3600)
+        let tonight = calendar.date(bySettingHour: 23, minute: 30, second: 0, of: now) ?? now
+        let lastOrders = tonight.timeIntervalSince(now) >= 2 * 3600 ? tonight
+            : calendar.date(byAdding: .day, value: 1, to: tonight) ?? now.addingTimeInterval(26 * 3600)
         func pub(_ id: String, _ name: String, north: Double, east: Double, rating: Double, reviews: Int) -> Pub {
             Pub(
                 id: "demo:" + id,

@@ -2,7 +2,10 @@ import XCTest
 
 /// An element as the audit's issue and the screen's snapshot both see it: its type, label
 /// and frame (to a tenth of a point). The two snapshots are taken a moment apart of a screen
-/// held still (`-still`), so an element reads the same in both.
+/// held still (`-still`), so an element reads the same in both, but for the case of its
+/// label: XCTest reports a caps word drawn from a string sometimes as drawn and sometimes in
+/// its own case, even a second apart within one audit (run 50407458982), so the label is
+/// kept in capitals.
 struct ElementKey: Hashable, Sendable {
     let type: UInt
     let label: String
@@ -10,7 +13,7 @@ struct ElementKey: Hashable, Sendable {
 
     @MainActor init(_ element: any XCUIElementAttributes) {
         type = element.elementType.rawValue
-        label = element.label
+        label = element.label.uppercased()
         let frame = element.frame
         x = Int((frame.minX * 10).rounded())
         y = Int((frame.minY * 10).rounded())
@@ -107,12 +110,15 @@ struct ElementKey: Hashable, Sendable {
         containers[id] != nil && !self.element(element, isInside: id)
     }
 
-    /// The element lies wholly within a navigation bar's frame and isn't part of the bar:
-    /// content scrolled under it.
+    /// The element lies within a navigation bar's width, under the bar or above its foot, and
+    /// isn't part of the bar: content scrolled under it, or past it beyond the sheet's top
+    /// edge, as harbour you's crowd footer was in run 50407458982.
     func elementIsUnderABar(_ element: any XCUIElementSnapshot) -> Bool {
         let key = ElementKey(element), frame = element.frame
         return bars.contains { bar in
-            !bar.members.contains(key) && bar.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame)
+            let edges = bar.frame.insetBy(dx: -0.5, dy: -0.5)
+            return !bar.members.contains(key)
+                && frame.minX >= edges.minX && frame.maxX <= edges.maxX && frame.maxY <= edges.maxY
         }
     }
 

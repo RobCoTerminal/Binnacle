@@ -27,9 +27,12 @@ struct KnownIssue: Sendable {
         /// One of these identifiers, for an issue that says the text sizes are partly
         /// supported (it grows, then fits its room).
         case partlyScaled(Set<String>)
-        /// Small caps (`CapsLabel`, or the paper's fixed-face caps): a label with a letter in
-        /// it, all in capitals, for an issue that says the text sizes are partly supported (it
-        /// grows, then stops).
+        /// Small caps (`CapsLabel`, or the paper's fixed-face caps), for an issue that says the
+        /// text sizes are partly supported (it grows, then stops): a label with a letter in it,
+        /// all in capitals or with one of the identifiers the app sets on caps
+        /// (`KnownIssues.capsIdentifiers`). XCTest reports a caps word drawn from a string
+        /// sometimes as drawn and sometimes in its own case, even within one audit (run
+        /// 50407458982: "Pub" a second after "PUB").
         case capsPartlyScaled
         /// One of these labels on a button in a sheet's navigation bar (its frame ends within
         /// the top 150 pt).
@@ -45,7 +48,7 @@ struct KnownIssue: Sendable {
         case outside(String)
         /// Under the container with this identifier, and not in it.
         case under(String)
-        /// Wholly within a navigation bar's frame and not part of the bar.
+        /// Within a navigation bar's width, under it or above its foot, and not part of the bar.
         case underBar
         /// Less than a point of its frame is on the screen, across or down: none of it, or a sliver.
         case offScreen
@@ -67,9 +70,9 @@ struct KnownIssue: Sendable {
                 return ids.contains(element.identifier) && element.label.isEmpty && element.children.isEmpty
             case .partlyScaled(let ids): return partly && ids.contains(element.identifier)
             case .capsPartlyScaled:
-                return element.label.contains(where: \.isLetter)
-                    && element.label == element.label.uppercased()
-                    && partly
+                return partly && element.label.contains(where: \.isLetter)
+                    && (element.label == element.label.uppercased()
+                        || KnownIssues.capsIdentifiers.contains(element.identifier))
             case .barButton(let labels): return labels.contains(element.label) && element.frame.maxY <= 150
             case .disabled: return !element.isEnabled
             case .insidePartlyScaled(let id): return partly && seen.layout.element(element, isInside: id)
@@ -98,6 +101,10 @@ enum KnownIssues {
     /// Of those, the screens where the board is shut, and where it's open.
     static let shutBoard: Set<String> = compassScreens.subtracting(openBoard)
     static let openBoard: Set<String> = ["switches", "passenger"]
+
+    /// The identifiers the app sets on words in caps: `CapsLabel.identifier` on a caps word
+    /// drawn from a string, the lip's words and the status line (Theme.swift, CapsLabel).
+    static let capsIdentifiers: Set<String> = ["caps", "board.lipWords", "compass.statusLine"]
 
     /// The containers `ScreenLayout` looks for: the app's elements with these identifiers.
     static let containers: Set<String> = ["harbour.joinCard", "passenger.order", "compass.board", "plate.harbour", "plate.row"]
@@ -134,7 +141,7 @@ enum KnownIssues {
         KnownIssue(audit: .dynamicType, elementType: .button, match: .label(["Done"]), screens: ["keepsake", "rendezvous"],
                    why: "The share sheets' Done, in the title's face, stops growing at xxLarge with the title beside it. KeepsakeSheet.swift, SheetDoneButton."),
         KnownIssue(audit: .dynamicType, elementType: .staticText, match: .capsPartlyScaled, screens: nil,
-                   why: "Small caps grow with the text to AX1 and stop there, so a line of secondary caps can't crowd out what it labels (Theme.swift, CapsLabel); the promotion paper's caps, its kind and serial in the paper's fixed face, grow to AX2, where the whole paper stops (PromotionPaper.swift)."),
+                   why: "Small caps grow with the text to AX1 and stop there, so a line of secondary caps can't crowd out what it labels (Theme.swift, CapsLabel); the promotion paper's caps, its kind and serial in the paper's fixed face, grow to AX2, where the whole paper stops (PromotionPaper.swift). XCTest gives a caps word drawn from a string in either case, so the app marks those (CapsLabel.identifier): in run 50407458982 the switches' captions and stations came as Needle, Passage, Pub and North and failed."),
         KnownIssue(audit: .dynamicType, elementType: .staticText, match: .label(Set(ranks)), screens: compassScreens,
                    why: "The rank inside the header's logbook button grows no further than AX1 and shrinks to fit; the Large Content Viewer shows it whole. CompassScreen.swift, the header's buttons."),
         KnownIssue(audit: .dynamicType, elementType: .button, match: .barButton(["Done", "Cancel", "Save"]), screens: nil,
@@ -162,10 +169,10 @@ enum KnownIssues {
                    why: "Under the join card or the shade behind it: the card is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. Its text sizes are audited on compass, without the card. HarbourJoinCard.swift, HarbourJoinShade."),
         KnownIssue(audit: [.contrast, .dynamicType], elementType: nil, match: .outside("passenger.order"), screens: ["passenger"],
                    why: "Under the passenger order or the shade behind it: the order is modal, so VoiceOver stays in it, and the screen behind is dimmed on purpose. Its text sizes are audited on switches, without the order. SwitchBoard.swift, PassengerOrderShade."),
-        KnownIssue(audit: .contrast, elementType: nil, match: .under("compass.board"), screens: ["switches"],
-                   why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. The board's own words, those XCTest finds inside a switch included, aren't under it (ScreenLayout.swift). CompassScreen.swift."),
+        KnownIssue(audit: [.contrast, .dynamicType], elementType: nil, match: .under("compass.board"), screens: ["switches"],
+                   why: "Under the open board: what it covers of the plate and the status line is hidden from VoiceOver while it's open. Its text sizes are audited on compass, where the board is shut. The board's own words, those XCTest finds inside a switch included, aren't under it (ScreenLayout.swift). CompassScreen.swift."),
         KnownIssue(audit: .contrast, elementType: nil, match: .underBar, screens: nil,
-                   why: "Scrolled under a sheet's navigation bar, which covers it: harbour you opens the sheet scrolled to You, and the crew count above went under the bar in run 50366107284 (1.4:1, the bar's glass), where it measures 5.7:1 on harbour, scrolled to the top. The system draws the bar. Claude's default."),
+                   why: "Scrolled under a sheet's navigation bar, which covers it, or past it beyond the sheet's top edge: harbour you opens the sheet scrolled to You, and the crew count above went under the bar in run 50366107284 (1.4:1, the bar's glass) and the crowd's footer past it in run 50407458982 (1.4:1, the room above the sheet), where they measure 5.7:1 on harbour, scrolled to the top. The system draws the bar. Claude's default."),
         // Contrast on words laid out at opacity 0 and hidden from VoiceOver, still elements
         // to XCTest (run 50274972688's trees list them).
         KnownIssue(audit: .contrast, elementType: nil, match: .identifier("board.answer"), screens: shutBoard,

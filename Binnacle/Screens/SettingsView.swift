@@ -226,6 +226,7 @@ struct SettingsView: View {
     private func header(_ text: String) -> some View {
         Text(text)
             .capsLabel(.caption)
+            .accessibilityIdentifier(CapsLabel.identifier)
             .foregroundStyle(Palette.brass)
     }
 

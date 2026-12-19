@@ -57,6 +57,7 @@ struct SpecimenTray: View {
     private func heading(_ text: String) -> some View {
         Text(text)
             .capsLabel(.caption2)
+            .accessibilityIdentifier(CapsLabel.identifier)
             .foregroundStyle(Palette.brass)
     }
 

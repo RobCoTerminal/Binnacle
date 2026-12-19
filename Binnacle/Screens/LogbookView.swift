@@ -111,6 +111,7 @@ struct LogbookView: View {
                 .foregroundStyle(Palette.brassLight)
             Text(value == 1 ? singular : plural)
                 .capsLabel(.caption2)
+                .accessibilityIdentifier(CapsLabel.identifier)
                 .foregroundStyle(Palette.seaGrey)
                 .fixedSize()
         }
@@ -149,6 +150,7 @@ struct LogbookView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(Self.nightTitle(night.id))
                             .capsLabel(.caption2)
+                            .accessibilityIdentifier(CapsLabel.identifier)
                             .foregroundStyle(Palette.brass)
                         ForEach(night.entries) { entry in
                             LogRow(entry: entry, counts: counted.contains(entry.id))

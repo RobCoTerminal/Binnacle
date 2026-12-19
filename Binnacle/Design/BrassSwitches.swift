@@ -114,6 +114,7 @@ struct ThreeWaySwitchView: View {
         }
         let word = Text(s.word)
             .capsLabel(.caption)
+            .accessibilityIdentifier(CapsLabel.identifier)
             .foregroundStyle(lit ? Palette.ivory : quiet)
             .multilineTextAlignment(alignment == .leading ? .leading : alignment == .trailing ? .trailing : .center)
             // Whole on a shared row; on its own line it may wrap rather than spill.

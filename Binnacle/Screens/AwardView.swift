@@ -69,6 +69,7 @@ struct AwardView: View {
             VStack(spacing: 20) {
                 Text(definition.isSealed ? KeepsakeCopy.sealedOpened : KeepsakeCopy.pinAwarded)
                     .capsLabel(.caption)
+                    .accessibilityIdentifier(CapsLabel.identifier)
                     .foregroundStyle(Palette.brass)
                 RoomLit { light in
                     ZStack {
