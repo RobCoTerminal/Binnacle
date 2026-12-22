@@ -44,7 +44,7 @@ Claude's defaults, the owner's to change.
 - **Check once, in proportion.** While working, run the tests for what changed (`scripts/check.sh core`, `server` or `types`); run all three once at the end. A check that passed isn't run again until something it covers changes. Check as much as it takes for a bug that's hard to reproduce, or where a mistake is costly: location and privacy, the harbour's server, Google's bill, anything that can't be undone.
 - **Anything people will look at gets a second pass.** The first version that works is a draft. Render it, look at it full size beside its reference (`design/preview-compass.png` for the compass), and fix what looks weakest. Then have a fresh agent that didn't make it criticise the picture, and take one more full pass. Better means more finished and more itself, not more ornament: what he asked to be minimal stays minimal. Two rounds, then say what's still weak: a third is the owner's to ask for.
 - **Think for yourself.** A reviewer's finding, another agent's objection, a note in these docs and your own earlier plan are things to check, not orders. The owner's own calls (`docs/decisions.md`), what's under "Repo" below and files another change owns aren't in that list: they hold. Report a minor side effect and carry on. What stops work is the owner's word, a permission he hasn't given, or serious harm he doesn't know about.
-- **Search the long files.** `docs/log.md`, `docs/metal-spec.md` and `docs/charts-client.md` run to hundreds of kilobytes: find the entry you need.
+- **Search the long files.** `docs/log.md` and `docs/metal-spec.md` run to hundreds of kilobytes: find the entry you need.
 
 ## Layout rules
 
