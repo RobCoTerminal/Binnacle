@@ -2,7 +2,7 @@
 
 A brass ship's compass for iPhone whose needle points to the nearest well-regarded pub. Native SwiftUI, iOS 26+ (the owner's floor is the iPhone 11), iPhone only, portrait, dark. No third-party dependencies.
 
-Read `README.md` for how the app works, `docs/plan.md` for the roadmap and the handoff, and `docs/decisions.md` for the owner's own calls. Work through the plan's "Next, in order". Before ending a session, update its "Where things stand" and add what landed or was seen in CI to `docs/log.md`; the README's Status section changes when a feature or a phase lands.
+Read `README.md` for how the app works, `docs/plan.md` for the roadmap and the handoff, and `docs/decisions.md` for the owner's own calls. When the owner asks for something, that's the job; when he says to keep working, it's the plan's "Next, in order". Before ending a session, update its "Where things stand" and add what landed or was seen in CI to `docs/log.md`; the README's Status section changes when a feature or a phase lands.
 
 ## Commands
 
@@ -27,7 +27,24 @@ No Mac with Xcode is in use, by the owner's choice: the owner's MacBook has only
 
 When GitHub has no macOS runner free, it ends a queued job after about 15 minutes, as cancelled or as failed. The job's annotation reads "The job was not acquired by Runner of type hosted even after multiple attempts", with a notice about macOS capacity. Nothing in the build failed: re-run it with `gh run rerun <id>`.
 
-A run takes about an hour before the UI tests (53 to 66 minutes, 7 to 8 of them the accessibility settings step). The UI tests' first run, 50236439048, added 40 minutes (the build 7, the default pass cut off by its watchdog at 26, the accessibility passes 5), 94 in all; they now run as five passes in three steps (the launch time and then the sheets and screens, the compass screens, AX3 and AX5) under a 170-minute backstop, and took 20 to 21 minutes in runs 50274972688 and 50366107284 (the build 5, the default step 7, the compass screens 3 to 4, the accessibility sizes 4 to 5), 14 in run 50407458982 on a faster runner. Add the wait for a free runner, so batch related changes into one push. Push work in progress with `[skip ci]` in the commit message, and leave it off only the push meant to start a run: any push without it that touches the app cancels the run in progress. A push whose files all match build.yml's `paths-ignore` (docs, any `.md`, the design mock-ups, the server, the Linux checks, `.claude/`) starts no macOS run and cancels none. So if the app's code went out earlier under `[skip ci]`, a run-starting push that carries only docs starts nothing: start it with `gh workflow run build.yml --repo RobCoTerminal/Binnacle --ref main`, and after any push meant to start a run, check that `gh run list --repo RobCoTerminal/Binnacle --workflow build.yml --commit "$(git rev-parse HEAD)"` lists it. Before the push that starts a run, run `scripts/check.sh`, which catches in minutes most of what would fail an hour later, and have the change reviewed (`docs/review.md`). The `ci-run` skill (`.claude/skills/ci-run/`) has the whole loop.
+A run takes about 75 minutes, 55 of them before the UI tests, plus the wait for a free runner, so batch related changes into one push:
+
+- Push work in progress with `[skip ci]` in the commit message, and leave it off only the push meant to start a run: any push without it that touches the app cancels the run in progress.
+- A push whose files all match build.yml's `paths-ignore` (docs, any `.md`, the design mock-ups, the server, the Linux checks, `.claude/`) starts no macOS run and cancels none. If the app's code went out earlier under `[skip ci]`, start the run by hand: `gh workflow run build.yml --repo RobCoTerminal/Binnacle --ref main`.
+- Before the push that starts a run, run `scripts/check.sh` and have the change reviewed as far as it needs (`docs/review.md`). After it, check that the run is there.
+
+The `ci-run` skill (`.claude/skills/ci-run/`) has the whole loop.
+
+## How to work here
+
+Claude's defaults, the owner's to change.
+
+- **Say the plan, then start.** A sentence or two before the first change, and a short line when a new part begins, the plan changes or something slow starts.
+- **Finish what he asked for and list the rest.** Do the whole of it. Other work worth doing goes in the plan or at the end of the report, not into the change.
+- **Check once, in proportion.** While working, run the tests for what changed (`scripts/check.sh core`, `server` or `types`); run all three once at the end. A check that passed isn't run again until something it covers changes. Check as much as it takes for a bug that's hard to reproduce, or where a mistake is costly: location and privacy, the harbour's server, Google's bill, anything that can't be undone.
+- **Anything people will look at gets a second pass.** The first version that works is a draft. Render it, look at it full size beside its reference (`design/preview-compass.png` for the compass), and fix what looks weakest. Then have a fresh agent that didn't make it criticise the picture, and take one more full pass. Better means more finished and more itself, not more ornament: what he asked to be minimal stays minimal. Two rounds, then say what's still weak: a third is the owner's to ask for.
+- **Think for yourself.** A reviewer's finding, another agent's objection, a note in these docs and your own earlier plan are things to check, not orders. The owner's own calls (`docs/decisions.md`), what's under "Repo" below and files another change owns aren't in that list: they hold. Report a minor side effect and carry on. What stops work is the owner's word, a permission he hasn't given, or serious harm he doesn't know about.
+- **Search the long files.** `docs/log.md`, `docs/metal-spec.md` and `docs/charts-client.md` run to hundreds of kilobytes: find the entry you need.
 
 ## Layout rules
 
@@ -79,6 +96,6 @@ Liquid Glass: system chrome and the floating header buttons (the logbook, Settin
 
 ## Repo
 
-- `main` is the only branch, and more than one session has pushed to it: fetch before you push. Every push without `[skip ci]` that touches code runs `.github/workflows/linux.yml` (`scripts/check.sh`, a few minutes; its type-check is advisory), so run `scripts/check.sh` yourself before work-in-progress pushes; every such push that touches the app runs `.github/workflows/build.yml` (core tests, app build with the widget extension, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, the type specimen and the harbour, a 15-second demo video, a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, and a few on an iPhone SE and a Pro Max, then the UI tests with Apple's accessibility audit).
+- `main` is the only branch, and more than one session has pushed to it: fetch before you push. Every push without `[skip ci]` that touches code runs `.github/workflows/linux.yml` (`scripts/check.sh`, a few minutes; its type-check is advisory), so run the part of it that covers your change before a work-in-progress push; every such push that touches the app runs `.github/workflows/build.yml` (core tests, app build with the widget extension, demo screenshots at two text sizes plus day and dusk light on an iPhone 17 Pro, the type specimen and the harbour, a 15-second demo video, a few screens under Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency, and a few on an iPhone SE and a Pro Max, then the UI tests with Apple's accessibility audit).
 - The repo is public. Commit as `Claude <noreply@anthropic.com>` (set in the local git config), never under the owner's personal name or email, and never commit API keys. Google's key is never in the repo, CI or a chat: today's build keeps a key pasted in Settings → Charts in the Keychain, for development, and the planned design keeps it only in Cloudflare, as the Worker's secret `GOOGLE_PLACES_KEY` (`docs/google.md`).
 - Bundle id `com.example.binnacle` is a placeholder until the owner picks one.

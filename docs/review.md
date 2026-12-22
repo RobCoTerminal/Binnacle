@@ -1,6 +1,15 @@
 # Reviewing a change before it goes to CI
 
-A CI run costs an hour, and a fault it finds costs the owner a day, so a change that will start a run gets a review first: by agents that didn't write it, each finding checked again by one that tries to refute it. This is what they look for. It's Claude's default way of working, and the owner can change it.
+A CI run costs over an hour, so a change that will start one is reviewed first, as far as it needs. This is Claude's default way of working, and the owner can change it.
+
+## How much
+
+- **Small and contained** (wording, a constant, a doc, a test's label): read your own diff once against the list below. No agents.
+- **An ordinary change to the app**: one reviewer that didn't write it. Check each finding against the code before fixing it.
+- **Something people will look at** (a screen, a card, a pin, a widget): the same, and a fresh critic that is given the rendered pictures and their reference, without being told what you think of them.
+- **Where a mistake is costly** (location and privacy, the harbour's server, Google's bill, anything that can't be undone), or a bug that's hard to reproduce: a reviewer for each area, and one second reader who tries to refute their findings as a batch.
+
+A finding is evidence, not an order, and a reviewer has no veto. Whoever wrote the change decides, and says why when a finding is turned down.
 
 ## What counts as a fault here
 
@@ -21,7 +30,8 @@ A CI run costs an hour, and a fault it finds costs the owner a day, so a change 
 ## Rounds
 
 - Nits are capped at five a review, and fixed only when the fix is trivial.
-- A fix is re-reviewed on its own: the fix, not the whole change again.
+- One round, then the fixes. Read the fixes yourself against the finding; send them to a reviewer again only when a fix is itself costly to get wrong, and then the fix alone.
+- Two rounds is the most a change gets, unless it's the costly kind or the owner asks for more. What's left goes in the log as still weak.
 - Skip the art masters (`design/art/`), the long specs (`docs/metal-spec.md`, `docs/engraver-brief.md`) and generated files unless the change is in them.
 - `Binnacle/Design/Brass.metal`, `TurnedBrass.swift` and `docs/metal-spec.md` belong to another change: report, don't fix.
 
