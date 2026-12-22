@@ -2,6 +2,10 @@
 
 The owner's own calls, newest first, so they survive a lost session. `docs/plan.md` is the handoff; this is the record of what he decided. Quotes are his words (dictated by voice; obvious mis-transcriptions fixed in brackets).
 
+## 22 December 2026
+
+- **How Claude works here.** With a new model as the project's default, he asked Claude to study its published guide, "compare it to our existing documentation and revise and refine ours where they need to be according to this guide as well as any skills that might clash or contradict. Make it for the best health, output quality, and fitting to my taste and preferences." What came of it is "How to work here" in `CLAUDE.md` and "How much" in `docs/review.md`; the wording and the limits in them are Claude's defaults.
+
 ## 17 December 2026
 
 Answers to the list of open questions Claude brought him.
@@ -24,6 +28,7 @@ Answers to the list of open questions Claude brought him.
 ## 15 December 2026
 
 - **Nothing older than the iPhone 11.** Asked whether the iPhone SE needs supporting, and told that the App Store can't leave a model out: "okay then if they don't let us exclude it keep going", then "[I] don't wanna go older than iPhone 11". The minimum is now iOS 26, which runs on the iPhone 11 and later and the iPhone SE (2nd generation, 2020, and later) and not on the iPhone XS, XS Max or XR (2018). iOS 27 runs on the same phones. This replaces "iOS 18 as the minimum" of 11 December. The SE stays supported, and CI keeps shooting it: it's the only 2x screen CI shoots.
+- **Don't stop to ask.** "Stop asking me for permissions, keep working." (Between 12 and 15 December.) Claude's reading: spending, anything public in his name, anything that can't be undone, and his own calls still go to him first.
 
 ## 12 December 2026
 
